@@ -59,7 +59,7 @@ create_exception!(
 /// Format names, as the extension that identifies each format. Container
 /// variants that share a parser (`.docm`, `.xlsm`, `.ppsx`, ...) map onto
 /// these via `format_from_bytes` or `format_from_extension`.
-const FORMATS: [(&str, anydoc::Format); 12] = [
+const FORMATS: [(&str, anydoc::Format); 13] = [
     ("doc", anydoc::Format::Doc),
     ("docx", anydoc::Format::Docx),
     ("odt", anydoc::Format::Odt),
@@ -71,6 +71,7 @@ const FORMATS: [(&str, anydoc::Format); 12] = [
     ("xlsx", anydoc::Format::Excel),
     ("ods", anydoc::Format::Ods),
     ("odp", anydoc::Format::Odp),
+    ("ofd", anydoc::Format::Ofd),
     ("csv", anydoc::Format::Csv),
 ];
 
@@ -146,6 +147,14 @@ fn format_from_path(path: PathBuf) -> Option<&'static str> {
     anydoc::Format::from_path(&path).map(format_name)
 }
 
+/// Install the decryption key for the transparent-decryption pass. Call once
+/// at process initialization. Raises a `preprocess` error when the
+/// `c-preprocess` feature is disabled in the binary.
+#[pyfunction]
+fn set_default_key(py: Python<'_>, data: Vec<u8>) -> PyResult<()> {
+    anydoc::set_default_key(data).map_err(|e| convert_error(py, e))
+}
+
 /// Convert a document file to Markdown. The format is detected from the file
 /// content; the extension is the fallback for signature-less formats (CSV)
 /// and unrecognizable containers.
@@ -188,6 +197,7 @@ fn _anydoc(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(format_from_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(format_from_extension, m)?)?;
     m.add_function(wrap_pyfunction!(format_from_path, m)?)?;
+    m.add_function(wrap_pyfunction!(set_default_key, m)?)?;
     m.add_function(wrap_pyfunction!(to_markdown, m)?)?;
     m.add_function(wrap_pyfunction!(to_markdown_bytes, m)?)?;
     m.add_function(wrap_pyfunction!(to_document, m)?)?;

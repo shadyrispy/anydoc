@@ -28,6 +28,7 @@ pub enum Format {
     xlsx,
     ods,
     odp,
+    ofd,
     csv,
 }
 
@@ -45,6 +46,7 @@ impl From<Format> for anydoc::Format {
             Format::xlsx => anydoc::Format::Excel,
             Format::ods => anydoc::Format::Ods,
             Format::odp => anydoc::Format::Odp,
+            Format::ofd => anydoc::Format::Ofd,
             Format::csv => anydoc::Format::Csv,
         }
     }
@@ -64,6 +66,7 @@ impl From<anydoc::Format> for Format {
             anydoc::Format::Excel => Format::xlsx,
             anydoc::Format::Ods => Format::ods,
             anydoc::Format::Odp => Format::odp,
+            anydoc::Format::Ofd => Format::ofd,
             anydoc::Format::Csv => Format::csv,
         }
     }
@@ -88,6 +91,14 @@ pub fn format_from_extension(extension: String) -> Option<Format> {
 #[napi]
 pub fn format_from_path(path: String) -> Option<Format> {
     anydoc::Format::from_path(std::path::Path::new(&path)).map(Format::from)
+}
+
+/// Install the decryption key for the transparent-decryption pass. Call once
+/// at process initialization. Rejects with a `preprocess` error when the
+/// `c-preprocess` feature is disabled in the binary.
+#[napi]
+pub fn set_default_key(bytes: Uint8Array) -> Result<()> {
+    anydoc::set_default_key(bytes.to_vec()).map_err(|e| Error::from_reason(e.to_string()))
 }
 
 /// Convert a document file to Markdown. The format is detected from the file

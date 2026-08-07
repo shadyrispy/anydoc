@@ -30,6 +30,7 @@ pub enum Format {
     Xlsx = "xlsx",
     Ods = "ods",
     Odp = "odp",
+    Ofd = "ofd",
     Csv = "csv",
 }
 
@@ -47,6 +48,7 @@ impl From<Format> for anydoc::Format {
             Format::Xlsx => anydoc::Format::Excel,
             Format::Ods => anydoc::Format::Ods,
             Format::Odp => anydoc::Format::Odp,
+            Format::Ofd => anydoc::Format::Ofd,
             Format::Csv => anydoc::Format::Csv,
             Format::__Invalid => unreachable!("wasm-bindgen rejects invalid enum strings"),
         }
@@ -67,6 +69,7 @@ impl From<anydoc::Format> for Format {
             anydoc::Format::Excel => Format::Xlsx,
             anydoc::Format::Ods => Format::Ods,
             anydoc::Format::Odp => Format::Odp,
+            anydoc::Format::Ofd => Format::Ofd,
             anydoc::Format::Csv => Format::Csv,
         }
     }

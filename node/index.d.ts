@@ -113,6 +113,7 @@ export declare const enum Format {
   xlsx = 'xlsx',
   ods = 'ods',
   odp = 'odp',
+  ofd = 'ofd',
   csv = 'csv'
 }
 
@@ -122,6 +123,12 @@ export declare const enum Format {
  * names, ZIP package mimetype/content types). Plain-text formats (CSV) carry
  * no signature and return `null`; so does anything unrecognized.
  */
+/**
+ * Install the decryption key for the transparent-decryption pass. Call once
+ * at process initialization. Rejects with a `preprocess` error when the
+ * `c-preprocess` feature is disabled in the binary.
+ */
+export declare function setDefaultKey(bytes: Uint8Array): void
 export declare function formatFromBytes(bytes: Uint8Array): Format | null
 
 /** The format an extension names, with or without a leading dot. */

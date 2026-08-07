@@ -37,13 +37,21 @@ pub fn preprocess(bytes: &[u8]) -> Result<Cow<'_, [u8]>, ConvertError> {
 /// Install the decryption key used by the (per-thread) crypto contexts.
 ///
 /// Call once at host initialization (Node/Python bindings). Setting twice
-/// is an error; the key is never readable back.
+/// is an error; the key is never readable back. Without the `c-preprocess`
+/// feature this is a no-op that fails with [`ConvertError::Preprocess`].
 #[cfg(feature = "c-preprocess")]
-#[allow(dead_code)] // wired up by the node/python bindings
 pub fn set_default_key(key: Vec<u8>) -> Result<(), ConvertError> {
     DEFAULT_KEY
         .set(key)
         .map_err(|_| ConvertError::Preprocess { detail: "default key already set".into() })
+}
+
+/// See the feature-enabled variant above.
+#[cfg(not(feature = "c-preprocess"))]
+pub fn set_default_key(_key: Vec<u8>) -> Result<(), ConvertError> {
+    Err(ConvertError::Preprocess {
+        detail: "the c-preprocess feature is disabled".into(),
+    })
 }
 
 #[cfg(feature = "c-preprocess")]

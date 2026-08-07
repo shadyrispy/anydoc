@@ -17,6 +17,11 @@ mod shared;
 
 pub use error::ConvertError;
 
+/// Install the decryption key used by the `c-preprocess` pass. Call once at
+/// host initialization; without that feature this fails with
+/// [`ConvertError::Preprocess`].
+pub use preprocess::set_default_key;
+
 use render::markdown::document_to_markdown;
 
 use std::path::Path;
