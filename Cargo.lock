@@ -92,11 +92,13 @@ name = "anydoc"
 version = "0.1.7"
 dependencies = [
  "calamine",
+ "cc",
  "cfb",
  "csv",
  "encoding_rs",
  "flate2",
  "insta",
+ "libc",
  "log",
  "pdf-inspector",
  "quick-xml",

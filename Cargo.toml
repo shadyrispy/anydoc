@@ -32,6 +32,18 @@ pdf-inspector = "0.1.7"
 quick-xml = "0.41.0"
 zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
 
+# Transparent decryption preprocessing (C SDK). Off by default: wasm builds
+# cannot compile C, and non-decrypting users pay zero cost.
+[features]
+c-preprocess = ["dep:libc"]
+
+[dependencies.libc]
+version = "0.2"
+optional = true
+
+[build-dependencies]
+cc = "1"
+
 [profile.release]
 lto = "thin"
 strip = "symbols"

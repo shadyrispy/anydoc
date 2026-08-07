@@ -38,6 +38,12 @@ pub enum ConvertError {
         /// The part or stream that was absent.
         part: String,
     },
+    /// The preprocess (transparent decryption) step failed. Present only
+    /// when the `c-preprocess` feature is enabled.
+    Preprocess {
+        /// What went wrong inside the preprocessing stage.
+        detail: String,
+    },
     /// The input could not be read.
     Io(std::io::Error),
 }
@@ -57,6 +63,7 @@ impl fmt::Display for ConvertError {
                 write!(f, "resource limit exceeded ({limit}): {detail}")
             }
             ConvertError::MissingPart { part } => write!(f, "missing required part: {part}"),
+            ConvertError::Preprocess { detail } => write!(f, "preprocess failed: {detail}"),
             ConvertError::Io(e) => write!(f, "io error: {e}"),
         }
     }
@@ -88,6 +95,7 @@ impl ConvertError {
             ConvertError::Encrypted => "encrypted",
             ConvertError::ResourceLimit { .. } => "resourceLimit",
             ConvertError::MissingPart { .. } => "missingPart",
+            ConvertError::Preprocess { .. } => "preprocess",
             ConvertError::Io(_) => "io",
         }
     }
@@ -122,6 +130,7 @@ mod tests {
         let limit = ConvertError::ResourceLimit { limit: "max_entry_bytes", detail: String::new() };
         assert_eq!(limit.code(), "resourceLimit");
         assert_eq!(ConvertError::MissingPart { part: String::new() }.code(), "missingPart");
+        assert_eq!(ConvertError::Preprocess { detail: String::new() }.code(), "preprocess");
         assert_eq!(ConvertError::Io(std::io::ErrorKind::NotFound.into()).code(), "io");
     }
 }

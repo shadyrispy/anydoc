@@ -11,6 +11,7 @@ pub mod model;
 mod error;
 mod formats;
 mod package;
+mod preprocess;
 mod render;
 mod shared;
 
@@ -100,13 +101,16 @@ impl Format {
 pub fn to_markdown(path: impl AsRef<Path>) -> Result<String, ConvertError> {
     let path = path.as_ref();
     let bytes = std::fs::read(path)?;
+    // Preprocess (transparent decryption) runs before detection: encrypted
+    // content carries no format signature.
+    let bytes = preprocess::preprocess(&bytes)?;
     let Some(format) = Format::from_bytes(&bytes).or_else(|| Format::from_path(path)) else {
         return Err(ConvertError::Unsupported(format!(
             "unrecognized file content and extension: {}",
             path.display()
         )));
     };
-    to_markdown_bytes(&bytes, format)
+    to_markdown_preprocessed(&bytes, format)
 }
 
 /// Convert an in-memory document to Markdown. Pass a [`Format`] to select the
@@ -116,13 +120,17 @@ pub fn to_markdown_bytes(
     bytes: &[u8],
     format: impl Into<Option<Format>>,
 ) -> Result<String, ConvertError> {
-    let format = resolve_format(bytes, format.into())?;
-    // PDFs convert to Markdown directly (pdf-inspector) without passing
-    // through the document model.
+    let bytes = preprocess::preprocess(bytes)?;
+    to_markdown_preprocessed(&bytes, resolve_format(&bytes, format.into())?)
+}
+
+/// Shared backend after preprocessing: PDFs convert to Markdown directly
+/// (pdf-inspector) without passing through the document model.
+fn to_markdown_preprocessed(bytes: &[u8], format: Format) -> Result<String, ConvertError> {
     if format == Format::Pdf {
         return formats::pdf::to_markdown(bytes);
     }
-    Ok(document_to_markdown(&to_document(bytes, format)?))
+    Ok(document_to_markdown(&to_document_preprocessed(bytes, format)?))
 }
 
 /// Parse an in-memory document into the document model. Pass a [`Format`] to
@@ -134,7 +142,12 @@ pub fn to_document(
     bytes: &[u8],
     format: impl Into<Option<Format>>,
 ) -> Result<model::Document, ConvertError> {
-    formats::parse(bytes, resolve_format(bytes, format.into())?)
+    let bytes = preprocess::preprocess(bytes)?;
+    to_document_preprocessed(&bytes, resolve_format(&bytes, format.into())?)
+}
+
+fn to_document_preprocessed(bytes: &[u8], format: Format) -> Result<model::Document, ConvertError> {
+    formats::parse(bytes, format)
 }
 
 fn resolve_format(bytes: &[u8], format: Option<Format>) -> Result<Format, ConvertError> {
