@@ -1,0 +1,89 @@
+//! End-to-end OFD conversion: a synthetic minimal OFD package is built with
+//! the `zip` crate and pushed through the public API.
+
+use anydoc::{Format, to_markdown_bytes};
+use std::io::{Cursor, Write};
+
+const OFD_NS: &str = "http://www.ofdspec.org/2016";
+
+fn zip_of(parts: &[(&str, &[u8])]) -> Vec<u8> {
+    let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    for (name, bytes) in parts {
+        w.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+        w.write_all(bytes).unwrap();
+    }
+    w.finish().unwrap().into_inner()
+}
+
+/// A two-line OFD: "标题" over "正文内容", plus a small single-layer page.
+fn minimal_ofd() -> Vec<u8> {
+    let ofd_xml = format!(
+        r#"<ofd:OFD xmlns:ofd="{OFD_NS}" DocType="OFD" Version="1.0">
+           <ofd:DocBody>
+             <ofd:DocInfo><ofd:DocID>doc-1</ofd:DocID></ofd:DocInfo>
+             <ofd:DocRoot>Doc_0/Document.xml</ofd:DocRoot>
+           </ofd:DocBody>
+         </ofd:OFD>"#
+    );
+    let document_xml = format!(
+        r#"<ofd:Document xmlns:ofd="{OFD_NS}" Version="1.0">
+             <ofd:CommonData>
+               <ofd:MaxUnitID>1</ofd:MaxUnitID>
+               <ofd:PageArea><ofd:PhysicalBox>0 0 210 297</ofd:PhysicalBox></ofd:PageArea>
+             </ofd:CommonData>
+             <ofd:Pages>
+               <ofd:Page ID="1" BaseLoc="Pages/Page_0.xml"/>
+             </ofd:Pages>
+           </ofd:Document>"#
+    );
+    // TextCode: glyph indices and characters interleaved; \000c is the OFD
+    // escape for the 0x0C separator and the odd segments are the characters.
+    let page_xml = format!(
+        r#"<ofd:Page xmlns:ofd="{OFD_NS}">
+             <ofd:Content>
+               <ofd:Layer ID="1">
+                 <ofd:TextObject ID="1" Boundary="20 40 40 10" CTM="1 0 0 1 0 0"
+                                 Font="1" Size="5">
+                   <ofd:TextCode X="20" Y="50">0 1\000c标题</ofd:TextCode>
+                 </ofd:TextObject>
+                 <ofd:TextObject ID="2" Boundary="20 60 60 10" CTM="1 0 0 1 0 0"
+                                 Font="1" Size="5">
+                   <ofd:TextCode X="20" Y="70">0 1 2\000c正文内容</ofd:TextCode>
+                 </ofd:TextObject>
+               </ofd:Layer>
+             </ofd:Content>
+           </ofd:Page>"#
+    );
+    zip_of(&[
+        ("OFD.xml", ofd_xml.as_bytes()),
+        ("Doc_0/Document.xml", document_xml.as_bytes()),
+        ("Doc_0/Pages/Page_0.xml", page_xml.as_bytes()),
+    ])
+}
+
+#[test]
+fn detects_ofd_from_zip_with_ofd_xml_entry() {
+    let bytes = minimal_ofd();
+    assert_eq!(Format::from_bytes(&bytes), Some(Format::Ofd));
+    assert_eq!(Format::from_extension("ofd"), Some(Format::Ofd));
+    assert_eq!(Format::from_extension("OFD"), Some(Format::Ofd));
+}
+
+#[test]
+fn converts_minimal_ofd_to_markdown() {
+    let md = to_markdown_bytes(&minimal_ofd(), Some(Format::Ofd)).expect("conversion");
+    assert!(md.contains("标题"), "markdown: {md}");
+    assert!(md.contains("正文内容"), "markdown: {md}");
+    // Reading order: the first line (smaller y) comes first.
+    let head = md.find("标题").expect("标题 present");
+    let tail = md.find("正文内容").expect("正文内容 present");
+    assert!(head < tail, "reading order violated: {md}");
+}
+
+#[test]
+fn unknown_bytes_with_ofd_extension_still_resolve() {
+    // Signature-less detection path: extension fallback works.
+    let bytes = b"not really ofd";
+    assert_eq!(Format::from_extension("ofd"), Some(Format::Ofd));
+    let _ = to_markdown_bytes(bytes, None);
+}
