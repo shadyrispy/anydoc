@@ -80,6 +80,12 @@ fn detect_zip(bytes: &[u8]) -> Option<Format> {
         return mimetype_format(mime);
     }
 
+    // OFD (GB/T 33190) has no mandatory mimetype; the root OFD.xml entry
+    // part is its strong identity.
+    if pkg.has_part("OFD.xml") {
+        return Some(Format::Ofd);
+    }
+
     // OPC: the package-level officeDocument relationship designates the
     // main part; its content type names the document kind.
     if let Ok(rels) = read_rels(&mut pkg, "_rels/.rels")
@@ -332,6 +338,11 @@ mod tests {
 
         let pkg = zip_of(&[("META-INF/container.xml", b"<container/>")]);
         assert_eq!(from_bytes(&pkg), Some(Format::Epub));
+
+        // OFD: no mimetype, the root OFD.xml part is the identity.
+        let ofd_root = br#"<ofd:OFD xmlns:ofd="http://www.ofdspec.org/2016"><ofd:DocBody><ofd:DocRoot BaseLoc="Doc_0/Document.xml"/></ofd:DocBody></ofd:OFD>"#;
+        let pkg = zip_of(&[("OFD.xml", ofd_root)]);
+        assert_eq!(from_bytes(&pkg), Some(Format::Ofd));
 
         // A plain zip is not a document.
         assert_eq!(from_bytes(&zip_of(&[("readme.txt", b"hi")])), None);

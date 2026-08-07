@@ -100,6 +100,7 @@ dependencies = [
  "insta",
  "libc",
  "log",
+ "ofdsdk",
  "pdf-inspector",
  "quick-xml",
  "sha2 0.11.0",
@@ -1060,6 +1061,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ofdsdk"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "71e8c9f8e422fba7caf80662a85bb51cf8b621f7892031b92cec36fb9be66330"
+dependencies = [
+ "quick-xml",
+ "thiserror",
+ "zip",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1190,6 +1202,7 @@ checksum = "e660451e55124f798a69a5af3f49ccfbefbd41910eefd25caf2393e1f3473ec1"
 dependencies = [
  "encoding_rs",
  "memchr",
+ "serde",
 ]
 
 [[package]]

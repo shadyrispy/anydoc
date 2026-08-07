@@ -53,6 +53,9 @@ pub enum Format {
     Ods,
     /// OpenDocument Presentation (`.odp`).
     Odp,
+    /// 中国开放版式文档 (GB/T 33190-2016, `.ofd`): a fixed-layout ZIP
+    /// package whose entry part is `OFD.xml`.
+    Ofd,
     /// Delimiter-separated text (`.csv`). Carries no signature, so it has to
     /// be named rather than detected.
     Csv,
@@ -83,6 +86,7 @@ impl Format {
             "xlsx" | "xlsm" | "xlsb" | "xls" => Format::Excel,
             "ods" => Format::Ods,
             "odp" => Format::Odp,
+            "ofd" => Format::Ofd,
             "csv" => Format::Csv,
             _ => return None,
         })

@@ -6,6 +6,7 @@ mod doc;
 mod docx;
 mod epub;
 mod odf;
+pub mod ofd;
 pub mod pdf;
 mod ppt;
 mod pptx;
@@ -23,6 +24,7 @@ pub fn parse(bytes: &[u8], format: Format) -> Result<Document, ConvertError> {
         Format::Docx => docx::parse(bytes),
         Format::Odt | Format::Ods | Format::Odp => odf::parse(bytes),
         Format::Pptx => pptx::parse(bytes),
+        Format::Ofd => ofd::parse(bytes),
         Format::Epub => epub::parse(bytes),
         Format::Rtf => rtf::parse(bytes),
         // RTF files wearing a .doc extension are common in the wild.
