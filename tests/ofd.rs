@@ -80,6 +80,92 @@ fn converts_minimal_ofd_to_markdown() {
     assert!(head < tail, "reading order violated: {md}");
 }
 
+const DOT_PNG: &[u8] = include_bytes!("fixture-src/dot.png");
+
+/// A two-page OFD: page 0 is text, page 1 is one image resolved through that
+/// page's own resource file (`<PageRes>` -> `Res` -> `MultiMedias`).
+fn text_and_image_ofd() -> Vec<u8> {
+    let ofd_xml = format!(
+        r#"<ofd:OFD xmlns:ofd="{OFD_NS}" DocType="OFD" Version="1.0">
+           <ofd:DocBody>
+             <ofd:DocInfo><ofd:DocID>doc-1</ofd:DocID></ofd:DocInfo>
+             <ofd:DocRoot>Doc_0/Document.xml</ofd:DocRoot>
+           </ofd:DocBody>
+         </ofd:OFD>"#
+    );
+    let document_xml = format!(
+        r#"<ofd:Document xmlns:ofd="{OFD_NS}" Version="1.0">
+             <ofd:CommonData>
+               <ofd:MaxUnitID>3</ofd:MaxUnitID>
+               <ofd:PageArea><ofd:PhysicalBox>0 0 210 297</ofd:PhysicalBox></ofd:PageArea>
+             </ofd:CommonData>
+             <ofd:Pages>
+               <ofd:Page ID="1" BaseLoc="Pages/Page_0.xml"/>
+               <ofd:Page ID="2" BaseLoc="Pages/Page_1.xml"/>
+             </ofd:Pages>
+           </ofd:Document>"#
+    );
+    let text_page_xml = format!(
+        r#"<ofd:Page xmlns:ofd="{OFD_NS}">
+             <ofd:Content>
+               <ofd:Layer ID="1">
+                 <ofd:TextObject ID="1" Boundary="20 40 40 10" CTM="1 0 0 1 0 0"
+                                 Font="1" Size="5">
+                   <ofd:TextCode X="20" Y="50">0 1\000c标题</ofd:TextCode>
+                 </ofd:TextObject>
+               </ofd:Layer>
+             </ofd:Content>
+           </ofd:Page>"#
+    );
+    let image_page_xml = format!(
+        r#"<ofd:Page xmlns:ofd="{OFD_NS}">
+             <ofd:PageRes>Res_0/Res.xml</ofd:PageRes>
+             <ofd:Content>
+               <ofd:Layer ID="2">
+                 <ofd:ImageObject ID="2" Boundary="20 40 100 100" CTM="1 0 0 1 0 0"
+                                  ResourceID="2"/>
+               </ofd:Layer>
+             </ofd:Content>
+           </ofd:Page>"#
+    );
+    // BaseLoc is relative to the Res file; MediaFile resolves below it.
+    let res_xml = format!(
+        r#"<ofd:Res xmlns:ofd="{OFD_NS}" BaseLoc="./">
+             <ofd:MultiMedias>
+               <ofd:MultiMedia ID="2" Type="Image" Format="png">
+                 <ofd:MediaFile>dot.png</ofd:MediaFile>
+               </ofd:MultiMedia>
+             </ofd:MultiMedias>
+           </ofd:Res>"#
+    );
+    zip_of(&[
+        ("OFD.xml", ofd_xml.as_bytes()),
+        ("Doc_0/Document.xml", document_xml.as_bytes()),
+        ("Doc_0/Pages/Page_0.xml", text_page_xml.as_bytes()),
+        ("Doc_0/Pages/Page_1.xml", image_page_xml.as_bytes()),
+        ("Doc_0/Pages/Res_0/Res.xml", res_xml.as_bytes()),
+        ("Doc_0/Pages/Res_0/dot.png", DOT_PNG),
+    ])
+}
+
+#[test]
+fn parse_pages_returns_one_entry_per_page() {
+    let pages = anydoc::formats::ofd::parse_pages(&text_and_image_ofd()).expect("parse_pages");
+    assert_eq!(pages.len(), 2, "one PageAssets per page");
+    assert_eq!(pages.iter().map(|p| p.index).collect::<Vec<_>>(), vec![0, 1]);
+}
+
+#[test]
+fn parse_pages_image_page_has_asset() {
+    let pages = anydoc::formats::ofd::parse_pages(&text_and_image_ofd()).expect("parse_pages");
+    let (text, image) = (&pages[0], &pages[1]);
+    assert_eq!(image.assets.len(), 1);
+    assert!(!image.assets[0].bytes.is_empty(), "image bytes must be retained");
+    assert_eq!(image.assets[0].media_type, "image/png");
+    assert!(text.assets.is_empty(), "text page must not carry assets");
+    assert!(!text.blocks.is_empty(), "text page must produce blocks");
+}
+
 #[test]
 fn unknown_bytes_with_ofd_extension_still_resolve() {
     // Signature-less detection path: extension fallback works.
