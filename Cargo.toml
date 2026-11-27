@@ -20,7 +20,7 @@ include = ["/src", "/examples/convert.rs", "/README.md", "/LICENSE"]
 [dev-dependencies]
 insta = "1"
 sha2 = "0.11"
-zip = { version = "8.6.0", default-features = false, features = ["deflate"] }
+zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
 
 [dependencies]
 cfb = "0.14.0"

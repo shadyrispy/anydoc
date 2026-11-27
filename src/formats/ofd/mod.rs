@@ -26,6 +26,7 @@ pub fn parse(bytes: &[u8]) -> Result<Document, ConvertError> {
     let mut assets: Vec<crate::model::Asset> = Vec::new();
 
     for doc in pkg.documents.iter().take(MAX_DOCS) {
+        let doc_table = media::doc_media_table(doc);
         for page in &doc.pages {
             // 忽略模板页：parts 层把 template_pages 单独列出，这里不遍历；
             // 页面正文在 page.root_element.content（Layer -> 对象）。
@@ -42,7 +43,7 @@ pub fn parse(bytes: &[u8]) -> Result<Document, ConvertError> {
                         ofdsdk::schemas::page::LayerContentChoice::ImageObject(im) => {
                             // 图片：V1 追加到页尾（印章/二维码多在角落），
                             // 其 asset 字节由页级 res 表按 resource_id 解析。
-                            media::collect_page_image(im, page, &mut assets, &mut blocks);
+                            media::collect_page_image(im, page, &doc_table, &mut assets, &mut blocks);
                         }
                         _ => {} // Path/Composite/PageBlock: V1 跳过
                     }
@@ -54,3 +55,4 @@ pub fn parse(bytes: &[u8]) -> Result<Document, ConvertError> {
 
     Ok(Document { blocks, notes: vec![], assets })
 }
+

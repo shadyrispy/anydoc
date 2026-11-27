@@ -101,7 +101,6 @@ dependencies = [
  "pdf-inspector",
  "quick-xml",
  "sha2 0.11.0",
- "zip 8.6.0",
  "zip 9.5.1",
 ]
 

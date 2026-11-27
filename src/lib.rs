@@ -9,7 +9,7 @@
 pub mod model;
 
 mod error;
-mod formats;
+pub mod formats;
 mod package;
 mod render;
 mod shared;
