@@ -1,10 +1,14 @@
 //! PDF via [pdf-inspector]: classification plus direct Markdown extraction.
 //!
 //! Unlike the other frontends, pdf-inspector emits Markdown itself, so PDFs
-//! bypass the document model and the shared GFM writer. OCR is out of scope
-//! here: a document with scanned or image-only pages errors naming them,
-//! whether that is every page or one of a hundred, because output missing
-//! those pages would read as complete.
+//! bypass the document model and the shared GFM writer.
+//!
+//! With local OCR enabled (fork addition) the whole document is assembled at
+//! line level: text-layer pages and scanned pages both go through
+//! [`crate::ocr::pdf`], so furniture and paragraphs across page breaks are
+//! handled uniformly. The text-only path below is the fallback and what
+//! callers get when OCR is off; a document with scanned pages only errors
+//! there, naming the pages that yielded no text.
 //!
 //! [pdf-inspector]: https://github.com/firecrawl/pdf-inspector
 
