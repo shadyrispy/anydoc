@@ -258,7 +258,7 @@ pub(crate) fn convert_path(
                     }
                 }
             }
-            pdf_text_only(&bytes)
+            formats_pdf_text_only(&bytes)
         }
         Some(format) => anydoc::to_markdown_bytes(&bytes, Some(format)),
         None => Err(ConvertError::Unsupported(format!(
@@ -268,51 +268,9 @@ pub(crate) fn convert_path(
     }
 }
 
-/// Text-layer-only PDF extraction. Mirrors `formats::pdf`'s fallback so the
-/// serve path can honour `text_only` without consulting process globals.
-fn pdf_text_only(bytes: &[u8]) -> Result<String, ConvertError> {
-    let result = pdf_inspector::process_pdf_mem(bytes).map_err(map_pdf_error)?;
-    if !result.pages_needing_ocr.is_empty() {
-        // Detection samples content streams and over-reports short or
-        // image-heavy text pages; extraction knows which of them yielded none.
-        let flagged: Vec<u32> = result.pages_needing_ocr.iter().map(|page| page - 1).collect();
-        let pages = pdf_inspector::extract_pages_markdown_mem(bytes, Some(&flagged))
-            .map_err(map_pdf_error)?
-            .pages_needing_ocr;
-        if !pages.is_empty() {
-            return Err(ConvertError::NeedsOcr { pages, page_count: result.page_count });
-        }
-    }
-    if result.has_encoding_issues {
-        log::warn!("broken font encodings detected; extracted text may be garbled");
-    }
-    match result.markdown {
-        Some(mut markdown) if !markdown.trim().is_empty() => {
-            if !markdown.ends_with('\n') {
-                markdown.push('\n');
-            }
-            Ok(markdown)
-        }
-        _ => Err(ConvertError::Unsupported(format!(
-            "PDF has no extractable text ({:?}, {} pages)",
-            result.pdf_type, result.page_count
-        ))),
-    }
-}
-
-fn map_pdf_error(error: pdf_inspector::PdfError) -> ConvertError {
-    use pdf_inspector::PdfError;
-    match error {
-        PdfError::Encrypted => ConvertError::Encrypted,
-        PdfError::Io(error) => ConvertError::Io(error),
-        PdfError::NotAPdf(detail) => {
-            ConvertError::Malformed { part: None, detail: format!("not a PDF: {detail}") }
-        }
-        PdfError::InvalidStructure => {
-            ConvertError::Malformed { part: None, detail: "invalid PDF structure".to_string() }
-        }
-        PdfError::Parse(detail) => ConvertError::Malformed { part: None, detail },
-    }
+/// Text-layer-only PDF extraction, shared with the library path.
+fn formats_pdf_text_only(bytes: &[u8]) -> Result<String, ConvertError> {
+    anydoc::formats::pdf::to_markdown_text_only(bytes)
 }
 
 /// Converts a directory recursively, writing one Markdown file per input.

@@ -27,11 +27,15 @@ pub fn to_markdown(bytes: &[u8]) -> Result<String, ConvertError> {
             }
         }
     }
-    legacy_to_markdown(bytes)
+    to_markdown_text_only(bytes)
 }
 
-/// Text-layer-only conversion through pdf-inspector.
-fn legacy_to_markdown(bytes: &[u8]) -> Result<String, ConvertError> {
+/// Text-layer-only conversion through pdf-inspector, ignoring local OCR.
+///
+/// This is the path used when OCR is disabled, and the one `anydoc --serve`
+/// takes for `text_only` requests; the document-assembly path lives in
+/// [`to_markdown`].
+pub fn to_markdown_text_only(bytes: &[u8]) -> Result<String, ConvertError> {
     let result = pdf_inspector::process_pdf_mem(bytes).map_err(map_error)?;
     if !result.pages_needing_ocr.is_empty() {
         // Detection samples content streams and over-reports short or
