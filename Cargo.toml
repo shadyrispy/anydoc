@@ -39,6 +39,8 @@ ofdsdk = { version = "0.2.3", features = ["parts"] }
 clap = { version = "4", features = ["derive"] }
 firecrawl-pdfium = "0.1"
 qppocr = { version = "=0.5.0", default-features = false, features = ["std", "parallel", "image-decode"] }
+pdf-untangle = { version = "0.3.0", default-features = false }
+lopdf = { version = "0.45", default-features = false, features = ["rayon"] }
 
 [profile.release]
 lto = "thin"

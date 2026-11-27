@@ -62,6 +62,18 @@ pub fn to_markdown(lines: &[OcrLine], page_width: f32, page_height: f32) -> Stri
 
 /// Finds the column gutter: the widest gap between adjacent quad x values
 /// whose midpoint lies in the middle half of the page and that few lines cross.
+/// Column gutter of a page, when one exists.
+///
+/// The assembler uses this to tell form pages (columns must be preserved) from
+/// prose pages (which go through the paragraph-flow pipeline).
+pub fn column_split(lines: &[OcrLine], page_width: f32) -> Option<f32> {
+    let lines: Vec<&OcrLine> = lines.iter().filter(|line| !line.text.trim().is_empty()).collect();
+    if lines.is_empty() {
+        return None;
+    }
+    gutter(&lines, page_width)
+}
+
 fn gutter(lines: &[&OcrLine], page_width: f32) -> Option<f32> {
     let mut xs: Vec<f32> =
         lines.iter().flat_map(|line| line.quad.iter().map(|point| point[0])).collect();

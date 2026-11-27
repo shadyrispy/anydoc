@@ -138,6 +138,11 @@ fn run_dir(input: &Path, output: Option<&Path>, options: &ocr::OcrOptions) -> Ex
         eprintln!("anydoc: {}: no supported files", input.display());
         return ExitCode::from(2);
     }
+    // A batch of page captures is one document: assemble it as a whole so
+    // running heads, folios and paragraphs across page breaks are handled.
+    if files.len() > 1 && ocr::enabled() && files.iter().all(|file| is_image(file)) {
+        return run_image_batch(&files, input, out_root, options);
+    }
     let mut worst = 0u8;
     for file in files {
         let relative = file.strip_prefix(input).unwrap_or(&file);
@@ -162,6 +167,59 @@ fn run_dir(input: &Path, output: Option<&Path>, options: &ocr::OcrOptions) -> Ex
                 eprintln!("anydoc: {}: {error}", file.display());
                 worst = worst.max(code);
             }
+        }
+    }
+    ExitCode::from(worst)
+}
+
+/// OCRs every page capture and writes one Markdown file per input.
+fn run_image_batch(
+    files: &[PathBuf],
+    input: &Path,
+    out_root: &Path,
+    options: &ocr::OcrOptions,
+) -> ExitCode {
+    let engine = match ocr::engine::engine_for(options) {
+        Ok(engine) => engine,
+        Err(error) => {
+            eprintln!("anydoc: {error}");
+            return ExitCode::from(1);
+        }
+    };
+    let mut pages = Vec::with_capacity(files.len());
+    for (index, file) in files.iter().enumerate() {
+        match ocr::image::lines_for(engine.as_ref(), file, options) {
+            Ok((width, height, lines)) => pages.push(ocr::assemble::PageLines {
+                number: index as u32 + 1,
+                width: width as f32,
+                height: height as f32,
+                lines,
+            }),
+            Err(error) => {
+                eprintln!("anydoc: {}: {error}", file.display());
+                return ExitCode::from(1);
+            }
+        }
+    }
+    let assembled = ocr::assemble::assemble(&pages);
+    let mut worst = 0u8;
+    for (number, markdown) in assembled {
+        let Some(file) = files.get(number as usize - 1) else {
+            continue;
+        };
+        let relative = file.strip_prefix(input).unwrap_or(file);
+        let mut target = out_root.join(relative);
+        target.set_extension("md");
+        if let Some(parent) = target.parent() {
+            if let Err(error) = std::fs::create_dir_all(parent) {
+                eprintln!("anydoc: {}: {error}", parent.display());
+                worst = worst.max(1);
+                continue;
+            }
+        }
+        if let Err(error) = std::fs::write(&target, markdown) {
+            eprintln!("anydoc: {}: {error}", target.display());
+            worst = worst.max(1);
         }
     }
     ExitCode::from(worst)

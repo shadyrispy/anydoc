@@ -1,73 +1,141 @@
-//! PDF hybrid: pages with a usable text layer keep pdf-inspector's Markdown;
-//! pages the detector flags as needing OCR are rendered with pdfium, recognized
-//! locally, and substituted page by page.
+//! PDF frontend: text-layer pages and scanned pages in one line-level pass.
+//!
+//! Every page becomes lines — extracted from the text layer when it has one,
+//! recognized locally when it does not — and the whole document is assembled
+//! once, so running heads, folios and paragraphs cut by a page break are
+//! handled by the same rules regardless of where the text came from.
 
+use std::collections::BTreeMap;
 use std::path::Path;
 
 use firecrawl_pdfium::{PixelFormat, Pdfium, RenderConfig};
 use pdf_inspector::extract_pages_markdown_mem;
 
-use crate::ocr::{LocalOcr, OcrError, OcrOptions};
+use crate::ocr::{assemble, LocalOcr, OcrError, OcrOptions};
 
-/// Converts a PDF file, using local OCR for pages that lack a text layer.
+/// Converts a PDF file to Markdown.
 pub fn to_markdown(path: &Path, options: &OcrOptions) -> Result<String, OcrError> {
     let bytes = std::fs::read(path).map_err(|error| OcrError::Image(error.to_string()))?;
     to_markdown_bytes(&bytes, options)
 }
 
-/// Converts PDF bytes, using local OCR for pages that lack a text layer.
+/// Converts PDF bytes to Markdown.
 pub fn to_markdown_bytes(bytes: &[u8], options: &OcrOptions) -> Result<String, OcrError> {
     let extraction = extract_pages_markdown_mem(bytes, None)
         .map_err(|error| OcrError::Engine(format!("pdf-inspector: {error}")))?;
+    let page_count = extraction.pages.len() as u32;
+    let boxes = page_boxes(bytes, page_count);
+    let flagged: Vec<u32> = extraction.pages_needing_ocr.clone();
+    // Pages pdf-inspector recognised as tables keep its table Markdown: the
+    // flow pipeline models paragraphs only and would flatten a table into an
+    // unreadable run of cells.
+    // Only pages whose Markdown actually carries a table keep it: the
+    // detected-table list also covers pages where prose and a table share the
+    // page, and routing those away from the flow pipeline breaks a paragraph
+    // that continues past the page.
+    let table_pages: std::collections::BTreeSet<u32> = extraction
+        .pages
+        .iter()
+        .filter(|page| page.markdown.contains('|'))
+        .map(|page| page.page + 1)
+        .collect();
 
-    if extraction.pages_needing_ocr.is_empty() {
-        return Ok(join_native(&extraction.pages));
+    // Text-layer lines, per page.
+    let mut pages: BTreeMap<u32, assemble::PageLines> = BTreeMap::new();
+    let items = pdf_inspector::extract_text_with_positions_mem(bytes)
+        .map_err(|error| OcrError::Engine(format!("pdf-inspector: {error}")))?;
+    let mut by_page: BTreeMap<u32, Vec<pdf_inspector::TextItem>> = BTreeMap::new();
+    for item in items {
+        if !item.text.trim().is_empty() {
+            by_page.entry(item.page).or_default().push(item);
+        }
     }
-
-    let engine = crate::ocr::engine::engine_for(options)?;
-    let pdfium = Pdfium::load().map_err(|error| OcrError::Engine(format!("pdfium: {error}")))?;
-    let document = pdfium
-        .load_document(bytes.to_vec(), None)
-        .map_err(|error| OcrError::Engine(format!("pdfium: {error}")))?;
-
-    let config = RenderConfig::new().dpi(options.dpi);
-    let mut ocr_pages = std::collections::BTreeMap::new();
-    for &page_number in &extraction.pages_needing_ocr {
-        let index = (page_number as usize).saturating_sub(1);
-        let page = document
-            .page(index)
-            .map_err(|error| OcrError::Engine(format!("pdfium page {}: {error}", page_number)))?;
-        let rendered = page
-            .render(&config)
-            .map_err(|error| OcrError::Engine(format!("pdfium page {}: {error}", page_number)))?;
-        let (width, height) = (rendered.width(), rendered.height());
-        let rgb = to_rgb(rendered.pixels(), rendered.stride(), width, height, rendered.format());
-        let lines = engine.recognize_rgb(width, height, &rgb)?;
-        let lines: Vec<_> = lines
-            .into_iter()
-            .filter(|line| line.confidence >= options.min_confidence)
-            .collect();
-        ocr_pages.insert(
-            page_number,
-            crate::ocr::text_layout::to_markdown(&lines, width as f32, height as f32),
+    for (number, items) in by_page {
+        if table_pages.contains(&number) {
+            continue;
+        }
+        let (width, height) = boxes.get(&number).copied().unwrap_or((595.0, 842.0));
+        pages.insert(
+            number,
+            assemble::PageLines {
+                number,
+                width,
+                height,
+                lines: text_lines(items, height),
+            },
         );
     }
 
-    let mut pages = Vec::with_capacity(extraction.pages.len());
-    for page in &extraction.pages {
-        let page_number = page.page + 1;
-        match ocr_pages.remove(&page_number) {
-            Some(markdown) => pages.push(markdown),
-            None => pages.push(page.markdown.clone()),
+    // Scanned pages: render and recognize, replacing any stray native lines.
+    if !flagged.is_empty() {
+        let engine = crate::ocr::engine::engine_for(options)?;
+        let pdfium = Pdfium::load().map_err(|error| OcrError::Engine(format!("pdfium: {error}")))?;
+        let document = pdfium
+            .load_document(bytes.to_vec(), None)
+            .map_err(|error| OcrError::Engine(format!("pdfium: {error}")))?;
+        let config = RenderConfig::new().dpi(options.dpi);
+        for &number in &flagged {
+            let index = (number as usize).saturating_sub(1);
+            let page = document
+                .page(index)
+                .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
+            let rendered = page
+                .render(&config)
+                .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
+            let (width, height) = (rendered.width(), rendered.height());
+            let rgb = to_rgb(rendered.pixels(), rendered.stride(), width, height, rendered.format());
+            let mut lines = engine.recognize_rgb(width, height, &rgb)?;
+            lines.retain(|line| line.confidence >= options.min_confidence);
+            pages.insert(
+                number,
+                assemble::PageLines {
+                    number,
+                    width: width as f32,
+                    height: height as f32,
+                    lines,
+                },
+            );
         }
     }
-    Ok(pages.join("\n\n"))
-}
 
-fn join_native(pages: &[pdf_inspector::PageMarkdown]) -> String {
+    // Flow pages in order, empty ones included: the assembler needs the
+    // document's true shape to spot repeated furniture and page breaks.
+    let flow: Vec<assemble::PageLines> = (1..=page_count)
+        .filter(|number| !table_pages.contains(number))
+        .map(|number| {
+            pages.remove(&number).unwrap_or_else(|| {
+                let (width, height) = boxes.get(&number).copied().unwrap_or((595.0, 842.0));
+                assemble::PageLines { number, width, height, lines: Vec::new() }
+            })
+        })
+        .collect();
+
+    let mut markdown_by_page: std::collections::BTreeMap<u32, String> = std::collections::BTreeMap::new();
+    for run in consecutive_runs(&flow) {
+        for (number, markdown) in assemble::assemble(run) {
+            markdown_by_page.insert(number, markdown);
+        }
+    }
+    for &number in &table_pages {
+        if let Some(page) = extraction.pages.get((number - 1) as usize) {
+            markdown_by_page.insert(number, page.markdown.clone());
+        }
+    }
+
+    // Every page gets the same furniture pass: the flow pipeline and
+    // pdf-inspector's table Markdown leak the running head in different ways.
+    let header = dominant_header(&markdown_by_page);
+    for markdown in markdown_by_page.values_mut() {
+        *markdown = strip_edge_furniture(markdown, header.as_deref());
+    }
+    stitch_page_breaks(&mut markdown_by_page, page_count);
+
     let mut out = String::new();
-    for page in pages {
-        let trimmed = page.markdown.trim();
+    for number in 1..=page_count {
+        let Some(markdown) = markdown_by_page.remove(&number) else {
+            continue;
+        };
+        let trimmed = markdown.trim();
         if trimmed.is_empty() {
             continue;
         }
@@ -78,6 +146,252 @@ fn join_native(pages: &[pdf_inspector::PageMarkdown]) -> String {
     }
     if !out.is_empty() {
         out.push('\n');
+    }
+    Ok(out)
+}
+
+/// Rejoins a paragraph cut by a page break in per-page Markdown.
+///
+/// Both halves are Markdown already (a text page may carry a table), so the
+/// join works on lines: when a page's last content line does not end a
+/// sentence and the next page opens with body text, the next page's first line
+/// is appended to the previous page's last line. Tables and headings stop the
+/// join.
+fn stitch_page_breaks(pages: &mut std::collections::BTreeMap<u32, String>, page_count: u32) {
+    for number in 1..page_count {
+        let (Some(left), Some(right)) = (pages.get(&number).cloned(), pages.get(&(number + 1)).cloned()) else {
+            continue;
+        };
+        let left_lines: Vec<&str> = left.lines().collect();
+        let right_lines: Vec<&str> = right.lines().collect();
+        let Some(left_index) = left_lines.iter().rposition(|line| !line.trim().is_empty()) else {
+            continue;
+        };
+        let Some(right_index) = right_lines.iter().position(|line| !line.trim().is_empty()) else {
+            continue;
+        };
+        let tail = left_lines[left_index].trim_end();
+        let head = right_lines[right_index].trim_start();
+        if !stitchable(tail, head) {
+            continue;
+        }
+        let joined = join_cjk(tail, head);
+        let mut new_left: Vec<String> = left_lines.iter().map(|line| line.to_string()).collect();
+        new_left[left_index] = joined;
+        let mut new_right: Vec<String> = right_lines.iter().map(|line| line.to_string()).collect();
+        new_right.remove(right_index);
+        pages.insert(number, new_left.join("\n"));
+        pages.insert(number + 1, new_right.join("\n"));
+    }
+}
+
+/// Whether a page-final line continues into a page-opening line.
+fn stitchable(tail: &str, head: &str) -> bool {
+    if tail.is_empty() || head.is_empty() {
+        return false;
+    }
+    // Tables and their separators are block boundaries.
+    if tail.starts_with('|') || head.starts_with('|') || tail.starts_with('#') || head.starts_with('#') {
+        return false;
+    }
+    // A new numbered clause starts a block of its own.
+    if head.starts_with(|c: char| c.is_ascii_digit()) {
+        let digits: String = head.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if head[digits.len()..].starts_with('.') || head[digits.len()..].starts_with(' ') {
+            return false;
+        }
+    }
+    if head.starts_with("——") || head.starts_with('-') || head.starts_with('•') {
+        return false;
+    }
+    !ends_sentence(tail)
+}
+
+fn ends_sentence(text: &str) -> bool {
+    text.trim_end()
+        .ends_with(['。', '！', '？', '；', '：', '.', '!', '?', ';', ':', '”', '’', '）', ')', '】'])
+}
+
+/// Joins two text fragments: no space between CJK, one space otherwise.
+fn join_cjk(tail: &str, head: &str) -> String {
+    let previous = tail.chars().last().unwrap_or(' ');
+    let next = head.chars().next().unwrap_or(' ');
+    if is_cjk(previous) || is_cjk(next) || previous == '-' {
+        format!("{tail}{head}")
+    } else {
+        format!("{tail} {head}")
+    }
+}
+
+fn is_cjk(c: char) -> bool {
+    matches!(c,
+        '\u{3000}'..='\u{303F}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}'
+        | '\u{FF00}'..='\u{FFEF}' | '\u{20000}'..='\u{2FA1F}')
+}
+
+/// The line that opens most pages (the running head), if any.
+fn dominant_header(
+    pages: &std::collections::BTreeMap<u32, String>,
+) -> Option<String> {
+    let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for markdown in pages.values() {
+        let Some(first) = markdown.lines().find(|line| !line.trim().is_empty()) else {
+            continue;
+        };
+        if let Some(key) = header_key(first) {
+            *counts.entry(key).or_default() += 1;
+        }
+    }
+    let threshold = (pages.len() / 5).max(2);
+    counts
+        .into_iter()
+        .filter(|(_, count)| *count >= threshold)
+        .max_by_key(|(_, count)| *count)
+        .map(|(key, _)| key)
+}
+
+/// Drops bare folios and the running head from a page's Markdown edges.
+///
+/// Only the first and last three content lines are considered, so a number or
+/// title inside the body is never touched.
+fn strip_edge_furniture(markdown: &str, header: Option<&str>) -> String {
+    let lines: Vec<&str> = markdown.lines().collect();
+    let content: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .map(|(index, _)| index)
+        .collect();
+    let mut drop = vec![false; lines.len()];
+    // A running head is a standalone line wherever it lands: a page that opens
+    // with a table can push its head past the edge window.
+    if let Some(head) = header {
+        for (index, line) in lines.iter().enumerate() {
+            if header_key(line).as_deref() == Some(head) {
+                drop[index] = true;
+            }
+        }
+    }
+    let edges = content.iter().take(3).chain(content.iter().rev().take(3));
+    for &index in edges {
+        let text = lines[index].trim();
+        let bare_folio = !text.is_empty()
+            && text.chars().count() <= 6
+            && text.chars().all(|c| c.is_ascii_digit() || matches!(c, 'I' | 'V' | 'X' | 'i' | 'v' | 'x'));
+        if bare_folio {
+            drop[index] = true;
+        }
+    }
+    lines
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| !drop[*index])
+        .map(|(_, line)| *line)
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Canonical short-line key for a running head: heading/list markers and
+/// emphasis stripped, dashes folded, whitespace removed. `None` for long lines
+/// (body text that happens to open a page).
+fn header_key(line: &str) -> Option<String> {
+    let stripped = line
+        .trim()
+        .trim_start_matches(['#', '*', '_', ' '])
+        .trim();
+    let key = normalized(stripped);
+    (key.chars().count() <= 30 && !key.is_empty()).then_some(key)
+}
+
+/// Whitespace-free, dash-folded form used for furniture comparisons.
+fn normalized(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| match c {
+            '\u{2014}' | '\u{2013}' | '\u{2015}' | '\u{2212}' => '-',
+            _ => c,
+        })
+        .collect()
+}
+
+/// Splits pages into maximal runs of consecutive page numbers.
+fn consecutive_runs(pages: &[assemble::PageLines]) -> Vec<&[assemble::PageLines]> {
+    let mut runs = Vec::new();
+    let mut start = 0usize;
+    for index in 1..pages.len() {
+        if pages[index].number != pages[index - 1].number + 1 {
+            runs.push(&pages[start..index]);
+            start = index;
+        }
+    }
+    if start < pages.len() {
+        runs.push(&pages[start..]);
+    }
+    runs
+}
+
+/// Text-layer items of one page, grouped into lines with top-left pixel boxes.
+fn text_lines(items: Vec<pdf_inspector::TextItem>, page_height: f32) -> Vec<crate::ocr::OcrLine> {
+    pdf_inspector::extractor::group_into_lines_preserving_all_text(items)
+        .into_iter()
+        .filter_map(|line| {
+            let text = line.text().trim().to_string();
+            if text.is_empty() {
+                return None;
+            }
+            let mut x0 = f32::INFINITY;
+            let mut x1 = f32::NEG_INFINITY;
+            let mut y0 = f32::INFINITY;
+            let mut y1 = f32::NEG_INFINITY;
+            for item in &line.items {
+                x0 = x0.min(item.x);
+                x1 = x1.max(item.x + item.width);
+                y0 = y0.min(item.y);
+                y1 = y1.max(item.y + item.height);
+            }
+            // PDF space grows up from the bottom-left; the assembler and the
+            // OCR frontends work in pixels from the top-left.
+            Some(crate::ocr::OcrLine {
+                text,
+                confidence: 1.0,
+                quad: [
+                    [x0, page_height - y1],
+                    [x1, page_height - y1],
+                    [x1, page_height - y0],
+                    [x0, page_height - y0],
+                ],
+            })
+        })
+        .collect()
+}
+
+/// MediaBox size per 1-based page.
+fn page_boxes(bytes: &[u8], page_count: u32) -> BTreeMap<u32, (f32, f32)> {
+    let mut out = BTreeMap::new();
+    let Ok(document) = lopdf::Document::load_mem(bytes) else {
+        return out;
+    };
+    let page_map = document.get_pages();
+    for number in 1..=page_count {
+        let Some(id) = page_map.get(&number).copied() else {
+            continue;
+        };
+        let Ok(dict) = document.get_dictionary(id) else {
+            continue;
+        };
+        let Ok(object) = dict.get(b"MediaBox") else {
+            continue;
+        };
+        let Ok(array) = object.as_array() else {
+            continue;
+        };
+        let numbers: Vec<f32> = array
+            .iter()
+            .filter_map(|value| value.as_float().ok().or_else(|| value.as_i64().ok().map(|v| v as f32)))
+            .collect();
+        if numbers.len() == 4 {
+            out.insert(number, (numbers[2] - numbers[0], numbers[3] - numbers[1]));
+        }
     }
     out
 }
@@ -124,4 +438,31 @@ fn to_rgb(pixels: &[u8], stride: usize, width: u32, height: u32, format: PixelFo
         }
     }
     out
+}
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_break_stitching_joins_body_but_not_tables() {
+        let mut pages = std::collections::BTreeMap::new();
+        pages.insert(1u32, "第一段正文到此为止的特定要".to_string());
+        pages.insert(2u32, "求。继续正文。".to_string());
+        pages.insert(3u32, "|a|b|\n|1|2|".to_string());
+        pages.insert(4u32, "表后正文。".to_string());
+        stitch_page_breaks(&mut pages, 4);
+        assert_eq!(pages[&1], "第一段正文到此为止的特定要求。继续正文。");
+        assert_eq!(pages[&2], "");
+        // A table at the page edge never absorbs the next page's prose.
+        assert_eq!(pages[&4], "表后正文。");
+    }
+
+    #[test]
+    fn edge_furniture_drops_head_and_folio_only() {
+        let page = "## GJB 9001C―2017\n\n正文第一行。\n\nVII\n";
+        let stripped = strip_edge_furniture(page, Some("GJB9001C-2017"));
+        assert!(!stripped.contains("GJB 9001C"));
+        assert!(!stripped.lines().any(|line| line.trim() == "VII"));
+        assert!(stripped.contains("正文第一行。"));
+    }
 }

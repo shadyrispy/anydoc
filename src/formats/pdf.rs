@@ -11,8 +11,27 @@
 use crate::error::ConvertError;
 use pdf_inspector::PdfError;
 
-/// Converts PDF bytes to Markdown through pdf-inspector.
+/// Converts PDF bytes to Markdown.
+///
+/// With local OCR enabled the whole document goes through the line-level
+/// assembler (text-layer and scanned pages alike), so furniture and paragraphs
+/// across page breaks are handled uniformly. The text-only path below stays as
+/// the fallback, and is what callers get when OCR is off.
 pub fn to_markdown(bytes: &[u8]) -> Result<String, ConvertError> {
+    if crate::ocr::enabled() {
+        let options = crate::ocr::OcrOptions::from_env();
+        match crate::ocr::pdf::to_markdown_bytes(bytes, &options) {
+            Ok(markdown) => return Ok(markdown),
+            Err(error) => {
+                log::warn!("local OCR pipeline failed ({error}); using text-only extraction");
+            }
+        }
+    }
+    legacy_to_markdown(bytes)
+}
+
+/// Text-layer-only conversion through pdf-inspector.
+fn legacy_to_markdown(bytes: &[u8]) -> Result<String, ConvertError> {
     let result = pdf_inspector::process_pdf_mem(bytes).map_err(map_error)?;
     if !result.pages_needing_ocr.is_empty() {
         // Detection samples content streams and over-reports short or
@@ -22,15 +41,6 @@ pub fn to_markdown(bytes: &[u8]) -> Result<String, ConvertError> {
             .map_err(map_error)?
             .pages_needing_ocr;
         if !pages.is_empty() {
-            if crate::ocr::enabled() {
-                let options = crate::ocr::OcrOptions::from_env();
-                match crate::ocr::pdf::to_markdown_bytes(bytes, &options) {
-                    Ok(markdown) => return Ok(markdown),
-                    Err(error) => {
-                        log::warn!("local OCR failed ({error}); reporting pages that need OCR");
-                    }
-                }
-            }
             return Err(ConvertError::NeedsOcr { pages, page_count: result.page_count });
         }
     }

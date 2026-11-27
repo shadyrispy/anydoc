@@ -23,6 +23,23 @@ pub fn to_markdown_with(
     render(engine, path, width, height, options)
 }
 
+/// Recognizes one image and returns its pixel size with the lines.
+pub fn lines_for(
+    engine: &dyn LocalOcr,
+    path: &Path,
+    options: &OcrOptions,
+) -> Result<(u32, u32, Vec<OcrLine>), OcrError> {
+    let (width, height) = dimensions(path)?;
+    let bytes = std::fs::read(path)
+        .map_err(|error| OcrError::Image(format!("{}: {error}", path.display())))?;
+    let lines: Vec<OcrLine> = engine
+        .recognize(&bytes)?
+        .into_iter()
+        .filter(|line| line.confidence >= options.min_confidence)
+        .collect();
+    Ok((width, height, lines))
+}
+
 /// Reads the pixel dimensions from the image header without decoding it.
 fn dimensions(path: &Path) -> Result<(u32, u32), OcrError> {
     qppocr::probe_dimensions(path)

@@ -4,6 +4,7 @@
 //! This module deliberately knows nothing about PDF or OFD containers: callers
 //! hand it encoded image bytes (or raw RGB pixels) and get back text lines.
 
+pub mod assemble;
 pub mod engine;
 pub mod image;
 pub mod models;
