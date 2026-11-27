@@ -22,6 +22,15 @@ pub fn to_markdown(bytes: &[u8]) -> Result<String, ConvertError> {
             .map_err(map_error)?
             .pages_needing_ocr;
         if !pages.is_empty() {
+            if crate::ocr::enabled() {
+                let options = crate::ocr::OcrOptions::from_env();
+                match crate::ocr::pdf::to_markdown_bytes(bytes, &options) {
+                    Ok(markdown) => return Ok(markdown),
+                    Err(error) => {
+                        log::warn!("local OCR failed ({error}); reporting pages that need OCR");
+                    }
+                }
+            }
             return Err(ConvertError::NeedsOcr { pages, page_count: result.page_count });
         }
     }

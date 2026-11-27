@@ -173,3 +173,23 @@ fn unknown_bytes_with_ofd_extension_still_resolve() {
     assert_eq!(Format::from_extension("ofd"), Some(Format::Ofd));
     let _ = to_markdown_bytes(bytes, None);
 }
+
+#[test]
+fn ocr_fills_image_pages_with_local_engine() {
+    use anydoc::ocr::engine::FakeOcr;
+    use anydoc::ocr::{OcrLine, OcrOptions};
+
+    let bytes = text_and_image_ofd();
+    let engine = FakeOcr::new(vec![OcrLine {
+        text: "FAKE OCR LINE".to_string(),
+        confidence: 0.99,
+        quad: [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+    }]);
+    let markdown = anydoc::ocr::ofd::to_markdown_with(&engine, &bytes, &OcrOptions::default())
+        .expect("ocr conversion");
+
+    // The text page keeps the document model's Markdown …
+    assert!(markdown.contains("标题"), "text page lost: {markdown}");
+    // … and the image page is filled by the engine.
+    assert!(markdown.contains("FAKE OCR LINE"), "image page not OCR'd: {markdown}");
+}

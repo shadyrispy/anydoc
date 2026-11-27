@@ -7,6 +7,8 @@
 pub mod engine;
 pub mod image;
 pub mod models;
+pub mod ofd;
+pub mod pdf;
 pub mod text_layout;
 
 pub use engine::{LocalOcr, QppOcrEngine};

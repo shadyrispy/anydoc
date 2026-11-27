@@ -58,6 +58,7 @@ fn parse_format(value: &str) -> Result<String, String> {
 
 fn main() -> ExitCode {
     let args = Args::parse();
+    let _ = log::set_logger(&LOGGER).map(|()| log::set_max_level(log::LevelFilter::Warn));
     if args.text_only {
         // SAFETY: single-threaded at this point, before any engine starts.
         unsafe { std::env::set_var("ANYDOC_OCR", "off") };
@@ -167,6 +168,10 @@ fn run_dir(input: &Path, output: Option<&Path>, options: &ocr::OcrOptions) -> Ex
 }
 
 fn convert(path: &Path, options: &ocr::OcrOptions) -> Result<String, ConvertError> {
+    if is_ofd(path) && ocr::enabled() {
+        return ocr::ofd::to_markdown(path, options)
+            .map_err(|error| ConvertError::Unsupported(error.to_string()));
+    }
     if is_image(path) && ocr::enabled() {
         return ocr::image::to_markdown(path, options).map_err(|error| {
             ConvertError::Unsupported(error.to_string())
@@ -192,14 +197,40 @@ fn write_file(path: &Path, markdown: &str) -> ExitCode {
 }
 
 fn report(error: ConvertError) -> ExitCode {
+    eprintln!("anydoc: {error}");
     ExitCode::from(error_code(&error))
 }
+
+/// Minimal stderr logger: warnings/errors only, no extra dependency.
+struct StderrLogger;
+
+impl log::Log for StderrLogger {
+    fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
+        metadata.level() <= log::Level::Warn
+    }
+
+    fn log(&self, record: &log::Record<'_>) {
+        if self.enabled(record.metadata()) {
+            eprintln!("anydoc {}: {}", record.level(), record.args());
+        }
+    }
+
+    fn flush(&self) {}
+}
+
+static LOGGER: StderrLogger = StderrLogger;
 
 fn error_code(error: &ConvertError) -> u8 {
     match error {
         ConvertError::NeedsOcr { .. } => 3,
         _ => 1,
     }
+}
+
+fn is_ofd(path: &Path) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|value| value.eq_ignore_ascii_case("ofd"))
 }
 
 fn is_image(path: &Path) -> bool {
