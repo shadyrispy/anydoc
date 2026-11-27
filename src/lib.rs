@@ -10,6 +10,7 @@ pub mod model;
 
 mod error;
 pub mod formats;
+pub mod ocr;
 mod package;
 mod render;
 mod shared;

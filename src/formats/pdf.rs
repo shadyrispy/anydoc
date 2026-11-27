@@ -11,6 +11,7 @@
 use crate::error::ConvertError;
 use pdf_inspector::PdfError;
 
+/// Converts PDF bytes to Markdown through pdf-inspector.
 pub fn to_markdown(bytes: &[u8]) -> Result<String, ConvertError> {
     let result = pdf_inspector::process_pdf_mem(bytes).map_err(map_error)?;
     if !result.pages_needing_ocr.is_empty() {

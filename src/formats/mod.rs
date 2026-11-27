@@ -17,6 +17,7 @@ use crate::Format;
 use crate::error::ConvertError;
 use crate::model::Document;
 
+/// Parses `bytes` as `format` into the document model.
 pub fn parse(bytes: &[u8], format: Format) -> Result<Document, ConvertError> {
     match format {
         Format::Excel => sheet::parse(bytes),

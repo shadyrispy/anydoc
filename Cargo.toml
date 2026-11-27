@@ -8,7 +8,7 @@ name = "anydoc"
 version = "0.2.5"
 edition = "2024"
 # Edition 2024 needs 1.85; zip raises it to 1.88.
-rust-version = "1.88"
+rust-version = "1.89"
 description = "Convert documents (doc, docx, odt, rtf, epub, pdf, presentations, spreadsheets, csv) to GitHub-Flavored Markdown"
 license = "MIT"
 repository = "https://github.com/firecrawl/anydoc"
@@ -22,6 +22,10 @@ insta = "1"
 sha2 = "0.11"
 zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
 
+[[bin]]
+name = "anydoc"
+path = "src/bin/anydoc.rs"
+
 [dependencies]
 cfb = "0.14.0"
 csv = "1.4.0"
@@ -32,6 +36,9 @@ pdf-inspector = "1.14.2"
 quick-xml = "0.41.0"
 zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
 ofdsdk = { version = "0.2.3", features = ["parts"] }
+clap = { version = "4", features = ["derive"] }
+firecrawl-pdfium = "0.1"
+qppocr = { version = "=0.5.0", default-features = false, features = ["std", "parallel", "image-decode"] }
 
 [profile.release]
 lto = "thin"

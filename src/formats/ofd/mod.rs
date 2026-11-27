@@ -18,6 +18,7 @@ use crate::model::{Block, Document};
 /// A document body in one OFD package: `doc_bodies[0]` is the main one.
 const MAX_DOCS: usize = 1;
 
+/// Parses an OFD package into the document model.
 pub fn parse(bytes: &[u8]) -> Result<Document, ConvertError> {
     let pkg = OfdPackage::new(Cursor::new(bytes))
         .map_err(|e| ConvertError::malformed(format!("not a readable OFD package: {e}")))?;
