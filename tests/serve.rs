@@ -137,6 +137,10 @@ fn serves_two_jobs_and_reports_errors() {
     let written = first["out"].as_str().unwrap_or_else(|| panic!("missing out: {first}"));
     assert!(Path::new(written).is_file(), "out file not written: {written}");
     assert!(std::fs::read_to_string(written).unwrap().contains("| a | b |"));
+    // Timing fields: every response carries elapsed_ms; a text-only request
+    // never builds the engine, so it must not report load_ms.
+    assert!(first["elapsed_ms"].as_u64().is_some(), "missing elapsed_ms: {first}");
+    assert!(first.get("load_ms").is_none(), "text-only reported load_ms: {first}");
 
     let missing = dir.join("missing.csv");
     serve.send(json!({

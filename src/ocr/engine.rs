@@ -77,6 +77,18 @@ type EngineKey = (&'static str, PathBuf, usize);
 
 /// Returns the process-wide engine for these options, building it once.
 pub fn engine_for(options: &OcrOptions) -> Result<Arc<QppOcrEngine>, OcrError> {
+    Ok(get_or_build(options)?.0)
+}
+
+/// Ensures the engine for these options is cached, for callers that want to
+/// time the model load separately from inference. `true` when this call built
+/// (and therefore paid for) the engine.
+pub fn preload(options: &OcrOptions) -> Result<bool, OcrError> {
+    Ok(get_or_build(options)?.1)
+}
+
+/// Cache lookup plus build; the flag reports whether the engine was just built.
+fn get_or_build(options: &OcrOptions) -> Result<(Arc<QppOcrEngine>, bool), OcrError> {
     let home = match &options.models_dir {
         Some(dir) => dir.clone(),
         None => models::default_home().ok_or(ModelError::NoHome)?,
@@ -85,11 +97,11 @@ pub fn engine_for(options: &OcrOptions) -> Result<Arc<QppOcrEngine>, OcrError> {
     let key = (options.tier.as_str(), home, options.threads);
     let mut engines = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some(engine) = engines.get(&key) {
-        return Ok(Arc::clone(engine));
+        return Ok((Arc::clone(engine), false));
     }
     let engine = Arc::new(QppOcrEngine::new(options.tier, &paths, options.threads)?);
     engines.insert(key, Arc::clone(&engine));
-    Ok(engine)
+    Ok((engine, true))
 }
 
 /// The process-wide cache itself; created on first use.

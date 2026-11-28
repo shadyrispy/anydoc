@@ -5,8 +5,13 @@
 //!
 //! ```text
 //! {"id":"j1","input":"/abs/path","output":"/abs/path","tier":"small","threads":4,"text_only":false}
-//! {"id":"j1","ok":true,"code":0,"out":"/abs/path.md","message":null}
+//! {"id":"j1","ok":true,"code":0,"out":"/abs/path.md","message":null,"elapsed_ms":1234,"load_ms":3100}
 //! ```
+//!
+//! `elapsed_ms` is the conversion wall time; `load_ms` is present only when
+//! this request also built the cached engine (the first request for a
+//! tier/models-dir/threads combination), so a warm request's `elapsed_ms`
+//! excludes model loading.
 //!
 //! Requests are handled independently: a failed conversion becomes an
 //! `ok=false` response and never ends the loop, and a panic is caught and
@@ -65,15 +70,46 @@ struct Response {
     code: u8,
     out: Option<String>,
     message: Option<String>,
+    /// Conversion wall time in milliseconds.
+    elapsed_ms: u64,
+    /// Model load paid by this request; omitted when the engine was already warm.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    load_ms: Option<u64>,
 }
 
 impl Response {
-    fn success(id: Option<String>, out: PathBuf) -> Self {
-        Self { id, ok: true, code: 0, out: Some(out.display().to_string()), message: None }
+    fn success(id: Option<String>, out: PathBuf, elapsed_ms: u64, load_ms: Option<u64>) -> Self {
+        Self {
+            id,
+            ok: true,
+            code: 0,
+            out: Some(out.display().to_string()),
+            message: None,
+            elapsed_ms,
+            load_ms,
+        }
     }
 
     fn failure(id: Option<String>, code: u8, message: String) -> Self {
-        Self { id, ok: false, code, out: None, message: Some(message) }
+        Self {
+            id,
+            ok: false,
+            code,
+            out: None,
+            message: Some(message),
+            elapsed_ms: 0,
+            load_ms: None,
+        }
+    }
+
+    fn failure_timed(
+        id: Option<String>,
+        code: u8,
+        message: String,
+        elapsed_ms: u64,
+        load_ms: Option<u64>,
+    ) -> Self {
+        Self { elapsed_ms, load_ms, ..Self::failure(id, code, message) }
     }
 }
 
@@ -174,11 +210,52 @@ fn handle_line(line: &str, models_dir: Option<&Path>) -> Response {
         text_only: raw.text_only.unwrap_or(false),
         models_dir: models_dir.map(Path::to_path_buf),
     };
-    match std::panic::catch_unwind(AssertUnwindSafe(|| run_one(&request))) {
-        Ok(Ok(out)) => Response::success(id, out),
-        Ok(Err(error)) => Response::failure(id, error.code(), error.to_string()),
-        Err(payload) => Response::failure(id, 1, format!("panic: {}", panic_message(&*payload))),
+    // Build (or hit) the engine before timing the conversion, so a warm
+    // request reports inference only and the first request reports its load.
+    // Office/CSV inputs never OCR, so they must not pay a model load.
+    let mut load_ms = None;
+    if !request.text_only && may_use_ocr(&request.input) {
+        let load_started = std::time::Instant::now();
+        if let Ok(built) = ocr::engine::preload(&options_for(&request)) {
+            if built {
+                load_ms = Some(load_started.elapsed().as_millis() as u64);
+            }
+        }
     }
+    let started = std::time::Instant::now();
+    let converted = std::panic::catch_unwind(AssertUnwindSafe(|| run_one(&request)));
+    let elapsed_ms = started.elapsed().as_millis() as u64;
+    match converted {
+        Ok(Ok(out)) => Response::success(id, out, elapsed_ms, load_ms),
+        Ok(Err(error)) => {
+            Response::failure_timed(id, error.code(), error.to_string(), elapsed_ms, load_ms)
+        }
+        Err(payload) => Response::failure_timed(
+            id,
+            1,
+            format!("panic: {}", panic_message(&*payload)),
+            elapsed_ms,
+            load_ms,
+        ),
+    }
+}
+
+/// Whether this input can reach the OCR engine: page directories, PDFs, OFDs
+/// and images. Office/CSV/text inputs never do, so preloading for them would
+/// waste a model load.
+fn may_use_ocr(input: &Path) -> bool {
+    if input.is_dir() {
+        return true;
+    }
+    let extension = input
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    matches!(
+        extension.as_str(),
+        "pdf" | "ofd" | "png" | "jpg" | "jpeg" | "bmp" | "tif" | "tiff" | "webp"
+    )
 }
 
 /// Converts one request and returns the path that was written.
