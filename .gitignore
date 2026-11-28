@@ -6,6 +6,7 @@
 /tests/snapshots/snapshots__sample__*
 *.snap.new
 __pycache__/
+.DS_Store
 .venv/
 # maturin build output from the CI python job
 /python/wheels/
