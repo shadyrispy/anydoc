@@ -10,6 +10,7 @@ mod text;
 
 use std::collections::HashMap;
 use std::io::Cursor;
+use std::sync::Arc;
 
 use ofdsdk::parts::ofd_package::OfdPackage;
 use ofdsdk::parts::page::Page;
@@ -22,7 +23,47 @@ use crate::model::{Asset, Block, Document};
 const MAX_DOCS: usize = 1;
 
 /// One page's media resources: resource id -> (bytes, MIME, origin part).
-type MediaTable = HashMap<u32, (Vec<u8>, String, String)>;
+///
+/// Bytes are `Arc`-shared: the same resource is cloned per page table and per
+/// asset reference, and a shared background/seal image must not be copied
+/// once per reference.
+type MediaTable = HashMap<u32, (Arc<Vec<u8>>, String, String)>;
+
+/// ofdsdk decompresses every package entry into memory, pre-allocating from
+/// the attacker-controlled central-directory size and enforcing no cap at all
+/// (`read_zip_data` / `read_other_zip_parts` do `Vec::with_capacity(size)`).
+/// A failed allocation aborts the process — `catch_unwind` cannot catch it —
+/// so vet the zip central directory ourselves before handing bytes over.
+const MAX_OFD_UNCOMPRESSED_BYTES: u64 = 512 << 20;
+const MAX_OFD_ENTRY_BYTES: u64 = 128 << 20;
+
+/// Rejects OFD packages whose declared uncompressed size is implausible.
+fn check_zip_budget(bytes: &[u8]) -> Result<(), ConvertError> {
+    let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
+        .map_err(|e| ConvertError::malformed(format!("not a readable OFD package: {e}")))?;
+    let mut total: u64 = 0;
+    for i in 0..archive.len() {
+        // by_index_raw only walks the central directory; no decompression here.
+        let file = archive
+            .by_index_raw(i)
+            .map_err(|e| ConvertError::malformed(format!("bad OFD zip entry: {e}")))?;
+        total += file.size();
+        if file.size() > MAX_OFD_ENTRY_BYTES {
+            return Err(ConvertError::malformed(format!(
+                "OFD entry decompresses to {} bytes, over the {}-byte limit",
+                file.size(),
+                MAX_OFD_ENTRY_BYTES
+            )));
+        }
+    }
+    if total > MAX_OFD_UNCOMPRESSED_BYTES {
+        return Err(ConvertError::malformed(format!(
+            "OFD package decompresses to {} bytes total, over the {}-byte limit",
+            total, MAX_OFD_UNCOMPRESSED_BYTES
+        )));
+    }
+    Ok(())
+}
 
 /// One page of an OFD package: its blocks and the images it references.
 #[derive(Debug, Clone)]
@@ -42,6 +83,7 @@ pub struct PageAssets {
 /// to their page: an image referenced several times on one page is one asset,
 /// but the same resource on two pages yields two entries.
 pub fn parse_pages(bytes: &[u8]) -> Result<Vec<PageAssets>, ConvertError> {
+    check_zip_budget(bytes)?;
     let pkg = OfdPackage::new(Cursor::new(bytes))
         .map_err(|e| ConvertError::malformed(format!("not a readable OFD package: {e}")))?;
 
@@ -63,6 +105,7 @@ pub fn parse_pages(bytes: &[u8]) -> Result<Vec<PageAssets>, ConvertError> {
 
 /// Parses an OFD package into the document model.
 pub fn parse(bytes: &[u8]) -> Result<Document, ConvertError> {
+    check_zip_budget(bytes)?;
     let pkg = OfdPackage::new(Cursor::new(bytes))
         .map_err(|e| ConvertError::malformed(format!("not a readable OFD package: {e}")))?;
 
@@ -95,6 +138,8 @@ fn collect_page(
     // 页面正文在 page.root_element.content（Layer -> 对象）。
     let Some(content) = &page.root_element.content else { return };
 
+    // 页面级 res 表每页只建一次：放在 ImageObject 循环里会每图重克隆全部资源。
+    let page_table = media::page_media_table(page);
     // 页面级收集：同一行的多个 TextObject 必须一起排序。
     let mut boxes = Vec::new();
     for layer in &content.layer {
@@ -106,7 +151,7 @@ fn collect_page(
                 LayerContentChoice::ImageObject(im) => {
                     // 图片：V1 追加到页尾（印章/二维码多在角落），
                     // 其 asset 字节由页级 res 表按 resource_id 解析。
-                    media::collect_page_image(im, page, doc_table, assets, blocks);
+                    media::collect_page_image(im, &page_table, doc_table, assets, blocks);
                 }
                 _ => {} // Path/Composite/PageBlock: V1 跳过
             }

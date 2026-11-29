@@ -6,12 +6,17 @@
 //! in-line placement by position is future work.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use ofdsdk::parts::page::Page;
 use ofdsdk::schemas::page::ImageObject;
 use ofdsdk::schemas::res::ResContentChoice;
 
 use crate::model::{Asset, AssetId, Block, ImageSource, Inline};
+
+/// Media table row: shared bytes (a seal/background image referenced on many
+/// pages or layers must not be deep-copied per reference), MIME, origin part.
+pub(crate) type MediaTable = HashMap<u32, (Arc<Vec<u8>>, String, String)>;
 
 /// Format attribute -> MIME type (best effort; falls back to the bytes).
 fn mime_of(format: &Option<String>) -> String {
@@ -29,13 +34,16 @@ fn mime_of(format: &Option<String>) -> String {
 }
 
 /// Resolve one page's media table: resource id -> (bytes, mime, origin).
-fn page_media_table(page: &Page) -> HashMap<u32, (Vec<u8>, String, String)> {
+pub(crate) fn page_media_table(page: &Page) -> MediaTable {
     let mut table = HashMap::new();
     for res in &page.page_res {
         for choice in &res.root_element.xml_children {
             let ResContentChoice::MultiMedias(m) = choice else { continue };
             for (media, file) in m.multi_media.iter().zip(res.page_res_media_files.iter()) {
-                table.insert(media.id, (file.part_content.clone(), mime_of(&media.format), file.inner_path.clone()));
+                table.insert(
+                    media.id,
+                    (Arc::new(file.part_content.clone()), mime_of(&media.format), file.inner_path.clone()),
+                );
             }
         }
     }
@@ -47,7 +55,7 @@ fn page_media_table(page: &Page) -> HashMap<u32, (Vec<u8>, String, String)> {
 /// the fallback, as GB/T 33190 §7.5 resolves them.
 pub(crate) fn doc_media_table(
     doc: &ofdsdk::parts::document::Document,
-) -> HashMap<u32, (Vec<u8>, String, String)> {
+) -> MediaTable {
     let mut table = HashMap::new();
     for res in &doc.public_res {
         collect_media(res.inner_path.as_str(), &res.root_element, &res.public_res_media_files, &mut table);
@@ -80,12 +88,19 @@ fn collect_media<F: MediaFilePart>(
     _res_path: &str,
     res: &ofdsdk::schemas::res::Res,
     files: &[F],
-    table: &mut HashMap<u32, (Vec<u8>, String, String)>,
+    table: &mut MediaTable,
 ) {
     for choice in &res.xml_children {
         let ResContentChoice::MultiMedias(m) = choice else { continue };
         for (media, file) in m.multi_media.iter().zip(files) {
-            table.insert(media.id, (file.part_content().to_vec(), mime_of_or_sniff(&media.format, file.part_content()), file.inner_path().to_string()));
+            table.insert(
+                media.id,
+                (
+                    Arc::new(file.part_content().to_vec()),
+                    mime_of_or_sniff(&media.format, file.part_content()),
+                    file.inner_path().to_string(),
+                ),
+            );
         }
     }
 }
@@ -111,19 +126,22 @@ impl MediaFilePart for ofdsdk::parts::public_res_media_file::PublicResMediaFile 
 /// Add the image referenced by `im` to `assets` and append an image
 /// paragraph to `blocks`. Missing/unknown resources are skipped (logged at
 /// debug): a broken reference must not fail the whole document.
+///
+/// `page_table` is built once per page by the caller — rebuilding it per
+/// `ImageObject` would re-clone every page resource per image.
 pub(crate) fn collect_page_image(
     im: &ImageObject,
-    page: &Page,
-    doc_table: &HashMap<u32, (Vec<u8>, String, String)>,
+    page_table: &MediaTable,
+    doc_table: &MediaTable,
     assets: &mut Vec<Asset>,
     blocks: &mut Vec<Block>,
 ) {
-    let table = page_media_table(page);
-    let found = table.get(&im.resource_id).cloned().or_else(|| doc_table.get(&im.resource_id).cloned());
+    let found = page_table.get(&im.resource_id).cloned().or_else(|| doc_table.get(&im.resource_id).cloned());
     let Some((bytes, mime, origin)) = found else {
         log::debug!("ofd: image resource {} not found; skipping", im.resource_id);
         return;
     };
+    let bytes = (*bytes).clone();
 
     // Deduplicate: the same resource may be referenced on several layers.
     if let Some(existing) = assets.iter().position(|a| a.origin_part == origin) {

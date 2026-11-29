@@ -91,16 +91,14 @@ impl std::error::Error for ModelError {}
 /// `$ANYDOC_MODELS`, `$OAR_HOME`, `/usr/lib/ocrscan/oar-home`,
 /// `~/.anydoc-ocr/oar-home`, `~/.oar`.
 pub fn default_home() -> Option<PathBuf> {
-    if let Ok(dir) = std::env::var("ANYDOC_MODELS") {
-        if !dir.is_empty() && Path::new(&dir).is_dir() {
+    if let Ok(dir) = std::env::var("ANYDOC_MODELS")
+        && !dir.is_empty() && Path::new(&dir).is_dir() {
             return Some(PathBuf::from(dir));
         }
-    }
-    if let Ok(dir) = std::env::var("OAR_HOME") {
-        if !dir.is_empty() && Path::new(&dir).is_dir() {
+    if let Ok(dir) = std::env::var("OAR_HOME")
+        && !dir.is_empty() && Path::new(&dir).is_dir() {
             return Some(PathBuf::from(dir));
         }
-    }
     let mut candidates = vec![PathBuf::from("/usr/lib/ocrscan/oar-home")];
     if let Ok(home) = std::env::var("HOME") {
         candidates.push(PathBuf::from(&home).join(".anydoc-ocr/oar-home"));

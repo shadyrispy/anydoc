@@ -85,6 +85,7 @@ pub(crate) fn collect_text_object(t: &TextObject, boxes: &mut Vec<PosBox>) {
 /// Lines are grouped by `y` (tolerance scales with the line's font size),
 /// then sorted by `x` within a line; a vertical gap over 2x the line height
 /// starts a new paragraph.
+/// Public entry used by `mod.rs`: collect one page's text into `blocks`.
 pub(crate) fn finish_paragraphs(mut boxes: Vec<PosBox>, blocks: &mut Vec<Block>) {
     if boxes.is_empty() {
         return;
@@ -107,27 +108,16 @@ pub(crate) fn finish_paragraphs(mut boxes: Vec<PosBox>, blocks: &mut Vec<Block>)
         }
     }
 
-    let mut last_y: Option<f64> = None;
     for line in lines {
-        let anchor_y = line.first().map(|p| p.y).unwrap_or(0.0);
-        let line_h = line.first().map(|p| p.line_h).unwrap_or(14.0).max(1.0);
-
-        // Vertical gap beyond two line heights -> paragraph break.
-        if let Some(prev) = last_y {
-            if (prev - anchor_y) > line_h * 2.0 {
-                blocks.push(Block::Paragraph(vec![])); // blank-line separator
-            }
-        }
-        last_y = Some(anchor_y);
-
+        // Vertical gap beyond two line heights marks a paragraph break, but no
+        // explicit blank block is pushed: render_block drops empty paragraphs
+        // and blocks are joined with "\n\n", so the separator already exists.
         let mut line = line;
         line.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
         let inlines: Vec<Inline> = line.into_iter().map(|b| b.inline).collect();
         blocks.push(Block::Paragraph(inlines));
     }
 }
-
-/// Public entry used by `mod.rs`: collect one page's text into `blocks`.
 
 #[cfg(test)]
 mod tests {

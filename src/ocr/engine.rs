@@ -100,6 +100,11 @@ fn get_or_build(options: &OcrOptions) -> Result<(Arc<QppOcrEngine>, bool), OcrEr
         return Ok((Arc::clone(engine), false));
     }
     let engine = Arc::new(QppOcrEngine::new(options.tier, &paths, options.threads)?);
+    // 每个不同的 (tier, models_dir, threads) 都会缓存一份引擎（每份常驻
+    // 50–190MB）。正常用法只有 1–2 份；超出上界直接清表重建，缓存不增长。
+    if engines.len() >= 4 {
+        engines.clear();
+    }
     engines.insert(key, Arc::clone(&engine));
     Ok((engine, true))
 }

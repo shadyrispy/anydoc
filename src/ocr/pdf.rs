@@ -33,6 +33,13 @@ pub fn to_markdown_bytes(bytes: &[u8], options: &OcrOptions) -> Result<String, O
     // detected-table list also covers pages where prose and a table share the
     // page, and routing those away from the flow pipeline breaks a paragraph
     // that continues past the page.
+    //
+    // Why a bare `|` substring and not a `|---|` separator or pdf-inspector's
+    // `pages_with_tables`: the pdf__text fixture's borderless table emits
+    // pipe rows but neither a separator nor a complexity hit, and it must
+    // keep pdf-inspector's markdown (the snapshot pins this). A prose page
+    // with a stray `|` keeps its own markdown too — a known trade-off, not
+    // worth silently restructuring real tables over (audited 2026-11-29).
     let table_pages: std::collections::BTreeSet<u32> = extraction
         .pages
         .iter()
@@ -73,7 +80,10 @@ pub fn to_markdown_bytes(bytes: &[u8], options: &OcrOptions) -> Result<String, O
         let document = pdfium
             .load_document(bytes.to_vec(), None)
             .map_err(|error| OcrError::Engine(format!("pdfium: {error}")))?;
-        let config = RenderConfig::new().dpi(options.dpi);
+        // 192 MiB ≈ 3× 150dpi A4 的 BGRA 需求：默认上限是 1 GiB/页，而一页
+        // 之外我们还要 RGB 拷贝 + 引擎内拷贝，三个大缓冲一起会把容器顶到
+        // 分配失败（abort，catch_unwind 接不住）。
+        let config = RenderConfig::new().dpi(options.dpi).max_output_bytes(192 << 20);
         for &number in &flagged {
             let index = (number as usize).saturating_sub(1);
             let page = document
@@ -275,6 +285,8 @@ fn strip_edge_furniture(markdown: &str, header: Option<&str>) -> String {
     let edges = content.iter().take(3).chain(content.iter().rev().take(3));
     for &index in edges {
         let text = lines[index].trim();
+        // 代价说明：年份（"2023"）单独出现在页边缘时也会被当成 folio 删掉——
+        // 实测 GJB/扫描件语料里页边缘的短数字几乎都是页码，取舍成立。
         let bare_folio = !text.is_empty()
             && text.chars().count() <= 6
             && text.chars().all(|c| c.is_ascii_digit() || matches!(c, 'I' | 'V' | 'X' | 'i' | 'v' | 'x'));
@@ -390,7 +402,11 @@ fn page_boxes(bytes: &[u8], page_count: u32) -> BTreeMap<u32, (f32, f32)> {
             .filter_map(|value| value.as_float().ok().or_else(|| value.as_i64().ok().map(|v| v as f32)))
             .collect();
         if numbers.len() == 4 {
-            out.insert(number, (numbers[2] - numbers[0], numbers[3] - numbers[1]));
+            // 退化 MediaBox（宽/高 ≤ 0，负数是合法写法但渲染/布局都会错）：
+            // 与缺 MediaBox 一致地退回 A4，让 clamp 逻辑只在一处生效。
+            let (w, h) = (numbers[2] - numbers[0], numbers[3] - numbers[1]);
+            let size = if w > 0.0 && h > 0.0 { (w, h) } else { (595.0, 842.0) };
+            out.insert(number, size);
         }
     }
     out
@@ -406,7 +422,7 @@ fn to_rgb(pixels: &[u8], stride: usize, width: u32, height: u32, format: PixelFo
             let bgra = matches!(format, PixelFormat::Bgra8);
             for row in 0..height {
                 let line = &pixels[row * stride..row * stride + width * 4];
-                for chunk in line.chunks_exact(4) {
+                for chunk in line.as_chunks::<4>().0 {
                     let (r, b) = if bgra {
                         (chunk[2], chunk[0])
                     } else {
@@ -419,7 +435,7 @@ fn to_rgb(pixels: &[u8], stride: usize, width: u32, height: u32, format: PixelFo
         PixelFormat::Bgr8 => {
             for row in 0..height {
                 let line = &pixels[row * stride..row * stride + width * 3];
-                for chunk in line.chunks_exact(3) {
+                for chunk in line.as_chunks::<3>().0 {
                     out.extend_from_slice(&[chunk[2], chunk[1], chunk[0]]);
                 }
             }

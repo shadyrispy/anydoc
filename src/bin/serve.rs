@@ -216,11 +216,10 @@ fn handle_line(line: &str, models_dir: Option<&Path>) -> Response {
     let mut load_ms = None;
     if !request.text_only && may_use_ocr(&request.input) {
         let load_started = std::time::Instant::now();
-        if let Ok(built) = ocr::engine::preload(&options_for(&request)) {
-            if built {
+        if let Ok(built) = ocr::engine::preload(&options_for(&request))
+            && built {
                 load_ms = Some(load_started.elapsed().as_millis() as u64);
             }
-        }
     }
     let started = std::time::Instant::now();
     let converted = std::panic::catch_unwind(AssertUnwindSafe(|| run_one(&request)));
@@ -252,10 +251,25 @@ fn may_use_ocr(input: &Path) -> bool {
         .and_then(|e| e.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    matches!(
+    if matches!(
         extension.as_str(),
-        "pdf" | "ofd" | "png" | "jpg" | "jpeg" | "bmp" | "tif" | "tiff" | "webp"
-    )
+        "pdf" | "ofd" | "png" | "jpg" | "jpeg" | "bmp" | "gif" | "tif" | "tiff" | "webp"
+    ) {
+        return true;
+    }
+    // 无扩展名/罕见扩展名靠内容嗅探兜底：PDF 与 zip（OFD 可能改名 .zip）
+    // 都会走到 OCR 管线，别让模型加载被记进 elapsed_ms 而不是 load_ms。
+    match std::fs::File::open(input) {
+        Ok(mut file) => {
+            let mut magic = [0u8; 4];
+            use std::io::Read as _;
+            match file.read(&mut magic) {
+                Ok(n) if n >= 4 => magic == *b"%PDF" || magic == *b"PK\x03\x04",
+                _ => false,
+            }
+        }
+        Err(_) => false,
+    }
 }
 
 /// Converts one request and returns the path that was written.
@@ -267,7 +281,7 @@ pub(crate) fn run_one(request: &ServeRequest) -> Result<PathBuf, RunError> {
         run_dir(&request.input, &request.output, &options, ocr_on)?;
         Ok(request.output.clone())
     } else {
-        let target = target_for(&request, &request.output);
+        let target = target_for(request, &request.output);
         let markdown = convert_path(&request.input, &options, ocr_on)?;
         write_file(&target, &markdown)?;
         Ok(target)
@@ -337,6 +351,10 @@ pub(crate) fn convert_path(
             }
             formats_pdf_text_only(&bytes)
         }
+        // 内容嗅探出的 OFD（改名为 .zip 等）与按扩展名进来的 OFD 同路：
+        // ocr_on 时图片页也要走 qppocr，不能落到纯库解析（图片只出 alt）。
+        Some(Format::Ofd) if ocr_on => ocr::ofd::to_markdown(path, options)
+            .map_err(|error| ConvertError::Unsupported(error.to_string())),
         Some(format) => anydoc::to_markdown_bytes(&bytes, Some(format)),
         None => Err(ConvertError::Unsupported(format!(
             "unrecognized file content and extension: {}",
@@ -423,6 +441,7 @@ fn run_image_batch(
         });
     }
     let assembled = ocr::assemble::assemble(&pages);
+    let mut first_error: Option<(PathBuf, ConvertError)> = None;
     for (number, markdown) in assembled {
         let Some(file) = files.get(number as usize - 1) else {
             continue;
@@ -430,7 +449,17 @@ fn run_image_batch(
         let relative = file.strip_prefix(input).unwrap_or(file);
         let mut target = out_root.join(relative);
         target.set_extension("md");
-        write_file(&target, &markdown)?;
+        // 与 run_dir 一致：一页写失败不吞掉后面的页，最后统一报第一处错误。
+        if let Err(error) = write_file(&target, &markdown)
+            && first_error.is_none() {
+                first_error = Some((target, error));
+            }
+    }
+    if let Some((path, error)) = first_error {
+        return Err(RunError::Convert(ConvertError::Unsupported(format!(
+            "{}: {error}",
+            path.display()
+        ))));
     }
     Ok(())
 }
@@ -477,7 +506,7 @@ pub(crate) fn is_image(path: &Path) -> bool {
             .and_then(|value| value.to_str())
             .map(|value| value.to_ascii_lowercase())
             .as_deref(),
-        Some("png" | "jpg" | "jpeg" | "bmp" | "tif" | "tiff" | "webp")
+        Some("png" | "jpg" | "jpeg" | "bmp" | "gif" | "tif" | "tiff" | "webp")
     )
 }
 
@@ -490,7 +519,10 @@ pub(crate) fn collect_files(root: &Path, out: &mut Vec<PathBuf>) {
         return;
     };
     let mut entries: Vec<_> = entries.filter_map(Result::ok).collect();
-    entries.sort_by_key(|entry| entry.file_name());
+    // 自然排序：按"数字段当数字"比较，10.jpg 排在 2.jpg 后面。纯字典序会把
+    // 非零填充的页图（第三方直接扔进来的 1..10.png）拼成 1,10,2… 的顺序，
+    // 跨页拼接/家具检测全错。ocrscan 自己零填充命名，不受影响。
+    entries.sort_by(|a, b| natural_cmp(&a.file_name().to_string_lossy(), &b.file_name().to_string_lossy()));
     for entry in entries {
         let path = entry.path();
         let Ok(file_type) = entry.file_type() else {
@@ -501,5 +533,66 @@ pub(crate) fn collect_files(root: &Path, out: &mut Vec<PathBuf>) {
         } else if file_type.is_file() && supported(&path) {
             out.push(path);
         }
+    }
+}
+
+/// 数字段按数值比较的自然排序；其余字节逐位比较。
+fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+
+    let (mut a, mut b) = (a.as_bytes(), b.as_bytes());
+    while !a.is_empty() && !b.is_empty() {
+        let (a_digit, b_digit) = (a[0].is_ascii_digit(), b[0].is_ascii_digit());
+        if a_digit && b_digit {
+            let (na, rest_a) = split_digits(a);
+            let (nb, rest_b) = split_digits(b);
+            // 先按数值、再按长度（0012 vs 12）：两者都等值时退回字符串序，
+            // 保证排序全序稳定。
+            let ord = na.cmp(&nb).then(na.to_string().len().cmp(&nb.to_string().len())).then(rest_a.cmp(rest_b));
+            if ord != Ordering::Equal {
+                return ord;
+            }
+            a = rest_a;
+            b = rest_b;
+        } else {
+            let ord = a[0].cmp(&b[0]);
+            if ord != Ordering::Equal {
+                return ord;
+            }
+            a = &a[1..];
+            b = &b[1..];
+        }
+    }
+    a.len().cmp(&b.len())
+}
+
+/// 拆出前导数字段，返回（数值, 余下字节）。
+fn split_digits(bytes: &[u8]) -> (u64, &[u8]) {
+    let end = bytes
+        .iter()
+        .position(|b| !b.is_ascii_digit())
+        .unwrap_or(bytes.len());
+    let value = std::str::from_utf8(&bytes[..end])
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(u64::MAX);
+    (value, &bytes[end..])
+}
+#[cfg(test)]
+mod natural_order_tests {
+    use super::natural_cmp;
+
+    #[test]
+    fn numeric_segments_sort_numerically() {
+        let mut names = ["10.jpg", "2.jpg", "1.jpg"];
+        names.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(names, ["1.jpg", "2.jpg", "10.jpg"]);
+    }
+
+    #[test]
+    fn mixed_digits_and_text_stay_ordered() {
+        let mut names = ["page_10.png", "page_2.png", "page_back.png"];
+        names.sort_by(|a, b| natural_cmp(a, b));
+        assert_eq!(names, ["page_2.png", "page_10.png", "page_back.png"]);
     }
 }

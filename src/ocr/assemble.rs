@@ -37,6 +37,13 @@ pub struct PageLines {
     pub lines: Vec<OcrLine>,
 }
 
+/// Layout input above this many total lines skips the whole-document
+/// assembly (pdf-untangle's row pass is O(n²) over runs, and our gutter is
+/// O(n²) per page). Real documents stay in the hundreds-to-thousands; an
+/// adversarial input must degrade to per-page rendering, never wedge the
+/// serve worker — there is no panic for catch_unwind to catch, just work.
+const MAX_LAYOUT_RUNS: usize = 20_000;
+
 /// Assembles pages into per-page Markdown, in the input order.
 ///
 /// Empty pages come back as empty strings; furniture is removed and paragraphs
@@ -46,6 +53,17 @@ pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
     if pages.is_empty() {
         return Vec::new();
     }
+    // 退化页尺寸钳到 ≥1：MediaBox 高度为 0 时 bbox()/band_of 的比例全错，
+    // 会把每页正文都当"页脚家具"删掉。
+    let pages: Vec<PageLines> = pages
+        .iter()
+        .map(|page| PageLines {
+            number: page.number,
+            width: page.width.max(1.0),
+            height: page.height.max(1.0),
+            lines: page.lines.clone(),
+        })
+        .collect();
     let normalized: Vec<Vec<OcrLine>> = pages
         .iter()
         .map(|page| {
@@ -61,14 +79,29 @@ pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
         })
         .collect();
 
+    let total_runs: usize = normalized.iter().map(|page| page.len()).sum();
+    if total_runs > MAX_LAYOUT_RUNS {
+        log::warn!(
+            "document has {total_runs} text lines, over the {MAX_LAYOUT_RUNS}-line layout cap; \
+             assembling per page without cross-page joins or furniture removal"
+        );
+        return pages
+            .iter()
+            .zip(&normalized)
+            .map(|(page, lines)| {
+                (page.number, text_layout::to_markdown(lines, page.width, page.height))
+            })
+            .collect();
+    }
+
     let median_height = median_line_height(&normalized);
     let runs: Vec<PageRuns> = pages
         .iter()
         .zip(&normalized)
         .enumerate()
         .map(|(index, (page, lines))| PageRuns {
-            width: page.width.max(1.0),
-            height: page.height.max(1.0),
+            width: page.width,
+            height: page.height,
             runs: lines
                 .iter()
                 .map(|line| TextRun {
@@ -93,9 +126,9 @@ pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
     let form_mode = gutters * 2 >= pages.len();
 
     if form_mode {
-        assemble_form(pages, &normalized, &layout)
+        assemble_form(&pages, &normalized, &layout)
     } else {
-        assemble_prose(pages, &layout)
+        assemble_prose(&pages, &layout)
     }
 }
 

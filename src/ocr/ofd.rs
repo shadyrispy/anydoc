@@ -83,14 +83,13 @@ pub fn to_markdown_with(
         }
     }
     for (number, markdown) in ocr_text {
-        if let Some(slot) = page_text.iter_mut().find(|(page, _)| *page == number) {
-            if !markdown.trim().is_empty() {
+        if let Some(slot) = page_text.iter_mut().find(|(page, _)| *page == number)
+            && !markdown.trim().is_empty() {
                 if !slot.1.trim().is_empty() {
                     slot.1.push_str("\n\n");
                 }
                 slot.1.push_str(markdown.trim_end());
             }
-        }
     }
     for (position, markdown) in standalone {
         if !markdown.trim().is_empty() {

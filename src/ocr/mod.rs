@@ -88,26 +88,22 @@ impl OcrOptions {
     /// Reads `ANYDOC_OCR_TIER`, `ANYDOC_MODELS`, `ANYDOC_THREADS`, `ANYDOC_DPI`.
     pub fn from_env() -> Self {
         let mut options = Self::default();
-        if let Ok(tier) = std::env::var("ANYDOC_OCR_TIER") {
-            if let Some(parsed) = Tier::parse(&tier) {
+        if let Ok(tier) = std::env::var("ANYDOC_OCR_TIER")
+            && let Some(parsed) = Tier::parse(&tier) {
                 options.tier = parsed;
             }
-        }
-        if let Ok(dir) = std::env::var("ANYDOC_MODELS") {
-            if !dir.is_empty() {
+        if let Ok(dir) = std::env::var("ANYDOC_MODELS")
+            && !dir.is_empty() {
                 options.models_dir = Some(PathBuf::from(dir));
             }
-        }
-        if let Ok(threads) = std::env::var("ANYDOC_THREADS") {
-            if let Ok(n) = threads.parse() {
+        if let Ok(threads) = std::env::var("ANYDOC_THREADS")
+            && let Ok(n) = threads.parse() {
                 options.threads = n;
             }
-        }
-        if let Ok(dpi) = std::env::var("ANYDOC_DPI") {
-            if let Ok(n) = dpi.parse() {
+        if let Ok(dpi) = std::env::var("ANYDOC_DPI")
+            && let Ok(n) = dpi.parse() {
                 options.dpi = n;
             }
-        }
         options
     }
 }

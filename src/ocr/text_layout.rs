@@ -74,7 +74,15 @@ pub fn column_split(lines: &[OcrLine], page_width: f32) -> Option<f32> {
     gutter(&lines, page_width)
 }
 
+/// 上限保护：gutter 对每条候选缝隙重扫全部行（O(n²)）。真实页面的文本行
+/// 只有几十到几百条；超过上限的对抗输入直接按单栏处理，别让它把 serve
+/// worker 拖住（catch_unwind 接不住"没有 panic 只是慢"的工作量）。
+const MAX_GUTTER_LINES: usize = 2_000;
+
 fn gutter(lines: &[&OcrLine], page_width: f32) -> Option<f32> {
+    if lines.len() > MAX_GUTTER_LINES {
+        return None;
+    }
     let mut xs: Vec<f32> =
         lines.iter().flat_map(|line| line.quad.iter().map(|point| point[0])).collect();
     xs.sort_by(|a, b| cmp(*a, *b));
