@@ -322,8 +322,9 @@ pub(crate) fn convert_path(
     ocr_on: bool,
 ) -> Result<String, ConvertError> {
     if is_ofd(path) && ocr_on {
-        return ocr::ofd::to_markdown(path, options)
-            .map_err(|error| ConvertError::Unsupported(error.to_string()));
+        return ocr::ofd::to_markdown(path, options).map_err(|error| {
+            ConvertError::Unsupported(format!("{}: {}", path.display(), error))
+        });
     }
     if is_image(path) {
         if ocr_on {
@@ -353,8 +354,9 @@ pub(crate) fn convert_path(
         }
         // 内容嗅探出的 OFD（改名为 .zip 等）与按扩展名进来的 OFD 同路：
         // ocr_on 时图片页也要走 qppocr，不能落到纯库解析（图片只出 alt）。
-        Some(Format::Ofd) if ocr_on => ocr::ofd::to_markdown(path, options)
-            .map_err(|error| ConvertError::Unsupported(error.to_string())),
+        Some(Format::Ofd) if ocr_on => ocr::ofd::to_markdown(path, options).map_err(|error| {
+            ConvertError::Unsupported(format!("{}: {}", path.display(), error))
+        }),
         Some(format) => anydoc::to_markdown_bytes(&bytes, Some(format)),
         None => Err(ConvertError::Unsupported(format!(
             "unrecognized file content and extension: {}",
