@@ -80,15 +80,27 @@ const VIEW_PREFERENCE_ERROR_NEEDLES: [&str; 5] =
     ["VPreferences", "ZoomMode", "PageMode", "PageLayout", "TabDisplay"];
 
 fn error_names_view_preferences(message: &str) -> bool {
-    VIEW_PREFERENCE_ERROR_NEEDLES
-        .iter()
-        .any(|needle| message.contains(needle))
+    VIEW_PREFERENCE_ERROR_NEEDLES.iter().any(|needle| message.contains(needle))
+}
+
+/// GB/T 33190-2016 lets `DocType` be `"OFD-A"` (the archival subset), but
+/// ofdsdk's generated `OfdDocType` only knows `"OFD"` and rejects the rest.
+/// The content model is identical, so an OFD-A file reads as OFD.
+fn error_names_doc_type(message: &str) -> bool {
+    message.contains("OfdDocType") || message.contains("OFD-A")
+}
+
+/// Optional package parts that carry no page text or images. The names are
+/// exact local names, so `Version` (a child of `Versions`) never matches.
+const NON_CONTENT_ELEMENTS: [&[u8]; 6] =
+    [b"Annotations", b"Attachments", b"CustomTags", b"Extensions", b"Signatures", b"Versions"];
+
+fn is_name_byte(b: u8) -> bool {
+    b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-')
 }
 
 fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
+    haystack.windows(needle.len()).position(|window| window == needle)
 }
 
 /// Removes the `<ofd:VPreferences>` element (any namespace prefix) from an
@@ -103,10 +115,7 @@ fn strip_view_preferences(xml: &[u8]) -> Option<Vec<u8>> {
             continue;
         };
         let prefix = &xml[lt + 1..name_at];
-        if !prefix
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':'))
-        {
+        if !prefix.iter().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':')) {
             continue;
         }
         let Some(gt_rel) = xml[name_at + 12..].iter().position(|&b| b == b'>') else {
@@ -139,8 +148,7 @@ fn strip_view_preferences(xml: &[u8]) -> Option<Vec<u8>> {
             {
                 continue;
             }
-            let Some(close_gt_rel) = xml[close_name + 12..].iter().position(|&b| b == b'>')
-            else {
+            let Some(close_gt_rel) = xml[close_name + 12..].iter().position(|&b| b == b'>') else {
                 continue;
             };
             let close_end = close_name + 12 + close_gt_rel + 1;
@@ -169,10 +177,7 @@ fn rewrite_zoom_modes(xml: &[u8]) -> Option<Vec<u8>> {
             continue;
         };
         let prefix = &xml[lt + 1..tag];
-        if !prefix
-            .iter()
-            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':'))
-        {
+        if !prefix.iter().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-' | b':')) {
             out.extend_from_slice(&xml[pos..tag + 8]);
             pos = tag + 8;
             continue;
@@ -201,17 +206,9 @@ fn rewrite_zoom_modes(xml: &[u8]) -> Option<Vec<u8>> {
         }
         // Trim ASCII whitespace around the literal before checking it.
         let span = &xml[inner_start..lt_close + inner_start];
-        let start = inner_start
-            + span
-                .iter()
-                .take_while(|b| b.is_ascii_whitespace())
-                .count();
+        let start = inner_start + span.iter().take_while(|b| b.is_ascii_whitespace()).count();
         let end = lt_close + inner_start
-            - span
-                .iter()
-                .rev()
-                .take_while(|b| b.is_ascii_whitespace())
-                .count();
+            - span.iter().rev().take_while(|b| b.is_ascii_whitespace()).count();
         let replacement = zoom_mode_replacement(&xml[start..end]);
         if let Some(value) = replacement {
             out.extend_from_slice(&xml[pos..inner_start]);
@@ -224,30 +221,182 @@ fn rewrite_zoom_modes(xml: &[u8]) -> Option<Vec<u8>> {
         }
     }
     out.extend_from_slice(&xml[pos..]);
-    if out == xml {
-        None
-    } else {
-        Some(out)
-    }
+    if out == xml { None } else { Some(out) }
 }
 
 /// Canonical values pass through; anything else becomes "Default".
 fn zoom_mode_replacement(value: &[u8]) -> Option<&'static str> {
     let text = std::str::from_utf8(value).ok()?;
-    if ZOOM_MODE_VALUES.contains(&text.trim()) {
-        None
-    } else {
-        Some("Default")
-    }
+    if ZOOM_MODE_VALUES.contains(&text.trim()) { None } else { Some("Default") }
 }
 
-/// Rebuilds the package with viewing preferences made parseable: the
-/// `<ofd:VPreferences>` block is dropped (falling back to ZoomMode
-/// normalization when no block exists). Returns `Ok(None)` when no entry
-/// needed a change, so the common case keeps the original bytes untouched.
-fn sanitize_view_preferences(bytes: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
+/// End of the open tag starting at `<` index `lt`: (index of its `>`, self_closing).
+/// Attribute values are skipped so a `>` inside one cannot end the tag early.
+fn open_tag_end(xml: &[u8], lt: usize) -> Option<(usize, bool)> {
+    let mut quote: Option<u8> = None;
+    let mut i = lt + 1;
+    while i < xml.len() {
+        let b = xml[i];
+        match quote {
+            Some(q) if b == q => quote = None,
+            Some(_) => {}
+            None => match b {
+                b'"' | b'\'' => quote = Some(b),
+                b'>' => return Some((i, i > lt && xml[i - 1] == b'/')),
+                _ => {}
+            },
+        }
+        i += 1;
+    }
+    None
+}
+
+/// If the name at `name_at` is the local name of a tag open, returns the
+/// index of its `<`. The nearest `<` before it must be followed by only a
+/// valid prefix (empty or `ofd:`), and the name must end at `>`/`/`/whitespace.
+fn tag_open_at(xml: &[u8], name_at: usize, name: &[u8]) -> Option<usize> {
+    let lt = (0..name_at).rev().find(|&i| xml[i] == b'<')?;
+    let prefix = &xml[lt + 1..name_at];
+    let prefix_ok = prefix.is_empty()
+        || (prefix.ends_with(b":") && prefix[..prefix.len() - 1].iter().all(|&b| is_name_byte(b)));
+    if !prefix_ok {
+        return None;
+    }
+    let after = name_at + name.len();
+    match xml.get(after) {
+        Some(&b) if b == b'>' || b == b'/' || b.is_ascii_whitespace() => {}
+        _ => return None,
+    }
+    Some(lt)
+}
+
+/// Finds the `</prefix?name>` close tag at or after `from`, returning the
+/// index just past its `>`. Exact local-name match: `</ofd:Version>` does
+/// not close a `Versions` element.
+fn find_close_tag(xml: &[u8], from: usize, name: &[u8]) -> Option<usize> {
+    let mut i = from;
+    while let Some(rel) = find(&xml[i..], b"</") {
+        let lt = i + rel;
+        let after = lt + 2;
+        let gt = xml[after..].iter().position(|&b| b == b'>').map(|p| after + p)?;
+        let mut inner = &xml[after..gt];
+        while inner.last().is_some_and(u8::is_ascii_whitespace) {
+            inner = &inner[..inner.len() - 1];
+        }
+        let ends_with_name = inner.ends_with(name);
+        let prefix = &inner[..inner.len().saturating_sub(name.len())];
+        let prefix_ok = prefix.is_empty()
+            || (prefix.ends_with(b":")
+                && prefix[..prefix.len() - 1].iter().all(|&b| is_name_byte(b)));
+        if ends_with_name && prefix_ok {
+            return Some(gt + 1);
+        }
+        i = gt + 1;
+    }
+    None
+}
+
+/// Removes every element whose exact local name is one of
+/// [`NON_CONTENT_ELEMENTS`], self-closing or not. These parts never hold page
+/// content, so dropping them cannot change what we extract.
+fn strip_non_content_elements(xml: &[u8]) -> Option<Vec<u8>> {
+    let mut out = xml.to_vec();
+    let mut changed = false;
+    for name in NON_CONTENT_ELEMENTS {
+        let mut search = 0usize;
+        while let Some(rel) = find(&out[search..], name) {
+            let name_at = search + rel;
+            search = name_at + name.len();
+            let Some(lt) = tag_open_at(&out, name_at, name) else {
+                continue;
+            };
+            let Some((gt, self_closing)) = open_tag_end(&out, lt) else {
+                continue;
+            };
+            let end = if self_closing {
+                gt + 1
+            } else {
+                let Some(end) = find_close_tag(&out, gt + 1, name) else {
+                    continue;
+                };
+                end
+            };
+            out.drain(lt..end);
+            changed = true;
+            search = lt;
+        }
+    }
+    if changed { Some(out) } else { None }
+}
+
+/// Rewrites a `DocType="OFD-A"` attribute (either quote style, any case) to
+/// `DocType="OFD"`. Returns `None` when the value is already `OFD`.
+fn rewrite_ofd_doc_type(xml: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(xml.len());
+    let mut pos = 0usize;
+    let mut changed = false;
+    while let Some(at) = find(&xml[pos..], b"DocType") {
+        let name_at = pos + at;
+        // It must be an attribute: whitespace before the name.
+        if name_at == 0 || !xml[name_at - 1].is_ascii_whitespace() {
+            pos = name_at + 7;
+            continue;
+        }
+        let mut i = name_at + 7;
+        while i < xml.len() && xml[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if xml.get(i) != Some(&b'=') {
+            pos = name_at + 7;
+            continue;
+        }
+        i += 1;
+        while i < xml.len() && xml[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let Some(&quote) = xml.get(i) else {
+            pos = name_at + 7;
+            continue;
+        };
+        if quote != b'"' && quote != b'\'' {
+            pos = name_at + 7;
+            continue;
+        }
+        let value_start = i + 1;
+        let Some(rel_end) = xml[value_start..].iter().position(|&b| b == quote) else {
+            pos = name_at + 7;
+            continue;
+        };
+        let value_end = value_start + rel_end;
+        let value = &xml[value_start..value_end];
+        let trimmed = {
+            let start = value.iter().position(|b| !b.is_ascii_whitespace()).unwrap_or(value.len());
+            let end = value.iter().rposition(|b| !b.is_ascii_whitespace()).map_or(start, |v| v + 1);
+            &value[start..end]
+        };
+        if trimmed.eq_ignore_ascii_case(b"OFD-A") {
+            out.extend_from_slice(&xml[pos..value_start]);
+            out.extend_from_slice(b"OFD");
+            out.extend_from_slice(&xml[value_end..]);
+            pos = value_end;
+            changed = true;
+        } else {
+            out.extend_from_slice(&xml[pos..value_end]);
+            pos = value_end;
+        }
+    }
+    out.extend_from_slice(&xml[pos..]);
+    if changed && out != xml { Some(out) } else { None }
+}
+
+/// Rebuilds the package with `transform` applied to every XML entry. Comes
+/// back as `Ok(None)` when no entry changed, so callers can skip the retry.
+fn rewrite_xml_entries(
+    bytes: &[u8],
+    transform: fn(&[u8]) -> Option<Vec<u8>>,
+) -> Result<Option<Vec<u8>>, ConvertError> {
     let mut archive = zip::ZipArchive::new(Cursor::new(bytes))
-        .map_err(|e| ConvertError::malformed(format!("OFD preferences sanitize: {e}")))?;
+        .map_err(|e| ConvertError::malformed(format!("OFD sanitize: {e}")))?;
     let mut out: Vec<u8> = Vec::new();
     {
         let mut writer = zip::ZipWriter::new(Cursor::new(&mut out));
@@ -255,24 +404,21 @@ fn sanitize_view_preferences(bytes: &[u8]) -> Result<Option<Vec<u8>>, ConvertErr
         for i in 0..archive.len() {
             let mut entry = archive
                 .by_index(i)
-                .map_err(|e| ConvertError::malformed(format!("OFD preferences sanitize: {e}")))?;
+                .map_err(|e| ConvertError::malformed(format!("OFD sanitize: {e}")))?;
             let name = entry
                 .name()
-                .map_err(|e| ConvertError::malformed(format!("OFD preferences sanitize: {e}")))?
+                .map_err(|e| ConvertError::malformed(format!("OFD sanitize: {e}")))?
                 .into_owned();
             let mut raw = Vec::new();
             entry
                 .read_to_end(&mut raw)
-                .map_err(|e| ConvertError::malformed(format!("OFD preferences sanitize: {e}")))?;
+                .map_err(|e| ConvertError::malformed(format!("OFD sanitize: {e}")))?;
             let is_xml = name.to_ascii_lowercase().ends_with(".xml");
             let mut rewritten_here = false;
-            if is_xml {
-                let fixed = strip_view_preferences(&raw).or_else(|| rewrite_zoom_modes(&raw));
-                if let Some(fixed) = fixed {
-                    raw = fixed;
-                    rewritten_here = true;
-                    changed = true;
-                }
+            if is_xml && let Some(fixed) = transform(&raw) {
+                raw = fixed;
+                rewritten_here = true;
+                changed = true;
             }
             // Unmodified entries stay byte-identical (stored, same order);
             // only changed XML is re-compressed.
@@ -284,44 +430,81 @@ fn sanitize_view_preferences(bytes: &[u8]) -> Result<Option<Vec<u8>>, ConvertErr
             };
             writer
                 .start_file(name, options)
-                .map_err(|e| ConvertError::malformed(format!("OFD preferences sanitize: {e}")))?;
+                .map_err(|e| ConvertError::malformed(format!("OFD sanitize: {e}")))?;
             writer
                 .write_all(&raw)
-                .map_err(|e| ConvertError::malformed(format!("OFD preferences sanitize: {e}")))?;
+                .map_err(|e| ConvertError::malformed(format!("OFD sanitize: {e}")))?;
         }
-        writer
-            .finish()
-            .map_err(|e| ConvertError::malformed(format!("OFD preferences sanitize: {e}")))?;
+        writer.finish().map_err(|e| ConvertError::malformed(format!("OFD sanitize: {e}")))?;
         Ok(if changed { Some(out) } else { None })
     }
 }
 
-/// Opens an OFD package, tolerating non-standard viewing preferences: a
-/// parse failure that names one of their fields triggers one sanitize pass
-/// (preferences do not affect extraction). The original error is reported
-/// unchanged when the retry fails too.
+/// Drops the `<ofd:VPreferences>` block (falling back to ZoomMode
+/// normalization when no block exists).
+fn sanitize_view_preferences(bytes: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
+    rewrite_xml_entries(bytes, |xml| {
+        strip_view_preferences(xml).or_else(|| rewrite_zoom_modes(xml))
+    })
+}
+
+/// Reads `DocType="OFD-A"` with the OFD content model it shares.
+fn sanitize_doc_type(bytes: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
+    rewrite_xml_entries(bytes, rewrite_ofd_doc_type)
+}
+
+/// Drops pointers to optional parts we never read (signatures, versions,
+/// annotations, attachments, custom tags, extensions).
+fn sanitize_non_content_parts(bytes: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
+    rewrite_xml_entries(bytes, strip_non_content_elements)
+}
+
+/// One tolerance pass over the package bytes.
+type PackageFix = fn(&[u8]) -> Result<Option<Vec<u8>>, ConvertError>;
+
+/// Opens an OFD package, recovering from producer quirks that cannot affect
+/// extraction: non-standard viewing preferences, the `OFD-A` doc type, and
+/// broken optional non-content parts. Each fix applies to the bytes from the
+/// previous attempt; the last parse error is reported when none works.
 fn load_package(bytes: &[u8]) -> Result<OfdPackage, ConvertError> {
-    match OfdPackage::new(Cursor::new(bytes)) {
-        Ok(pkg) => Ok(pkg),
-        Err(error) => {
-            let original = ConvertError::malformed(format!("not a readable OFD package: {error}"));
-            if !error_names_view_preferences(&original.to_string()) {
-                return Err(original);
-            }
-            let Ok(Some(fixed)) = sanitize_view_preferences(bytes) else {
-                return Err(original);
-            };
-            match OfdPackage::new(Cursor::new(&fixed)) {
-                Ok(pkg) => {
-                    log::warn!(
-                        "OFD viewing preferences were not standard; dropped the block and read the content"
-                    );
-                    Ok(pkg)
+    let mut current: Option<Vec<u8>> = None;
+    let mut fixes: Vec<&'static str> = Vec::new();
+    let mut last_error: Option<ConvertError> = None;
+    for _ in 0..4 {
+        let source: &[u8] = current.as_deref().unwrap_or(bytes);
+        match OfdPackage::new(Cursor::new(source)) {
+            Ok(pkg) => {
+                if !fixes.is_empty() {
+                    log::warn!("OFD package is not standard; recovered by {}", fixes.join(" + "));
                 }
-                Err(_) => Err(original),
+                return Ok(pkg);
+            }
+            Err(error) => {
+                last_error =
+                    Some(ConvertError::malformed(format!("not a readable OFD package: {error}")));
+                let message = error.to_string();
+                let (apply, label): (PackageFix, &'static str) =
+                    if error_names_view_preferences(&message) {
+                        (sanitize_view_preferences, "dropping non-standard viewing preferences")
+                    } else if error_names_doc_type(&message) {
+                        (sanitize_doc_type, "reading an OFD-A document as OFD")
+                    } else {
+                        // The part parsers do not name themselves in every
+                        // error (a broken Signatures.xml only says "unexpected
+                        // EOF"), so try the non-content strip on any failure.
+                        // It returns None when there is nothing to drop.
+                        (sanitize_non_content_parts, "dropping optional non-content parts")
+                    };
+                let Ok(Some(fixed)) = apply(source) else {
+                    break;
+                };
+                current = Some(fixed);
+                fixes.push(label);
             }
         }
     }
+    Err(last_error
+        .unwrap_or_else(|| ConvertError::malformed("not a readable OFD package".to_string())))
 }
 
 /// One page of an OFD package: its blocks and the images it references.
@@ -485,27 +668,19 @@ mod tests {
         assert!(error_names_view_preferences(
             "invalid enum value while parsing ZoomMode: \"0.00000\""
         ));
-        assert!(error_names_view_preferences(
-            "invalid enum value while parsing PageMode: \"0\""
-        ));
+        assert!(error_names_view_preferences("invalid enum value while parsing PageMode: \"0\""));
         assert!(error_names_view_preferences(
             "invalid field `hide_toolbar` while parsing CtVPreferences: \"0.00000\""
         ));
-        assert!(!error_names_view_preferences(
-            "missing field `Pages` while parsing Document"
-        ));
-        assert!(!error_names_view_preferences(
-            "not a readable OFD package: invalid zip header"
-        ));
+        assert!(!error_names_view_preferences("missing field `Pages` while parsing Document"));
+        assert!(!error_names_view_preferences("not a readable OFD package: invalid zip header"));
     }
 
     fn build_zip(entries: &[(&str, &[u8])]) -> Vec<u8> {
         let mut out: Vec<u8> = Vec::new();
         let mut writer = zip::ZipWriter::new(Cursor::new(&mut out));
         for (name, data) in entries {
-            writer
-                .start_file(name, zip::write::SimpleFileOptions::default())
-                .unwrap();
+            writer.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
             writer.write_all(data).unwrap();
         }
         writer.finish().unwrap();
@@ -549,5 +724,95 @@ mod tests {
         let clean = document_xml("<ofd:ZoomMode>FitHeight</ofd:ZoomMode>");
         let original = build_zip(&[("Doc_0/Document.xml", &clean)]);
         assert!(sanitize_view_preferences(&original).unwrap().is_none());
+    }
+
+    fn ofd_xml(doc_body: &str) -> Vec<u8> {
+        format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<ofd:OFD xmlns:ofd=\"http://www.ofdspec.org/2016\" DocType=\"OFD\" Version=\"1.0\"><ofd:DocBody>{doc_body}</ofd:DocBody></ofd:OFD>"
+        )
+        .into_bytes()
+    }
+
+    #[test]
+    fn doc_type_rewrites_the_archival_subset_to_ofd() {
+        let double = b"<ofd:OFD xmlns:ofd=\"x\" DocType=\"OFD-A\" Version=\"1.0\"/>";
+        let out = rewrite_ofd_doc_type(double).expect("OFD-A should be rewritten");
+        assert!(text(&out).contains("DocType=\"OFD\""));
+        assert!(!text(&out).contains("OFD-A"));
+
+        let single = b"<ofd:OFD DocType='ofd-a' Version=\"1.0\"/>";
+        let out = rewrite_ofd_doc_type(single).expect("case-insensitive single quotes");
+        assert!(text(&out).contains("DocType='OFD'"));
+
+        assert!(rewrite_ofd_doc_type(b"<ofd:OFD DocType=\"OFD\" Version=\"1.0\"/>").is_none());
+    }
+
+    #[test]
+    fn strip_drops_every_non_content_pointer() {
+        let doc = document_xml(
+            "<ofd:Annotations>Annots/Annotations.xml</ofd:Annotations>\
+             <ofd:Attachments>Attachments.xml</ofd:Attachments>\
+             <ofd:CustomTags>Tags.xml</ofd:CustomTags>\
+             <ofd:Extensions>Ext.xml</ofd:Extensions>",
+        );
+        let out = strip_non_content_elements(&doc).expect("pointers should be removed");
+        let out_text = text(&out);
+        for gone in ["Annotations", "Attachments", "CustomTags", "Extensions"] {
+            assert!(!out_text.contains(gone), "{gone} still present: {out_text}");
+        }
+        assert!(out_text.contains("<ofd:CommonData/>"));
+        assert!(out_text.contains("<ofd:Pages/>"));
+
+        let ofd = ofd_xml(
+            "<ofd:DocInfo/><ofd:DocRoot>Doc_0/Document.xml</ofd:DocRoot>\
+             <ofd:Versions><ofd:Version ID=\"1\"/></ofd:Versions>\
+             <ofd:Signatures>Signatures/Signatures.xml</ofd:Signatures>",
+        );
+        let out = strip_non_content_elements(&ofd).expect("Versions and Signatures removed");
+        let out_text = text(&out);
+        assert!(!out_text.contains("Versions"));
+        assert!(!out_text.contains("Signatures"));
+        assert!(out_text.contains("Doc_0/Document.xml"));
+    }
+
+    #[test]
+    fn strip_leaves_similar_names_alone() {
+        let xml = b"<ofd:Document><ofd:Version ID=\"1\"/><ofd:Signature ID=\"2\"/></ofd:Document>";
+        assert!(strip_non_content_elements(xml).is_none());
+    }
+
+    #[test]
+    fn doc_type_error_needle_matches_only_the_doc_type() {
+        assert!(error_names_doc_type("invalid enum value while parsing OfdDocType: \"OFD-A\""));
+        assert!(!error_names_doc_type("missing field `boundary` while parsing TextObject"));
+        assert!(!error_names_doc_type("not a readable OFD package: invalid zip header"));
+    }
+
+    #[test]
+    fn sanitize_doc_type_rewrites_only_xml_and_keeps_other_entries() {
+        let ofd = b"<ofd:OFD DocType=\"OFD-A\" Version=\"1.0\"/>";
+        let blob: Vec<u8> = (0..64).map(|b| b as u8).collect();
+        let original = build_zip(&[("OFD.xml", ofd), ("Doc_0/Image.png", &blob)]);
+
+        let fixed = sanitize_doc_type(&original).unwrap().expect("OFD-A should trigger a rewrite");
+        let entries = zip_entries(&fixed);
+        assert_eq!(entries.len(), 2);
+        assert!(text(&entries[0].1).contains("DocType=\"OFD\""));
+        assert_eq!(entries[1].1, blob, "binary entry must stay byte-identical");
+    }
+
+    #[test]
+    fn sanitize_non_content_parts_strips_and_keeps_other_entries() {
+        let doc = document_xml("<ofd:Annotations>Annots/Annotations.xml</ofd:Annotations>");
+        let blob: Vec<u8> = (0..64).map(|b| b as u8).collect();
+        let original = build_zip(&[("Doc_0/Document.xml", &doc), ("Doc_0/Image.png", &blob)]);
+
+        let fixed = sanitize_non_content_parts(&original)
+            .unwrap()
+            .expect("annotations pointer should trigger a rewrite");
+        let entries = zip_entries(&fixed);
+        assert_eq!(entries.len(), 2);
+        assert!(!text(&entries[0].1).contains("Annotations"));
+        assert_eq!(entries[1].1, blob, "binary entry must stay byte-identical");
     }
 }
