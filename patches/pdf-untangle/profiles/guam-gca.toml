@@ -1,0 +1,52 @@
+# Guam Code Annotated (col.guamcourts.gov per-chapter PDFs,
+# e.g. /sites/default/files/1gc001.pdf = Title 1, Chapter 1)
+#
+# Citation template "{title} GCA § {num}" signed off with the resolution
+# engine 2026-07-03 (docs/DESIGN.md §3 joint sign-off gate). It is the form
+# the code prescribes for itself: 1 GCA § 101(b) says "This Code may be
+# cited by the abbreviations 'GCA,' preceded by the number of the Title and
+# followed by the number of the section".
+#
+# Shape: one chapter per file, many sections per chapter. Each chapter opens
+# with a chapter head, chapter-level SOURCE/NOTE annotations, and a section
+# list whose entries are typographically identical to the real headings
+# (same "§ 100. Laws Applicable to Guam." text at the same left edge and
+# size) — hence toc_restart. Section bodies end with a "SOURCE:" credit
+# block (dates like "(Mar. 5, 1980)"; amendments run oldest to newest, so
+# the last parsed date is the section's latest amendment) and are followed
+# by COMPILER'S COMMENT / dated NOTE commentary, which is skipped (recorded,
+# never lost). The {title} placeholder resolves from the running-head page
+# furniture, where the pure backend fuses "1 GCA" into "1GCA…".
+
+name = "guam-gca"
+jurisdiction = "guam"
+kind = "statute"
+citation_template = "{title} GCA § {num}"
+draft = false
+language = "en"
+
+heading_patterns = ['^§\s*(?P<num>\d+(?:\.\d+)?)\.\s+(?P<heading>\S.*)$']
+
+# Running head, e.g. "1GCAGENERAL PROVISIONS" (run join loses the spaces).
+title_patterns = ['^(?P<title>\d+)\s*GCA']
+
+# The chapter's section list mirrors the real headings exactly; when § <first>
+# reappears the list pass is reclassified as front matter.
+toc_restart = true
+
+history_patterns = ['^SOURCE:']
+date_formats = ["%B %d, %Y", "%b. %d, %Y", "%m/%d/%Y"]
+
+# Chapter front matter (chapter head, title introductory note) and the
+# annotation blocks that follow each section's SOURCE credit. Skips run
+# until the next accepted section heading.
+skip_patterns = [
+    '^CHAPTER\s+\d',
+    '^INTRODUCTORY NOTE',
+    '^COMPILER’S COMMENT',
+    '^(?:\d{4}\s+)?NOTE:',
+    '^CROSS-REFERENCES?:',
+    '^COURT DECISIONS',
+]
+
+expected_gaps = []

@@ -70,8 +70,9 @@ pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
             page.lines
                 .iter()
                 .filter(|line| !line.text.trim().is_empty())
+                .filter(|line| !is_folio_in_margin(line, page.height))
                 .map(|line| OcrLine {
-                    text: normalize_dashes(line.text.trim()),
+                    text: normalize_dashes(&normalize_spaces(&line.text)),
                     confidence: line.confidence,
                     quad: line.quad,
                 })
@@ -221,6 +222,133 @@ fn is_cjk(c: char) -> bool {
 }
 
 /// Bounding box in the layout crate's convention: points, origin bottom-left.
+/// 页边带的页码行：正文区之外的纯数字/罗马数字/“第N页”等。
+///
+/// 运行头/页脚靠跨页重复检测，页码常常因为 OCR 变体（Ⅲ 与 ⅢI）匹配不上，
+/// 这里按位置（上下 6%）+ 形态兜一层；页码不会出现在正文带里。
+fn is_folio_in_margin(line: &OcrLine, page_height: f32) -> bool {
+    let (_, y0, _, y1) = bbox(line, page_height);
+    let band = page_height.max(1.0) * 0.06;
+    let in_band = y0 < band || y1 > page_height.max(1.0) - band;
+    in_band && looks_like_folio(&line.text)
+}
+
+/// 页码形态：纯数字、罗马数字（含 Unicode 罗马数字）、第N页/共N页、N/M、
+/// “- N -”、“Page N”。宽容 OCR 变体（空格、短横、点）。
+fn looks_like_folio(text: &str) -> bool {
+    let t: String = text
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '\u{3000}')
+        .collect();
+    let t = t.trim_matches(|c: char| matches!(c, '-' | '—' | '–' | '－' | '·' | '.' | '*' | '_' | '|' | '…'));
+    if t.is_empty() {
+        return false;
+    }
+    if t.chars().all(|c| c.is_ascii_digit()) && t.chars().count() <= 4 {
+        return true;
+    }
+    if t.chars().all(|c| {
+        matches!(c, 'I' | 'V' | 'X' | 'L' | 'C' | 'i' | 'v' | 'x' | 'l' | 'c')
+            || matches!(c as u32, 0x2160..=0x217F)
+    }) {
+        return true;
+    }
+    if let Some(rest) = t.strip_prefix('第') {
+        if rest.contains('页') && rest.chars().any(|c| c.is_ascii_digit()) {
+            return true;
+        }
+    }
+    if t.starts_with('共') && t.ends_with('页') && t.chars().any(|c| c.is_ascii_digit()) {
+        return true;
+    }
+    if let Some((a, b)) = t.split_once('/') {
+        if a.chars().all(|c| c.is_ascii_digit()) && b.chars().all(|c| c.is_ascii_digit()) {
+            return true;
+        }
+    }
+    let lower = t.to_ascii_lowercase();
+    for pre in ["page", "p."] {
+        if let Some(rest) = lower.strip_prefix(pre) {
+            if rest.chars().all(|c| c.is_ascii_digit()) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// 文本归一化：折叠空白、去掉 CJK 字符间/中文标点旁的空格、修 "4. 1"。/// 文本归一化：折叠空白、去掉 CJK 字符间/中文标点旁的空格、修 "4. 1"。
+///
+/// OCR 常在字距较宽处插入空格（"存 根"、"4. 1"、"附录 A （资料性附录）"）。
+/// 规则只动中文一侧，保留拉丁/数字之间的空格（"GJB 5000"、"2024 NO 75"）。
+fn normalize_spaces(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut prev_space = false;
+    for ch in text.chars() {
+        let ch = match ch {
+            '\u{3000}' | '\u{00A0}' | '\t' => ' ',
+            other => other,
+        };
+        if ch == ' ' {
+            if !prev_space && !out.is_empty() {
+                out.push(' ');
+            }
+            prev_space = true;
+        } else {
+            prev_space = false;
+            out.push(ch);
+        }
+    }
+    let trimmed = out.trim().to_string();
+    let chars: Vec<char> = trimmed.chars().collect();
+    let mut result = String::with_capacity(trimmed.len());
+    let mut i = 0;
+    while i < chars.len() {
+        // 数字 . 空格 数字 → 数字.数字（"4. 1"）
+        if chars[i] == ' '
+            && i >= 2
+            && chars[i - 1] == '.'
+            && chars[i - 2].is_ascii_digit()
+            && chars.get(i + 1).is_some_and(|c| c.is_ascii_digit())
+        {
+            i += 1;
+            continue;
+        }
+        // 两侧都属 CJK（含全角标点）时去掉中间的空格
+        if chars[i] == ' ' {
+            let left = i.checked_sub(1).and_then(|j| chars.get(j)).copied();
+            let right = chars.get(i + 1).copied();
+            if let (Some(l), Some(r)) = (left, right) {
+                if is_cjk_char(l) && is_cjk_char(r) {
+                    i += 1;
+                    continue;
+                }
+                // 中文标点另一侧是拉丁/数字时也去掉空格（"编号：（2024"）
+                if is_cjk_punct(l) || is_cjk_punct(r) {
+                    i += 1;
+                    continue;
+                }
+            }
+        }
+        result.push(chars[i]);
+        i += 1;
+    }
+    result.trim().to_string()
+}
+
+fn is_cjk_char(c: char) -> bool {
+    matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0x3000..=0x303F)
+        || matches!(c, '：' | '；' | '，' | '。' | '！' | '？')
+}
+
+fn is_cjk_punct(c: char) -> bool {
+    matches!(
+        c,
+        '，' | '。' | '、' | '；' | '：' | '！' | '？' | '（' | '）' | '【' | '】'
+            | '《' | '》' | '「' | '」' | '『' | '』' | '“' | '”' | '‘' | '’'
+    )
+}
+
 fn bbox(line: &OcrLine, page_height: f32) -> (f32, f32, f32, f32) {
     let mut x0 = f32::INFINITY;
     let mut x1 = f32::NEG_INFINITY;
@@ -332,7 +460,35 @@ mod tests {
         let out = assemble(&pages);
         let text = &out[0].1;
         assert!(!text.lines().any(|l| l.trim() == "1"), "folio kept: {text}");
-        let left = text.find("存 根").unwrap();
+        // 字间空格（OCR 噪声）被去掉，但数字与中文之间的空格保留。
+        assert!(text.contains("存根"), "intra-CJK space not removed: {text}");
+        assert!(text.contains("编号 2024 字 75 号"), "digit spacing changed: {text}");
+        assert!(text.contains("工期 90 天"), "intra-CJK space not removed: {text}");
+        let left = text.find("存根").unwrap();
+    #[test]
+    fn normalize_spaces_removes_cjk_gaps_only() {
+        assert_eq!(normalize_spaces("存 根"), "存根");
+        assert_eq!(normalize_spaces("占掘路位置 花园路 工 期 90 天"), "占掘路位置花园路工期 90 天");
+        assert_eq!(normalize_spaces("4. 1 理解组织"), "4.1 理解组织");
+        assert_eq!(normalize_spaces("GJB 5000 军用软件"), "GJB 5000 军用软件");
+        assert_eq!(normalize_spaces("编号：（2024）"), "编号：（2024）");
+        assert_eq!(normalize_spaces("a   b		c"), "a b c");
+    }
+
+    #[test]
+    fn folio_patterns_cover_roman_and_page_forms() {
+        assert!(looks_like_folio("12"));
+        assert!(looks_like_folio("- 3 -"));
+        assert!(looks_like_folio("Ⅲ"));
+        assert!(looks_like_folio("ⅢI"));
+        assert!(looks_like_folio("第 3 页 共 20 页"));
+        assert!(looks_like_folio("3/20"));
+        assert!(looks_like_folio("Page 7"));
+        assert!(!looks_like_folio("第 3 章 总则"));
+        assert!(!looks_like_folio("2024 年"));
+        assert!(!looks_like_folio("合计 20"));
+    }
+
         let right = text.find("核准证书").unwrap();
         assert!(left < right, "columns not separated: {text}");
     }

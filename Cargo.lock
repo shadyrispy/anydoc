@@ -1317,8 +1317,6 @@ dependencies = [
 [[package]]
 name = "pdf-untangle"
 version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3f811ef47b08624c606f3f3a1b4ac374d7e713f34f8f45c777284827eecbe74b"
 dependencies = [
  "anyhow",
  "chrono",

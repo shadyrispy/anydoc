@@ -1,0 +1,58 @@
+# North Carolina General Rules of Practice for the Superior and District
+# Courts (nccourts.gov codified PDF, e.g. "General Rules of Practice for the
+# Superior and District Courts - Administrative Counsel Codification -
+# 6 August 2025.pdf" from the Office of Administrative Counsel, Supreme Court
+# of North Carolina).
+#
+# Citation template "N.C. Gen. R. Prac. Super. & Dist. Ct. {num}". The rule
+# set prescribes no abbreviated citation for itself; this is the Westlaw-style
+# short form, and the consuming extractor also normalizes the other common
+# variants ("Gen. R. Pract. Super. & Dist. Cts. N", "General Rules of
+# Practice ... Rule N") to it. Signed off with the consuming cite-check
+# ingester 2026-07-13 (the NC rules adapter builds citations from this
+# template verbatim).
+#
+# Shape: one consolidated PDF, Rules 1-29 with dotted insertions (2.1, 2.2,
+# 3.1, 5.1, 7.1, 23.1) and bracket-titled rules the codifier named
+# ("Rule 23.  [Summary Jury Proceedings]"), so the integer sequence has no
+# true gaps. Headings are "Rule N.  Catchline" at the body left edge. Each
+# rule ends with a "History Note." block of reporter citations (no parseable
+# dates) that stays in the provision text; every rule carries the
+# document-level "Codified <d Month yyyy>" adoption date from the trailing
+# Document ID page. The TABLE OF CONTENTS mirrors the real headings — hence
+# toc_restart. Back matter is Forms 1-2 and the publication-record table; the
+# stop marker is the body's un-leadered "Form 1. Certificate of Readiness"
+# heading (the TOC twin carries dot leaders and a page number, so the
+# end-anchored pattern does not match it), and the bare "Forms" divider line
+# just before it is region-skipped so it never trails Rule 29's text.
+#
+# The heading catchline must open with a bracket or a capitalized word of at
+# least two letters, mirroring north-carolina-appellate-rules (this document
+# has no heading-shaped false positives today; the guard keeps the two NC
+# profiles' acceptance rules identical).
+
+name = "north-carolina-general-practice-rules"
+jurisdiction = "north_carolina"
+kind = "rule"
+citation_template = "N.C. Gen. R. Prac. Super. & Dist. Ct. {num}"
+draft = false
+language = "en"
+
+heading_patterns = ['^Rule\s+(?P<num>\d+(?:\.\d+)?)\.\s+(?P<heading>(?:\[[A-Z]|[A-Z][A-Za-z]).*)$']
+
+# The consolidated PDF's TOC mirrors the headings exactly.
+toc_restart = true
+
+# The bare "Forms" divider between Rule 29 and Form 1.
+skip_patterns = ['^Forms\s*$']
+
+# Body-only Form 1 heading (the TOC twin has dot leaders + a page number).
+stop_patterns = ['^Form\s?1\.\s+Certificate\s+of\s+Readiness\s*$']
+
+# "General Rules of Practice for the Superior and District Courts – Codified
+# 6 August 2025" (trailing Document ID).
+adoption_patterns = ['(?i)\bCodified\s+(?P<date>\d{1,2}\s+[A-Za-z]+\s+\d{4})']
+
+history_patterns = []
+date_formats = ["%d %B %Y"]
+expected_gaps = []

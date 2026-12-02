@@ -1,0 +1,49 @@
+# Wyoming Statutes (wyoleg.gov per-title PDFs,
+# e.g. /statutes/compress/title01.pdf = Title 1)
+#
+# Citation template "Wyo. Stat. § {num}" is the Bluebook form Wyoming courts
+# and the statutes use ("Wyo. Stat. § 1-1-109"; the annotated set is "Wyo.
+# Stat. Ann." — the unannotated official compilation crawled here is
+# "Wyo. Stat."). {num} carries the full title-chapter-section form, so no
+# {title} placeholder is needed. Signed off with the consuming cite-check
+# ingester 2026-07 (the WY statutes adapter builds citations from this
+# template verbatim).
+#
+# Shape: one TITLE per file, spanning many chapters (and their articles).
+# The PDF opens with "TITLE 1 - CODE OF CIVIL PROCEDURE" and interleaves
+# "CHAPTER n - …" and "ARTICLE n - …" dividers between the sections; the
+# layout engine skips those. Each section heading is the number, a period, a
+# two-space gutter, then the catchline ("1-1-101.  Provisions to be liberally
+# construed."); the body (with (a)/(i) subsection markers) runs to the next
+# heading. The compressed wyoleg.gov PDFs carry NO trailing source/history
+# note per section, so there is no history block to parse and the effective
+# date resolves to the never-null sentinel. Repealed sections keep a one-line
+# "Repealed by Laws 1986, ch. 24, § 2." body. Provision numbers order
+# correctly across chapters because the sequence key splits on the hyphens
+# (1-2-101 < 1-11-101).
+
+name = "wyoming-statutes"
+jurisdiction = "wyoming"
+kind = "statute"
+citation_template = "Wyo. Stat. § {num}"
+draft = false
+language = "en"
+
+# "1-1-101.  Provisions to be liberally construed." — title-chapter-section,
+# an optional trailing decimal for split sections, a period, a gutter, then the
+# catchline. Subsection markers "(a)"/"(i)" and list items never match (they
+# lack the hyphenated number), and monotonic numbering rejects in-text
+# cross-references.
+heading_patterns = ['^(?P<num>\d+-\d+-\d+(?:\.\d+)?)\.\s+(?P<heading>\S.*)$']
+
+# Structural dividers between sections (title / chapter / article / division
+# headers). A skip runs to the next accepted section heading.
+skip_patterns = [
+    '^TITLE\s+\d',
+    '^CHAPTER\s+\d',
+    '^ARTICLE\s+\d',
+    '^DIVISION\s+\d',
+]
+
+date_formats = ["%B %d, %Y", "%b. %d, %Y", "%m/%d/%Y"]
+expected_gaps = []

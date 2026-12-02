@@ -1,0 +1,13 @@
+image: rust:latest
+
+stages: [check]
+
+check:
+  stage: check
+  script:
+    - rustup component add rustfmt clippy
+    - cargo fmt --check
+    - cargo clippy --all-targets --all-features -- -D warnings
+    - cargo test
+    # Corpus PDFs / libpdfium are absent in CI; the gated tests skip cleanly.
+    - cargo test --all-features

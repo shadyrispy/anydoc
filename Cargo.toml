@@ -1,7 +1,7 @@
 [workspace]
 members = ["node", "python", "wasm"]
 # cargo-fuzz keeps its own lockfile and nightly-only dependencies.
-exclude = ["fuzz"]
+exclude = ["fuzz", "patches/pdf-untangle"]
 
 [package]
 name = "anydoc"
@@ -49,3 +49,9 @@ lopdf = { version = "0.45", default-features = false, features = ["rayon"] }
 [profile.release]
 lto = "thin"
 strip = "symbols"
+
+# 中文段落流：上游 pdf-untangle 0.3.0 的 ends_terminal 不认中文句末标点
+# （。！？；：…），导致缩进不换段、跨页段落被错误合并。本地补丁见
+# patches/pdf-untangle（同版本 + 中文标点 + 缩进容差随字号缩放）。
+[patch.crates-io]
+pdf-untangle = { path = "patches/pdf-untangle" }

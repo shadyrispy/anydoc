@@ -1,0 +1,36 @@
+# CNMI Commonwealth Code (cnmilaw.org per-section PDFs,
+# e.g. pdf/cmc_section/T1/2051.pdf = 1 CMC § 2051)
+#
+# Citation template "{title} CMC § {num}" signed off with the resolution
+# engine 2026-07-03 (docs/DESIGN.md §3 joint sign-off gate). It is the form
+# the code uses for itself in cross-references; Bluebook prints the same
+# shape.
+#
+# Shape: one section per file — the degenerate-but-common per-section layout.
+# The heading is the first content line ("§ 2051.  Office of the Governor."),
+# the body runs to the "Source:" credits block, and everything from
+# "Commission Comment:" on is commentary, skipped (recorded, never lost) but
+# still scanned for history dates ("PL 13-1 took effect February 13, 2002").
+# The {title} placeholder resolves from the running head page furniture
+# ("TITLE 1: GOVERNMENT").
+
+name = "cnmi-statutes"
+jurisdiction = "northern_mariana_islands"
+kind = "statute"
+citation_template = "{title} CMC § {num}"
+draft = false
+language = "en"
+
+heading_patterns = ['^§\s*(?P<num>\d+(?:\.\d+)?)\.\s+(?P<heading>\S.*)$']
+
+title_patterns = ['(?i)^TITLE\s+(?P<title>\d+)\b']
+
+# "Source: PL 1-8, tit. 1, ch. 1, § 1, …" credit blocks plus in-comment
+# effectiveness statements; the LAST parsed date wins.
+history_patterns = ['^Source:', '(?i)\btook\s+effect\b.*\d{4}']
+date_formats = ["%B %d, %Y", "%b. %d, %Y", "%m/%d/%Y"]
+
+skip_patterns = ['^Commission Comment:']
+
+# Per-section files hold a single provision, so sequence gaps cannot occur.
+expected_gaps = []

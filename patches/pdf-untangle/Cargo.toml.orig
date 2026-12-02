@@ -1,0 +1,54 @@
+[package]
+name = "pdf-untangle"
+version = "0.3.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Untangle garbled PDF text: layout-aware extraction that reconstructs reading order, strips page furniture, and splits documents into structured, citable sections"
+license = "MIT OR Apache-2.0"
+repository = "https://gitlab.com/john711/pdf-untangle"
+documentation = "https://docs.rs/pdf-untangle"
+readme = "README.md"
+keywords = ["pdf", "text-extraction", "layout", "parsing", "reading-order"]
+categories = ["text-processing", "command-line-utilities", "parser-implementations"]
+
+[lib]
+name = "pdf_untangle"
+path = "src/lib.rs"
+
+[[bin]]
+name = "pdf-untangle"
+path = "src/bin/pdf-untangle.rs"
+
+[features]
+# Phase-1 decision gate (docs/DESIGN.md): the pure-Rust backend is the default
+# so `cargo install pdf-untangle` works everywhere with no native library;
+# enable backend-pdfium for the highest-fidelity extraction (exact bounding
+# boxes, font names, bold/italic flags). When both are enabled, PDFium is
+# preferred at runtime whenever its library loads.
+default = ["backend-pure"]
+#   backend-pdfium — Google PDFium via pdfium-render (best extraction quality; native lib)
+#   backend-pure   — pure-Rust extraction (pdf-extract/lopdf; zero native deps)
+backend-pdfium = ["dep:pdfium-render"]
+backend-pure = ["dep:pdf-extract"]
+
+[dependencies]
+anyhow = "1"
+chrono = { version = "0.4", default-features = false, features = ["std"] }
+clap = { version = "4", features = ["derive"] }
+env_logger = { version = "0.11.11", default-features = false, features = ["humantime"] }
+log = "0.4.33"
+pdf-extract = { version = "0.12", optional = true }
+pdfium-render = { version = "0.9", optional = true, default-features = false, features = [
+    "thread_safe",
+    "pdfium_latest",
+] }
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.8"
+
+[dev-dependencies]
+
+[[example]]
+name = "backend_compare"
+required-features = ["backend-pdfium", "backend-pure"]

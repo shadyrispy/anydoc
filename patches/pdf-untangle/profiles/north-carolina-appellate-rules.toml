@@ -1,0 +1,64 @@
+# North Carolina Rules of Appellate Procedure (nccourts.gov codified PDF,
+# e.g. "North Carolina Rules of Appellate Procedure - Codified 2 September
+# 2025.pdf" from the Office of Administrative Counsel, Supreme Court of
+# North Carolina).
+#
+# Citation template "N.C. R. App. P. {num}" is the abbreviated form the rules
+# prescribe for themselves (Rule 1(a): "In reference to particular rules the
+# abbreviated form of citation, 'N.C. R. App. P. ___,' is also appropriate.").
+# Signed off with the consuming cite-check ingester 2026-07-13 (the NC rules
+# adapter builds citations from this template verbatim).
+#
+# Shape: one consolidated PDF, Rules 1-42 with dotted insertions (3.1, 28.1,
+# 31.1, 33.1) and in-place reserved rules ("Rule 19.  [Reserved]"), so the
+# integer sequence has no true gaps. Headings are "Rule N.  Catchline" at the
+# body left edge; Article dividers ("Article I" + a title line) separate rule
+# groups and are region-skipped. Each rule ends with a "History Note." block
+# of reporter citations (no parseable dates — the paid annotated edition has
+# those) and sometimes an "Editor's Note."; both stay in the provision text
+# as trailing annotation lines, and every rule carries the document-level
+# "Codified <d Month yyyy>" adoption date from the trailing Document ID page.
+# The TABLE OF CONTENTS entries are typographically identical to the real
+# headings (same text, left edge, and size) — hence toc_restart. Appendixes
+# A-F and the publication-record table follow the last rule; the stop marker
+# is the body-only banner "Appendixes to the North Carolina Rules of
+# Appellate Procedure" (the TOC's own "Appendixes" divider is a single word
+# and does not match).
+#
+# The heading catchline must open with a bracket ("[Reserved]") or a
+# capitalized word of at least two letters: the pure backend splits a glyph
+# gap into "E xcept" on the one heading-shaped wrapped cross-reference in the
+# body ("... any briefs filed under\nRule 28.1.  Except as provided by
+# Rule 28.1, ..." in Rule 22(c)), and the two-letter requirement rejects it.
+# Were a future codification to render that line cleanly, the false heading
+# would trip the monotonic guard's sequence check loudly (Rules 23-28 would
+# vanish from the walk), not corrupt the corpus silently.
+
+name = "north-carolina-appellate-rules"
+jurisdiction = "north_carolina"
+kind = "rule"
+citation_template = "N.C. R. App. P. {num}"
+draft = false
+language = "en"
+
+heading_patterns = ['^Rule\s+(?P<num>\d+(?:\.\d+)?)\.\s+(?P<heading>(?:\[[A-Z]|[A-Z][A-Za-z]).*)$']
+
+# The consolidated PDF's TOC mirrors the headings exactly.
+toc_restart = true
+
+# Article dividers between rule groups; the skip runs to the next rule.
+skip_patterns = ['^Article\s+[IVXL]+\s*$']
+
+# Body-only banner that opens the appendixes; everything after it (Appendixes
+# A-F, the publication-record table, the Document ID page) is back matter.
+stop_patterns = ['^Appe\s?ndixes\s+to\s+the\s+North\s+Carolina']
+
+# "North Carolina Rules of Appellate Procedure – Codified 2 September 2025"
+# (trailing Document ID). \bCodified does not match the Editor's Notes'
+# "recodified as Rule 1(a) on ..." (no word boundary inside "recodified",
+# and a date must follow immediately).
+adoption_patterns = ['(?i)\bCodified\s+(?P<date>\d{1,2}\s+[A-Za-z]+\s+\d{4})']
+
+history_patterns = []
+date_formats = ["%d %B %Y"]
+expected_gaps = []

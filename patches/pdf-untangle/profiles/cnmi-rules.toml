@@ -1,0 +1,50 @@
+# CNMI court rules (cnmilaw.org per-set PDFs, e.g. R05.pdf = NMI R. Civ. P.)
+#
+# Citation template "NMI R. Civ. P. {num}" signed off with the resolution
+# engine 2026-07-03 (docs/DESIGN.md §3 joint sign-off gate): the local
+# practitioner form won over Bluebook "N. Mar. I. R. Civ. P." — the PDF's own
+# running footer says "Cite as: NMI R. CIV. P.". Sibling rule sets (NMI R.
+# Crim. P., NMI R. Evid.) get their own profiles on the same pattern.
+#
+# Verified against R05.pdf (Rules of Civil Procedure, effective Jan. 9, 2019):
+# 97 provisions, Rules 1–86 plus dotted insertions (7.1, 23.1, 23.2, 44.1,
+# 45.1, 62.1, 65.1, 71.1, 71.2, 82.1, 82.2). Headings read "Rule 12. Defenses
+# and Objections: …" at the shared heading left edge; in-text
+# cross-references that land at a line start ("Rule 30. By order or local
+# rule, …") sit at body indents and are rejected by the x0 cluster plus the
+# monotonic-number guard. "Rule 58." carries its heading on following lines,
+# hence the second, number-only pattern.
+
+name = "cnmi-rules"
+jurisdiction = "northern_mariana_islands"
+kind = "rule"
+citation_template = "NMI R. Civ. P. {num}"
+draft = false
+language = "en"
+
+heading_patterns = [
+    '^Rule\s+(?P<num>\d+(?:\.\d+)?)\.?\s+(?P<heading>\S.*)$',
+    '^Rule\s+(?P<num>\d+(?:\.\d+)?)\.\s*$',
+]
+
+# R05 states no per-rule history lines; effective dates come from the
+# document-level adoption date ("Effective January 9, 2019", also repeated in
+# the running footer of every page).
+history_patterns = []
+date_formats = ["%B %d, %Y", "%b. %d, %Y", "%m/%d/%Y"]
+adoption_patterns = ['^Effective\s+(?P<date>.+)$']
+
+# Front matter (e-filing stamp page, errata order, table of contents,
+# introduction) starts at the "E-FILED" stamp and runs until Rule 1; article
+# division headings and per-rule committee "Notes" blocks are likewise
+# skipped (recorded, never lost) until the next accepted rule heading.
+skip_patterns = [
+    '^E-FILED$',
+    '^TABLE OF CONTENTS$',
+    '^INTRODUCTION\s*$',
+    '^ARTICLE\s+[IVXLC]+\.',
+    '^Notes\s*$',
+]
+
+# Rules 1–86 are all present (reserved rules appear as "[Reserved]").
+expected_gaps = []

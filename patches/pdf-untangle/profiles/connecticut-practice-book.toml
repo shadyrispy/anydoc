@@ -1,0 +1,68 @@
+# Connecticut Practice Book (jud.ct.gov/publications/PracticeBook/PB.pdf —
+# one 699-page book revised annually; the 2026 revision)
+#
+# Citation template "Conn. Practice Book § {num}" signed off with the
+# resolution engine 2026-07-03 (docs/DESIGN.md §3 joint sign-off gate);
+# {num} carries the chapter-section form ("1-1", "2-4A", "32a-1").
+#
+# The corpus stress test. The book contains MULTIPLE rule sets; this profile
+# targets the numbered sections ("Sec. N-M."), which cover the Rules for the
+# Superior Court and the Rules of Appellate Procedure. Everything else — the
+# attorney's oath, Lawyers' Principles of Professionalism, the Rules of
+# Professional Conduct (numbered "Rule N.M"), the Code of Judicial Conduct,
+# the front tables of contents, the chapter-heading index, the 1978→1998
+# renumbering table, and the appendix of forms — is non-provision content
+# here and is skipped (recorded, never lost).
+#
+# Layout: two text columns per page, so the x0 cluster is disabled (headings
+# legitimately live at two left edges). Each chapter opens with a boxed
+# section index whose columns interleave with running body text; those index
+# runs are single Layer-2 blocks headed by a bare "Sec." line (or a bare
+# section-number entry when the box breaks across columns), skipped
+# block-scoped so the surrounding body text survives. Credits appear both
+# inline after a heading and as "(P.B. 1978-1997, Sec. 1.) (Amended June 26,
+# 2000, to take effect Jan. 1, 2001.)" blocks after the body; both are
+# captured as history (last parsed date wins). "Sept." is the book's
+# four-letter September abbreviation, unparseable by %b, hence the literal
+# date format.
+
+name = "connecticut-practice-book"
+jurisdiction = "connecticut"
+kind = "rule"
+citation_template = "Conn. Practice Book § {num}"
+draft = false
+language = "en"
+
+heading_patterns = ['^Sec\.\s+(?P<num>\d+[a-z]?-\d+[A-Za-z]*)\.?\s+(?P<heading>\S.*)$']
+
+# Two-column layout: headings share two left edges, not one.
+heading_x0_cluster = false
+
+history_patterns = ['^\(P\.B\.', '^\(Adopted\b', '^\(Amended\b']
+date_formats = ["%B %d, %Y", "%b. %d, %Y", "Sept. %d, %Y"]
+
+skip_patterns = [
+    '^OFFICIAL$',
+    '^CHAPTER\s+\d',
+]
+
+# Back matter after the last section (Sec. 86-2): the 1978→1998 renumbering
+# table, then the appendix of official forms, whose per-form credit lines
+# look exactly like section credits and must not feed the final section's
+# date chain.
+stop_patterns = ['^Rules in the Practice Book of 1978']
+
+# Chapter-opening section indexes interleave with body text column by
+# column; skip exactly those blocks (bare "Sec." head, or a continuation
+# block starting directly with an index entry like "1-12. Court Opening").
+skip_block_patterns = [
+    '^Sec\.$',
+    '^\d+[a-z]?-\d+[A-Za-z]*\.\s+\S',
+]
+
+# Chapters 45-59 do not exist: the Rules for the Superior Court end at
+# chapter 44 and the Rules of Appellate Procedure begin at chapter 60.
+expected_gaps = [
+    "45", "46", "47", "48", "49", "50", "51", "52",
+    "53", "54", "55", "56", "57", "58", "59",
+]

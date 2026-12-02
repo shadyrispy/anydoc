@@ -1,0 +1,39 @@
+# Kentucky Revised Statutes (apps.legislature.ky.gov per-section PDFs,
+# e.g. statute.aspx?id=34289 serves KRS362_150.pdf = KRS 362.150)
+#
+# Citation template "KRS {num}" signed off with the resolution engine
+# 2026-07-03 (docs/DESIGN.md §3 joint sign-off gate). Kentucky courts and the
+# statutes themselves cite this way ("KRS 362.150"); {num} carries the
+# chapter.section form, including lettered chapters (KRS 14A.3-010).
+#
+# Shape: one section per file. The heading is the first content line
+# ("362.150   Short title." — section number, a multi-space gutter, then the
+# title), the body runs to the "Effective:" line (the section's own
+# effective date, captured as history), and the "History:" credits block —
+# which lists amendments NEWEST FIRST, so its dates must not feed the date
+# chain — is skipped (recorded, never lost) to the end of the file.
+# Two-plus whitespace in the heading gutter plus a capitalized title keeps
+# wrapped body lines that happen to start with a section number (rare
+# in-text "KRS x.y to x.z" ranges break mid-reference) from matching.
+
+name = "kentucky-krs"
+jurisdiction = "kentucky"
+kind = "statute"
+citation_template = "KRS {num}"
+draft = false
+language = "en"
+
+heading_patterns = ['^(?P<num>\d+[A-Z]?\.\d+(?:-\d+)?)\s{2,}(?P<heading>[A-Z“"].*)$']
+
+# "Effective: June 26, 2007" — the authoritative per-section date.
+history_patterns = ['^Effective:']
+date_formats = ["%B %d, %Y", "%b. %d, %Y", "%m/%d/%Y"]
+
+# The "History: Repeal the prior repeal … -- Created 1954 Ky. Acts ch. 38,
+# sec. 1, effective June 17, 1954." block lists acts newest-first; skipping
+# it keeps its (reverse-ordered) dates out of the last-date-wins chain and
+# its citations out of the provision text.
+skip_patterns = ['^History:']
+
+# Per-section files hold a single provision, so sequence gaps cannot occur.
+expected_gaps = []

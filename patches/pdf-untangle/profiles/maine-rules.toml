@@ -1,0 +1,60 @@
+# Maine Rules of Civil Procedure (courts.maine.gov, both shapes: per-rule
+# "mr_civ_p_<N>_plus_<date>.pdf" files under rules/text/MRCivPPlus/ and the
+# consolidated "mr_civ_p_only_<date>.pdf" set)
+#
+# Citation template "M.R. Civ. P. {num}" signed off with the resolution
+# engine 2026-07-03 (docs/DESIGN.md §3 joint sign-off gate). Sibling sets
+# (M.R. Crim. P., M.R. Evid., M.R. App. P.) get their own profiles on the
+# same pattern.
+#
+# Shape: headings are all-caps "RULE 11. SIGNING OF PLEADINGS, …" (lettered
+# rules 4A/4B/…, Family Division rules 100+ in the same sequence). The
+# consolidated set's TABLE OF CONTENTS entries are typographically identical
+# to the real headings — hence toc_restart. Per-rule "plus" files append
+# Advisory Notes / Advisory Committee's Notes / Reporter's Notes commentary,
+# skipped (recorded, never lost) to end of file; Maine states no per-rule
+# history lines, so every rule carries the document-level "Includes
+# amendments effective <date>" adoption date from the first page. NOTE: the
+# pure extraction backend renders these PDFs' word gaps as tabs; \s+ in the
+# patterns absorbs them, and the tabs remain in the emitted text as
+# published-layout artifacts (see docs/DESIGN.md Phase-4 notes).
+
+name = "maine-rules"
+jurisdiction = "maine"
+kind = "rule"
+citation_template = "M.R. Civ. P. {num}"
+draft = false
+language = "en"
+
+heading_patterns = ['^RULE\s+(?P<num>\d+[A-Za-z]*(?:\.\d+)?)\.?\s+(?P<heading>\S.*)$']
+
+# The consolidated set's TOC mirrors the headings exactly.
+toc_restart = true
+
+# Body headings are centered (their x0 varies rule to rule) while the TOC
+# entries share one left edge, so the x0 cluster would keep the TOC pass and
+# reject every real heading. Safe to disable: in-text cross-references read
+# mixed-case "Rule 81" and the heading pattern requires all-caps "RULE".
+heading_x0_cluster = false
+
+history_patterns = []
+date_formats = ["%B %d, %Y", "%b. %d, %Y", "%m/%d/%Y"]
+adoption_patterns = ['(?i)^Includes\s+amendments\s+effective\s+(?P<date>.+)$']
+
+skip_patterns = [
+    '(?i)^Last\s+reviewed\s+and\s+edited',
+    '(?i)^Includes\s+amendments\s+effective',
+    '^MAINE\s+RULES\s+OF\s+CIVIL\s+PROCEDURE$',
+    '^TABLE\s+OF\s+CONTENTS$',
+    '^[IVXL]+\.\s+[A-Z]',
+    '^Advisory\s+Note',
+    '^Advisory\s+Committee',
+    "^Reporter[’']s\\s+Notes",
+    '^Explanatory\s+Note',
+]
+
+# Genuine holes in the numbering: Rules 72-76B were abrogated (appeals moved
+# to the Maine Rules of Appellate Procedure; lettered survivors 76C-76I
+# remain), and the civil rules jump from 93 to the Family Division rules at
+# 100.
+expected_gaps = ["72", "73", "74", "75", "94", "95", "96", "97", "98", "99"]

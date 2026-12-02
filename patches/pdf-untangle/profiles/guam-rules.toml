@@ -1,0 +1,37 @@
+# Guam Rules of Civil Procedure (guamcourts.gov, date-stamped snapshots,
+# e.g. "GRCP 20240401_Control.pdf" = the rules as amended through 2024-04-01)
+#
+# Citation template "Guam R. Civ. P. {num}" signed off with the resolution
+# engine 2026-07-03 (docs/DESIGN.md §3 joint sign-off gate). Sibling sets
+# from the same page (General, Criminal Procedure, etc.) get their own
+# profiles on the same pattern.
+#
+# Shape: one rule set per file. Front matter (cover, preamble, TABLE OF
+# RULES) is one skip region from the cover line to Rule 1 — the table's
+# entries carry no "Rule" prefix ("1 Scope of Rules."), so they never match
+# the heading pattern. "PART N" division heads recur mid-body and are
+# skipped to the next rule. Each rule ends with a "SOURCE:" credit block
+# (dates like "(Feb. 12, 2008)"; last parsed date wins). The cover states
+# the document-level amendment date ("Amended pursuant to PRM 06-006-24,
+# effective October 19, 2023"), the adoption fallback for rules whose
+# SOURCE has no date.
+
+name = "guam-rules"
+jurisdiction = "guam"
+kind = "rule"
+citation_template = "Guam R. Civ. P. {num}"
+draft = false
+language = "en"
+
+heading_patterns = ['^Rule\s+(?P<num>\d+(?:\.\d+)?)\.?\s+(?P<heading>\S.*)$']
+
+history_patterns = ['^SOURCE:']
+date_formats = ["%B %d, %Y", "%b. %d, %Y", "%m/%d/%Y"]
+adoption_patterns = ['(?i)^\(Amended pursuant to PRM.*effective\s+(?P<date>[^)]+)\)']
+
+skip_patterns = [
+    '^GUAM RULES OF CIVIL PROCEDURE$',
+    '^PART \d+$',
+]
+
+expected_gaps = []

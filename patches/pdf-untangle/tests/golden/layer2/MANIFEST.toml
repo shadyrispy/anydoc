@@ -1,0 +1,38 @@
+# Golden Layer-2 outputs: pins and provenance (docs/DESIGN.md §4).
+#
+# Each .txt file here is the output of `pdf-untangle text <pdf>` built with
+# ONLY the pure backend (the crate default), captured by
+# tests/layout_corpus.rs. Extraction backends can shift run ordering across
+# versions, so the backend is pinned below: a dependency bump that changes
+# these files must be a deliberate regeneration with a reviewed diff —
+#
+#   PDF_UNTANGLE_CORPUS_TESTS=1 UPDATE_GOLDEN=1 cargo test --test layout_corpus
+#
+# — never a mystery CI failure. The source PDFs live in tests/corpus-cache/
+# (git-ignored); fetch commands are in the README dev section.
+
+[backend]
+name = "pure"
+pdf-extract = "0.12.0"
+
+[[golden]]
+file = "cnmi-t1-2051.txt"
+source = "tests/corpus-cache/cnmi-t1-2051.pdf"
+source_sha256 = "3fc81218267eac648c79e487692ce85db8f6e3239b0a73fd881ddefc03812b81"
+pages = 6
+truncated_lines = false
+
+[[golden]]
+file = "guam-1gc001.txt"
+source = "tests/corpus-cache/guam-1gc001.pdf"
+source_sha256 = "399bdb7802d95f12022371417a576378d14a0c293c6427b8f3085af2bc8f6c35"
+pages = 5
+truncated_lines = false
+
+[[golden]]
+file = "ct-practice-book.head.txt"
+source = "tests/corpus-cache/ct-practice-book.pdf"
+source_sha256 = "e7c29dc96b22510ded340a92fddab039199823b3f01c720db2cb6beab01c0fc0"
+pages = 699
+# The full book is ~3 MB of text; the golden keeps the first 400 lines.
+truncated_lines = 400

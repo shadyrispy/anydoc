@@ -1,0 +1,63 @@
+# North Dakota Century Code (ndlegis.gov per-chapter PDFs,
+# e.g. /cencode/t28c01.pdf = Title 28, Chapter 28-01)
+#
+# Citation template "N.D. Cent. Code § {num}" is the Bluebook form the North
+# Dakota courts and the code use for themselves ("N.D. Cent. Code § 28-01-16").
+# {num} carries the full title-chapter-section form (hyphen-separated), so no
+# {title} placeholder is needed — the section number already names its title.
+# Signed off with the consuming cite-check ingester 2026-07 (the ND statutes
+# adapter builds citations from this template verbatim).
+#
+# Shape: one chapter per file, many sections per chapter. The Legislative
+# Council PDF opens with running furniture ("TITLE 28", "JUDICIAL PROCEDURE,
+# CIVIL", "CHAPTER 28-01", the chapter catchline) which the layout engine
+# treats as page furniture / skips. Each section heading is the section number,
+# a period, a gutter, then the catchline ("28-01-01.  Actions relating to real
+# estate…"); the body runs to the next heading. These free PDFs carry NO
+# per-section source/history annotations (those live in the paid annotated
+# edition), so there is no history block to parse — the effective date resolves
+# to the never-null sentinel. Repealed sections keep a one-line "Repealed by
+# S.L. 1985, ch. 103, § 10." body, which is fine.
+
+name = "north-dakota-century-code"
+jurisdiction = "north_dakota"
+kind = "statute"
+citation_template = "N.D. Cent. Code § {num}"
+draft = false
+language = "en"
+
+# "28-01-01.  Actions relating to real estate…" — title-chapter-section, an
+# optional trailing decimal for split sections (28-01-16.1), a period, a
+# gutter, then a capitalized catchline. Monotonic numbering (the default)
+# rejects in-text "28-01-16 to 28-01-18" cross-references as body.
+heading_patterns = ['^(?P<num>\d+-\d+-\d+(?:\.\d+)?)\.\s+(?P<heading>\S.*)$']
+
+# Structural dividers between sections (title / chapter / subtitle headers).
+# A skip runs to the next accepted section heading.
+skip_patterns = [
+    '^TITLE\s+\d',
+    '^CHAPTER\s+\d',
+    '^SUBTITLE\b',
+    '^ARTICLE\s+',
+]
+
+# Whole chapters can be repealed, superseded, or omitted: ndlegis.gov still
+# publishes the chapter PDF, but it carries only the chapter heading and one
+# bracketed disposition line, with no sections at all. 602 of the 1529 chapter
+# PDFs in the 2026-07 crawl are such stubs; recognize them as valid empty
+# documents so `check` passes instead of failing "no provisions detected".
+# The full disposition inventory from that crawl (verb can sit mid-sentence:
+# "[Title 26 was repealed and replaced by S.L. 1983, …]", "[Each section of
+# this chapter has been repealed or omitted as not …]"):
+#   [Repealed by …] 553   [Superseded by …] 24   [Omitted …] 7  [Expired …] 7
+#   [Redesignated …] 2    [Unconstitutional - Scott v. Donnelly …] 1
+#   [Referred and disapproved at election of June 28, 1950] 1
+# Per-SECTION repeals ("Repealed by S.L. 1985, ch. 103, § 10." as a section
+# body) are unbracketed and unaffected — and empty_doc_patterns are only
+# consulted when zero sections were found in the whole document.
+empty_doc_patterns = [
+    '(?i)^\[.*\b(repealed|superseded|omitted|reserved|expired|redesignated|unconstitutional|referred)\b',
+]
+
+date_formats = ["%B %d, %Y", "%b. %d, %Y", "%m/%d/%Y"]
+expected_gaps = []

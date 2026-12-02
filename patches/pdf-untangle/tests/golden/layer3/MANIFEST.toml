@@ -1,0 +1,163 @@
+# Golden Layer-3 outputs: pins and provenance (docs/DESIGN.md §4).
+#
+# Each .jsonl file here is the provisions output of
+# `pdf-untangle extract <pdf> --profile <profile>` built with ONLY the pure
+# backend (the crate default), captured by tests/structure_corpus.rs.
+# Extraction backends can shift run ordering across versions, so the backend
+# is pinned below: a dependency bump that changes these files must be a
+# deliberate regeneration with a reviewed diff —
+#
+#   PDF_UNTANGLE_CORPUS_TESTS=1 UPDATE_GOLDEN=1 cargo test --test structure_corpus
+#
+# — never a mystery CI failure. The source PDFs live in tests/corpus-cache/
+# (git-ignored); fetch commands are in the README dev section.
+
+[backend]
+name = "pure"
+pdf-extract = "0.12.0"
+
+[[golden]]
+file = "cnmi-rules-r05.head.jsonl"
+profile = "cnmi-rules"
+source = "tests/corpus-cache/cnmi-rules-r05.pdf"
+source_url = "https://cnmilaw.org/pdf/courtrules/R05.pdf"
+source_sha256 = "ed102171ff0add3df38fd83137785ec8ef0de40da754d2cb083f2a20105b71c3"
+pages = 151
+provisions = 97
+# The full set is ~350 KB of JSONL; the golden keeps the first 10 provisions.
+truncated_provisions = 10
+
+[[golden]]
+file = "cnmi-t1-2051.jsonl"
+profile = "cnmi-statutes"
+source = "tests/corpus-cache/cnmi-t1-2051.pdf"
+source_url = "https://cnmilaw.org/pdf/cmc_section/T1/2051.pdf"
+source_sha256 = "3fc81218267eac648c79e487692ce85db8f6e3239b0a73fd881ddefc03812b81"
+pages = 6
+provisions = 1
+truncated_provisions = false
+
+[[golden]]
+file = "guam-1gc001.jsonl"
+profile = "guam-gca"
+source = "tests/corpus-cache/guam-1gc001.pdf"
+source_url = "https://col.guamcourts.gov/sites/default/files/1gc001.pdf"
+source_sha256 = "399bdb7802d95f12022371417a576378d14a0c293c6427b8f3085af2bc8f6c35"
+pages = 5
+provisions = 7
+truncated_provisions = false
+
+[[golden]]
+file = "guam-7gc002.jsonl"
+profile = "guam-gca"
+source = "tests/corpus-cache/guam-7gc002.pdf"
+source_url = "https://col.guamcourts.gov/sites/default/files/07gc002.pdf"
+source_sha256 = "0bd44cfd5dc43a8fad4af1d9007d2181daffe6088fda9963100c79b3219bedbb"
+pages = 4
+provisions = 4
+truncated_provisions = false
+
+[[golden]]
+file = "guam-grcp-2024-04-01.head.jsonl"
+profile = "guam-rules"
+source = "tests/corpus-cache/guam-grcp-2024-04-01.pdf"
+source_url = "https://guamcourts.gov/sites/default/files/GRCP%2020240401_Control.pdf"
+source_sha256 = "aa44d5eab6f59a8f2effbab6bd9171d843f10ee4d784280ab0da9e82ada67b98"
+pages = 123
+provisions = 98
+truncated_provisions = 10
+
+[[golden]]
+file = "maine-civ-rule11-2023-11-15.jsonl"
+profile = "maine-rules"
+source = "tests/corpus-cache/maine-civ-rule11-2023-11-15.pdf"
+source_url = "https://www.courts.maine.gov/rules/text/MRCivPPlus/mr_civ_p_11_plus_2023-11-15.pdf"
+source_sha256 = "47455d6d90e8baa3451d76e66f47e3c70a90ee4903787296077bed11232dacfe"
+pages = 7
+provisions = 1
+truncated_provisions = false
+
+# Also exercised by tests/structure_corpus.rs (no committed golden):
+#   mr_civ_p_12_plus_2023-11-15.pdf
+#     e21f842e4273513e9e523e45b6f4d5cee2a88bed656c7632cc9d4373be97fb58
+#   mr_civ_p_14_plus_2018-07-11.pdf
+#     e95f3fc63e37a9a4336b623c331c555bf4f5488df7eab5a0df595c0ca145e393
+
+[[golden]]
+file = "maine-civ-consolidated-2026-06-01.head.jsonl"
+profile = "maine-rules"
+source = "tests/corpus-cache/maine-civ-consolidated-2026-06-01.pdf"
+source_url = "https://www.courts.maine.gov/rules/text/mr_civ_p_only_2026-06-01.pdf"
+source_sha256 = "263f9b45c296db9ad9f3dbafabefcd6106373baedddce38e326ecde5387584d0"
+pages = 286
+provisions = 163
+truncated_provisions = 10
+
+[[golden]]
+file = "ct-practice-book.head.jsonl"
+profile = "connecticut-practice-book"
+source = "tests/corpus-cache/ct-practice-book.pdf"
+source_url = "https://www.jud.ct.gov/publications/PracticeBook/PB.pdf"
+source_sha256 = "e7c29dc96b22510ded340a92fddab039199823b3f01c720db2cb6beab01c0fc0"
+pages = 699
+provisions = 1530
+truncated_provisions = 10
+
+[[golden]]
+file = "ky-krs-362-150.jsonl"
+profile = "kentucky-krs"
+source = "tests/corpus-cache/ky-krs-362-150.pdf"
+source_url = "https://apps.legislature.ky.gov/law/statutes/statute.aspx?id=34289"
+source_sha256 = "9a2fdc6b79db0bc2fe87c374e105ce78875dcf60292969f77f06cbb64f4e1420"
+pages = 1
+provisions = 1
+truncated_provisions = false
+
+# Also exercised by tests/structure_corpus.rs (no committed golden):
+#   statute.aspx?id=36747 (KRS 362.155)
+#     4a2b13a4e759be4edef09334ea5695f8ec5bdf7916f149a7171ff1f7f908c370
+#   statute.aspx?id=34291 (KRS 362.160)
+#     e79907a5bf99bf16fcb9d45104cc048647202f9e4e8edca95967951a025097f2
+
+[[golden]]
+file = "pr-reglas-proc-civil.head.jsonl"
+profile = "pr-rules"
+source = "tests/corpus-cache/pr-reglas-proc-civil.pdf"
+source_url = "https://www.poderjudicial.pr/Documentos/SecretariadoConf/Reglas-de-Proc-Civil.pdf"
+source_sha256 = "1502b6ede6639914dbe2fafc696a09e12a4adeaef21c6c284cdd3e6493e2615a"
+pages = 126
+provisions = 334
+truncated_provisions = 10
+
+[[golden]]
+file = "nd-cencode-t28c01.head.jsonl"
+profile = "north-dakota-century-code"
+source = "tests/corpus-cache/nd-cencode-t28c01.pdf"
+source_url = "https://ndlegis.gov/cencode/t28c01.pdf"
+source_sha256 = "0e812b146e5c18aecc4c4d2c9cfcb015cc1d8109bea93db8e74ed5bade078364"
+pages = 10
+provisions = 53
+truncated_provisions = 10
+
+[[golden]]
+# A whole-chapter disposition stub ("[Repealed by S.L. 1947, ch. 1, § 18]"):
+# the golden is the EMPTY file — zero provisions, empty_doc_marker set. 602 of
+# the 1529 Century Code chapter PDFs share this shape.
+file = "nd-cencode-t02c01.jsonl"
+profile = "north-dakota-century-code"
+source = "tests/corpus-cache/nd-cencode-t02c01.pdf"
+source_url = "https://ndlegis.gov/cencode/t02c01.pdf"
+source_sha256 = "48ecf26fa6da6a9fb2101b33190cf33a79a831791da7ab7f41456a864b4dc32c"
+pages = 1
+provisions = 0
+truncated_provisions = false
+
+[[golden]]
+file = "wy-statutes-title01.head.jsonl"
+profile = "wyoming-statutes"
+source = "tests/corpus-cache/wy-statutes-title01.pdf"
+source_url = "https://wyoleg.gov/statutes/compress/title01.pdf"
+source_sha256 = "44b895e013260515acaedb4ba103fb746bf53e73c973d533ea66a98067433a9f"
+pages = 366
+provisions = 1034
+truncated_provisions = 10

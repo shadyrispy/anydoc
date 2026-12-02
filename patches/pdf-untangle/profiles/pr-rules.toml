@@ -1,0 +1,53 @@
+# Puerto Rico Reglas de Procedimiento Civil de 2009, según enmendadas
+# (poderjudicial.pr/Documentos/SecretariadoConf/Reglas-de-Proc-Civil.pdf)
+#
+# Citation template "32 L.P.R.A. Ap. V, R. {num}" signed off with the
+# resolution engine 2026-07-03 (docs/DESIGN.md §3 joint sign-off gate). The
+# rules are codified as an L.P.R.A. appendix and cited that way by Puerto
+# Rico courts and the First Circuit. Other sets use their own appendix
+# numbers (evidence 32 L.P.R.A. Ap. VI, criminal 34 L.P.R.A. Ap. II) and get
+# their own profiles on the same pattern.
+#
+# The controlling text is SPANISH and is extracted as published
+# (language = "es"); Spanish month names parse through the data table in
+# structure/dates.rs. The front-matter footnote carries the document-level
+# adoption date in Spanish ("… enmendadas por la Asamblea Legislativa
+# mediante la Ley Núm. 220-2009, aprobada el 29 de diciembre de 2009");
+# Regla 74 states the effectiveness ("comenzarán a regir el primero de julio
+# de 2010"), but "primero" is an ordinal word, not a parseable date, so the
+# approval date is the honest machine-readable document date (surfaced as
+# "date from document adoption" in confidence_basis).
+#
+# Shape: TABLA DE CONTENIDO entries match the heading pattern (dot leaders
+# and all) — hence toc_restart. The TOC sits at a different left edge than
+# the (roughly equal-count) body headings, so the x0 cluster is a coin flip
+# and is disabled; instead the heading must start with a capital, which
+# rejects the one wrapped in-text cross-reference at a line start
+# ("Regla 58.5 en la forma …"). CAPÍTULO division heads recur mid-body and
+# are skipped to the next rule.
+
+name = "pr-rules"
+jurisdiction = "puerto_rico"
+kind = "rule"
+citation_template = "32 L.P.R.A. Ap. V, R. {num}"
+draft = false
+language = "es"
+
+heading_patterns = ['^Regla\s+(?P<num>\d+(?:\.\d+)?)\.?\s+(?P<heading>[A-ZÁÉÍÓÚÑ].*)$']
+
+toc_restart = true
+heading_x0_cluster = false
+
+# No per-rule history lines in this publication; the Secretariado keeps
+# amendment history out of the rule text.
+history_patterns = []
+date_formats = ["%d de %B de %Y"]
+adoption_patterns = ['(?i)aprobada el (?P<date>\d{1,2} de \w+ de \d{4})']
+
+skip_patterns = [
+    '^REGLAS DE PROCEDIMIENTO CIVIL',
+    '^\s*TABLA DE CONTENIDO',
+    '^CAPÍTULO\s+',
+]
+
+expected_gaps = []
