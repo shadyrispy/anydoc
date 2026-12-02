@@ -42,7 +42,11 @@ pub(crate) fn page_media_table(page: &Page) -> MediaTable {
             for (media, file) in m.multi_media.iter().zip(res.page_res_media_files.iter()) {
                 table.insert(
                     media.id,
-                    (Arc::new(file.part_content.clone()), mime_of(&media.format), file.inner_path.clone()),
+                    (
+                        Arc::new(file.part_content.clone()),
+                        mime_of(&media.format),
+                        file.inner_path.clone(),
+                    ),
                 );
             }
         }
@@ -53,15 +57,23 @@ pub(crate) fn page_media_table(page: &Page) -> MediaTable {
 /// Resolve a document's own resource tables (`DocumentRes` + `PublicRes`),
 /// same shape as [`page_media_table`]. Page-level resources win; these are
 /// the fallback, as GB/T 33190 §7.5 resolves them.
-pub(crate) fn doc_media_table(
-    doc: &ofdsdk::parts::document::Document,
-) -> MediaTable {
+pub(crate) fn doc_media_table(doc: &ofdsdk::parts::document::Document) -> MediaTable {
     let mut table = HashMap::new();
     for res in &doc.public_res {
-        collect_media(res.inner_path.as_str(), &res.root_element, &res.public_res_media_files, &mut table);
+        collect_media(
+            res.inner_path.as_str(),
+            &res.root_element,
+            &res.public_res_media_files,
+            &mut table,
+        );
     }
     for res in &doc.document_res {
-        collect_media(res.inner_path.as_str(), &res.root_element, &res.document_res_media_files, &mut table);
+        collect_media(
+            res.inner_path.as_str(),
+            &res.root_element,
+            &res.document_res_media_files,
+            &mut table,
+        );
     }
     table
 }
@@ -111,16 +123,28 @@ trait MediaFilePart {
     fn inner_path(&self) -> &str;
 }
 impl MediaFilePart for ofdsdk::parts::page_res_media_file::PageResMediaFile {
-    fn part_content(&self) -> &[u8] { &self.part_content }
-    fn inner_path(&self) -> &str { &self.inner_path }
+    fn part_content(&self) -> &[u8] {
+        &self.part_content
+    }
+    fn inner_path(&self) -> &str {
+        &self.inner_path
+    }
 }
 impl MediaFilePart for ofdsdk::parts::document_res_media_file::DocumentResMediaFile {
-    fn part_content(&self) -> &[u8] { &self.part_content }
-    fn inner_path(&self) -> &str { &self.inner_path }
+    fn part_content(&self) -> &[u8] {
+        &self.part_content
+    }
+    fn inner_path(&self) -> &str {
+        &self.inner_path
+    }
 }
 impl MediaFilePart for ofdsdk::parts::public_res_media_file::PublicResMediaFile {
-    fn part_content(&self) -> &[u8] { &self.part_content }
-    fn inner_path(&self) -> &str { &self.inner_path }
+    fn part_content(&self) -> &[u8] {
+        &self.part_content
+    }
+    fn inner_path(&self) -> &str {
+        &self.inner_path
+    }
 }
 
 /// Add the image referenced by `im` to `assets` and append an image
@@ -135,11 +159,14 @@ pub(crate) fn collect_page_image(
     doc_table: &MediaTable,
     assets: &mut Vec<Asset>,
     blocks: &mut Vec<Block>,
-) {
-    let found = page_table.get(&im.resource_id).cloned().or_else(|| doc_table.get(&im.resource_id).cloned());
+) -> Option<usize> {
+    let found = page_table
+        .get(&im.resource_id)
+        .cloned()
+        .or_else(|| doc_table.get(&im.resource_id).cloned());
     let Some((bytes, mime, origin)) = found else {
         log::debug!("ofd: image resource {} not found; skipping", im.resource_id);
-        return;
+        return None;
     };
     let bytes = (*bytes).clone();
 
@@ -149,18 +176,14 @@ pub(crate) fn collect_page_image(
             alt: String::new(),
             source: ImageSource::Asset(AssetId(existing)),
         }]));
-        return;
+        return Some(existing);
     }
 
     let id = AssetId(assets.len());
-    assets.push(Asset {
-        id,
-        media_type: mime,
-        origin_part: origin,
-        bytes,
-    });
+    assets.push(Asset { id, media_type: mime, origin_part: origin, bytes });
     blocks.push(Block::Paragraph(vec![Inline::Image {
         alt: String::new(),
         source: ImageSource::Asset(id),
     }]));
+    Some(id.0)
 }

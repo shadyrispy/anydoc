@@ -14,7 +14,12 @@ use std::sync::Arc;
 
 use ofdsdk::parts::ofd_package::OfdPackage;
 use ofdsdk::parts::page::Page;
-use ofdsdk::schemas::page::LayerContentChoice;
+use ofdsdk::parts::template_page::TemplatePage;
+use ofdsdk::schemas::page::{
+    CompositeObject, CtPageBlockContentChoice, ImageObject, LayerContentChoice,
+    PageBlockContentChoice,
+};
+use ofdsdk::schemas::res::{CompositeGraphicUnit, ResContentChoice};
 
 use crate::error::ConvertError;
 use crate::model::{Asset, Block, Document};
@@ -507,6 +512,18 @@ fn load_package(bytes: &[u8]) -> Result<OfdPackage, ConvertError> {
         .unwrap_or_else(|| ConvertError::malformed("not a readable OFD package".to_string())))
 }
 
+/// One image placement on a page, in page millimetres.
+///
+/// Corners are top-left, top-right, bottom-right, bottom-left, matching the
+/// quad order used by OCR lines. `asset` indexes into [`PageAssets::assets`].
+#[derive(Debug, Clone, Copy)]
+pub struct PageImage {
+    /// Index into [`PageAssets::assets`].
+    pub asset: usize,
+    /// Page-space corners (TL, TR, BR, BL) in millimetres.
+    pub quad: [[f64; 2]; 4],
+}
+
 /// One page of an OFD package: its blocks and the images it references.
 #[derive(Debug, Clone)]
 pub struct PageAssets {
@@ -516,6 +533,12 @@ pub struct PageAssets {
     pub blocks: Vec<Block>,
     /// Image assets referenced by this page.
     pub assets: Vec<Asset>,
+    /// Where each image sits on the page (for OCR line placement).
+    pub images: Vec<PageImage>,
+    /// Physical page width in millimetres (0 when the page declares none).
+    pub width_mm: f64,
+    /// Physical page height in millimetres.
+    pub height_mm: f64,
 }
 
 /// Parses an OFD package into per-page blocks and assets.
@@ -532,11 +555,29 @@ pub fn parse_pages(bytes: &[u8]) -> Result<Vec<PageAssets>, ConvertError> {
     let mut index: u32 = 0;
     for doc in pkg.documents.iter().take(MAX_DOCS) {
         let doc_table = media::doc_media_table(doc);
+        let templates = template_map(doc);
+        let composites = composite_map(doc);
+        let doc_box = doc
+            .root_element
+            .common_data
+            .page_area
+            .as_ref()
+            .and_then(|area| text::parse_box(&area.physical_box));
         for page in &doc.pages {
             let mut blocks = Vec::new();
             let mut assets = Vec::new();
-            collect_page(page, &doc_table, &mut blocks, &mut assets);
-            pages.push(PageAssets { index, blocks, assets });
+            let mut images = Vec::new();
+            let (width_mm, height_mm) = collect_page(
+                page,
+                doc_box,
+                &doc_table,
+                &templates,
+                &composites,
+                &mut images,
+                &mut blocks,
+                &mut assets,
+            );
+            pages.push(PageAssets { index, blocks, assets, images, width_mm, height_mm });
             index = index.wrapping_add(1);
         }
     }
@@ -554,12 +595,44 @@ pub fn parse(bytes: &[u8]) -> Result<Document, ConvertError> {
 
     for doc in pkg.documents.iter().take(MAX_DOCS) {
         let doc_table = media::doc_media_table(doc);
+        let templates = template_map(doc);
+        let composites = composite_map(doc);
+        let doc_box = doc
+            .root_element
+            .common_data
+            .page_area
+            .as_ref()
+            .and_then(|area| text::parse_box(&area.physical_box));
         for page in &doc.pages {
-            collect_page(page, &doc_table, &mut blocks, &mut assets);
+            let mut images = Vec::new();
+            let _ = collect_page(
+                page,
+                doc_box,
+                &doc_table,
+                &templates,
+                &composites,
+                &mut images,
+                &mut blocks,
+                &mut assets,
+            );
         }
     }
 
     Ok(Document { blocks, notes: vec![], assets })
+}
+
+/// Template pages by id. `CommonData/TemplatePage` and the loaded parts share
+/// one order, so the index is the join key (`ofdsdk` does not carry the id on
+/// the part).
+fn template_map(doc: &ofdsdk::parts::document::Document) -> HashMap<u32, &TemplatePage> {
+    let defs = &doc.root_element.common_data.template_page;
+    let mut map = HashMap::new();
+    for (index, part) in doc.template_pages.iter().enumerate() {
+        if let Some(def) = defs.get(index) {
+            map.insert(def.id, part);
+        }
+    }
+    map
 }
 
 /// Appends one page's blocks and image assets.
@@ -568,36 +641,366 @@ pub fn parse(bytes: &[u8]) -> Result<Document, ConvertError> {
 /// [`parse`] passes the document-wide sink (a resource shared by several pages
 /// is one asset), [`parse_pages`] passes the page's own vector (a resource
 /// shared by several layers of one page is one asset with a page-local id).
+#[allow(clippy::too_many_arguments)]
 fn collect_page(
     page: &Page,
+    doc_box: Option<(f64, f64, f64, f64)>,
     doc_table: &MediaTable,
+    templates: &HashMap<u32, &TemplatePage>,
+    composites: &HashMap<u32, &CompositeGraphicUnit>,
+    images: &mut Vec<PageImage>,
     blocks: &mut Vec<Block>,
     assets: &mut Vec<Asset>,
-) {
+) -> (f64, f64) {
+    // A page without its own Area inherits CommonData/PageArea (GB/T 33190).
+    let page_box = text::page_box(&page.root_element).or(doc_box);
+    let (page_width, page_height) =
+        page_box.map(|(_, _, width, height)| (width, height)).unwrap_or((0.0, 0.0));
     // 忽略模板页：parts 层把 template_pages 单独列出，这里不遍历；
     // 页面正文在 page.root_element.content（Layer -> 对象）。
-    let Some(content) = &page.root_element.content else { return };
+    let Some(content) = &page.root_element.content else {
+        return (page_width, page_height);
+    };
 
     // 页面级 res 表每页只建一次：放在 ImageObject 循环里会每图重克隆全部资源。
     let page_table = media::page_media_table(page);
+    // 页面物理区域的左上角是页面坐标系原点；框不在 (0,0) 时要整体平移。
+    let offset = page_box.map(|(x, y, _, _)| (x, y)).unwrap_or((0.0, 0.0));
     // 页面级收集：同一行的多个 TextObject 必须一起排序。
     let mut boxes = Vec::new();
+
+    // 模板页承载抬头、表格框线和固定标签（发票几乎全部如此）。模板内容与
+    // 正文共用页面坐标系，一并参与排序；模板里的图片是装饰/印章，跳过。
+    for template_ref in &page.root_element.template {
+        let Some(template) = templates.get(&template_ref.template_id) else {
+            continue;
+        };
+        let Some(template_content) = &template.root_element.content else {
+            continue;
+        };
+        let template_offset =
+            text::page_box(&template.root_element).map(|(x, y, _, _)| (x, y)).unwrap_or(offset);
+        let frame = text::Frame::page(template_offset);
+        for layer in &template_content.layer {
+            collect_template_text(&layer.xml_children, &frame, composites, &mut boxes);
+        }
+    }
+
+    let frame = text::Frame::page(offset);
     for layer in &content.layer {
-        for child in &layer.xml_children {
-            match child {
-                LayerContentChoice::TextObject(t) => {
-                    text::collect_text_object(t, &mut boxes);
+        collect_layer_children(
+            &layer.xml_children,
+            &frame,
+            composites,
+            &page_table,
+            doc_table,
+            assets,
+            blocks,
+            images,
+            &mut boxes,
+        );
+    }
+    text::finish_paragraphs(boxes, page_height, blocks);
+    (page_width, page_height)
+}
+
+/// Composite vector graphics by resource id, from every `Res` of the document.
+fn composite_map(doc: &ofdsdk::parts::document::Document) -> HashMap<u32, &CompositeGraphicUnit> {
+    fn add<'a>(
+        res: &'a ofdsdk::schemas::res::Res,
+        map: &mut HashMap<u32, &'a CompositeGraphicUnit>,
+    ) {
+        for choice in &res.xml_children {
+            if let ResContentChoice::CompositeGraphicUnits(units) = choice {
+                for unit in &units.composite_graphic_unit {
+                    map.insert(unit.id, unit);
                 }
-                LayerContentChoice::ImageObject(im) => {
-                    // 图片：V1 追加到页尾（印章/二维码多在角落），
-                    // 其 asset 字节由页级 res 表按 resource_id 解析。
-                    media::collect_page_image(im, &page_table, doc_table, assets, blocks);
-                }
-                _ => {} // Path/Composite/PageBlock: V1 跳过
             }
         }
     }
-    text::finish_paragraphs(boxes, blocks);
+
+    let mut map = HashMap::new();
+    for res in &doc.public_res {
+        add(&res.root_element, &mut map);
+    }
+    for res in &doc.document_res {
+        add(&res.root_element, &mut map);
+    }
+    for page in &doc.pages {
+        for res in &page.page_res {
+            add(&res.root_element, &mut map);
+        }
+    }
+    map
+}
+
+/// Walks one layer's objects. PageBlock is a pure grouping node (no transform
+/// of its own), so its text still belongs to the same page-level flow; skipping
+/// it was what made `helloworld_with_pageblock`-style documents come out empty.
+/// CompositeObject content lives in a `CompositeGraphicUnit` resource and keeps
+/// that resource's own coordinate frame.
+#[allow(clippy::too_many_arguments)]
+fn collect_layer_children(
+    children: &[LayerContentChoice],
+    frame: &text::Frame,
+    composites: &HashMap<u32, &CompositeGraphicUnit>,
+    page_table: &MediaTable,
+    doc_table: &MediaTable,
+    assets: &mut Vec<Asset>,
+    blocks: &mut Vec<Block>,
+    images: &mut Vec<PageImage>,
+    boxes: &mut Vec<text::PosBox>,
+) {
+    for child in children {
+        match child {
+            LayerContentChoice::TextObject(t) => {
+                text::collect_text_object(t, frame, boxes);
+            }
+            LayerContentChoice::ImageObject(im) => {
+                collect_image(im, frame, page_table, doc_table, assets, blocks, images);
+            }
+            LayerContentChoice::PageBlock(block) => collect_block_children(
+                &block.xml_children,
+                frame,
+                composites,
+                page_table,
+                doc_table,
+                assets,
+                blocks,
+                images,
+                boxes,
+            ),
+            LayerContentChoice::CompositeObject(co) => collect_composite(
+                co, frame, composites, page_table, doc_table, assets, blocks, images, boxes, 0,
+            ),
+            _ => {}
+        }
+    }
+}
+
+/// Text-only walk over a template page's objects.
+fn collect_template_text(
+    children: &[LayerContentChoice],
+    frame: &text::Frame,
+    composites: &HashMap<u32, &CompositeGraphicUnit>,
+    boxes: &mut Vec<text::PosBox>,
+) {
+    for child in children {
+        match child {
+            LayerContentChoice::TextObject(t) => text::collect_text_object(t, frame, boxes),
+            LayerContentChoice::PageBlock(block) => {
+                collect_template_block_text(&block.xml_children, frame, composites, boxes);
+            }
+            LayerContentChoice::CompositeObject(co) => {
+                collect_composite_text(co, frame, composites, boxes, 0);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn collect_template_block_text(
+    children: &[PageBlockContentChoice],
+    frame: &text::Frame,
+    composites: &HashMap<u32, &CompositeGraphicUnit>,
+    boxes: &mut Vec<text::PosBox>,
+) {
+    for child in children {
+        match child {
+            PageBlockContentChoice::TextObject(t) => text::collect_text_object(t, frame, boxes),
+            PageBlockContentChoice::PageBlock(block) => {
+                collect_template_block_text(&block.xml_children, frame, composites, boxes);
+            }
+            PageBlockContentChoice::CompositeObject(co) => {
+                collect_composite_text(co, frame, composites, boxes, 0);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_block_children(
+    children: &[PageBlockContentChoice],
+    frame: &text::Frame,
+    composites: &HashMap<u32, &CompositeGraphicUnit>,
+    page_table: &MediaTable,
+    doc_table: &MediaTable,
+    assets: &mut Vec<Asset>,
+    blocks: &mut Vec<Block>,
+    images: &mut Vec<PageImage>,
+    boxes: &mut Vec<text::PosBox>,
+) {
+    for child in children {
+        match child {
+            PageBlockContentChoice::TextObject(t) => text::collect_text_object(t, frame, boxes),
+            PageBlockContentChoice::ImageObject(im) => {
+                collect_image(im, frame, page_table, doc_table, assets, blocks, images);
+            }
+            PageBlockContentChoice::PageBlock(block) => collect_block_children(
+                &block.xml_children,
+                frame,
+                composites,
+                page_table,
+                doc_table,
+                assets,
+                blocks,
+                images,
+                boxes,
+            ),
+            PageBlockContentChoice::CompositeObject(co) => collect_composite(
+                co, frame, composites, page_table, doc_table, assets, blocks, images, boxes, 0,
+            ),
+            _ => {}
+        }
+    }
+}
+
+/// Collects one `ImageObject`: asset bytes for Markdown and a page-space quad
+/// for OCR placement.
+#[allow(clippy::too_many_arguments)]
+fn collect_image(
+    im: &ImageObject,
+    frame: &text::Frame,
+    page_table: &MediaTable,
+    doc_table: &MediaTable,
+    assets: &mut Vec<Asset>,
+    blocks: &mut Vec<Block>,
+    images: &mut Vec<PageImage>,
+) {
+    let Some(asset) = media::collect_page_image(im, page_table, doc_table, assets, blocks) else {
+        return;
+    };
+    match frame.project_quad(&im.boundary) {
+        Some(quad) => images.push(PageImage { asset, quad }),
+        None => log::debug!("ofd: image has no usable boundary; OCR placement skipped"),
+    }
+}
+
+/// Page-path composite walk: text plus images (for OCR placement).
+#[allow(clippy::too_many_arguments)]
+fn collect_composite(
+    co: &CompositeObject,
+    frame: &text::Frame,
+    composites: &HashMap<u32, &CompositeGraphicUnit>,
+    page_table: &MediaTable,
+    doc_table: &MediaTable,
+    assets: &mut Vec<Asset>,
+    blocks: &mut Vec<Block>,
+    images: &mut Vec<PageImage>,
+    boxes: &mut Vec<text::PosBox>,
+    depth: usize,
+) {
+    if depth >= 8 || co.visible == Some(false) {
+        return;
+    }
+    let Some(unit) = composites.get(&co.resource_id) else {
+        return;
+    };
+    let Some(child_frame) = frame.composite(&co.boundary, co.ctm.as_deref()) else {
+        return;
+    };
+    collect_ct_block(
+        &unit.content.xml_children,
+        &child_frame,
+        composites,
+        page_table,
+        doc_table,
+        assets,
+        blocks,
+        images,
+        boxes,
+        depth + 1,
+    );
+}
+
+#[allow(clippy::too_many_arguments)]
+fn collect_ct_block(
+    children: &[CtPageBlockContentChoice],
+    frame: &text::Frame,
+    composites: &HashMap<u32, &CompositeGraphicUnit>,
+    page_table: &MediaTable,
+    doc_table: &MediaTable,
+    assets: &mut Vec<Asset>,
+    blocks: &mut Vec<Block>,
+    images: &mut Vec<PageImage>,
+    boxes: &mut Vec<text::PosBox>,
+    depth: usize,
+) {
+    for child in children {
+        match child {
+            CtPageBlockContentChoice::TextObject(t) => {
+                text::collect_text_object(t, frame, boxes);
+            }
+            CtPageBlockContentChoice::ImageObject(im) => {
+                collect_image(im, frame, page_table, doc_table, assets, blocks, images);
+            }
+            CtPageBlockContentChoice::PageBlock(block) => {
+                collect_block_children(
+                    &block.xml_children,
+                    frame,
+                    composites,
+                    page_table,
+                    doc_table,
+                    assets,
+                    blocks,
+                    images,
+                    boxes,
+                );
+            }
+            CtPageBlockContentChoice::CompositeObject(co) => {
+                collect_composite(
+                    co, frame, composites, page_table, doc_table, assets, blocks, images, boxes,
+                    depth,
+                );
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Collects a `CompositeObject`'s text through its `CompositeGraphicUnit`.
+/// Nested composites recurse, bounded to keep a malformed package finite.
+fn collect_composite_text(
+    co: &CompositeObject,
+    frame: &text::Frame,
+    composites: &HashMap<u32, &CompositeGraphicUnit>,
+    boxes: &mut Vec<text::PosBox>,
+    depth: usize,
+) {
+    if depth >= 8 || co.visible == Some(false) {
+        return;
+    }
+    let Some(unit) = composites.get(&co.resource_id) else {
+        return;
+    };
+    let Some(child_frame) = frame.composite(&co.boundary, co.ctm.as_deref()) else {
+        return;
+    };
+    collect_ct_block_text(&unit.content.xml_children, &child_frame, composites, boxes, depth + 1);
+}
+
+fn collect_ct_block_text(
+    children: &[CtPageBlockContentChoice],
+    frame: &text::Frame,
+    composites: &HashMap<u32, &CompositeGraphicUnit>,
+    boxes: &mut Vec<text::PosBox>,
+    depth: usize,
+) {
+    for child in children {
+        match child {
+            CtPageBlockContentChoice::TextObject(t) => {
+                text::collect_text_object(t, frame, boxes);
+            }
+            CtPageBlockContentChoice::PageBlock(block) => {
+                collect_template_block_text(&block.xml_children, frame, composites, boxes);
+            }
+            CtPageBlockContentChoice::CompositeObject(co) => {
+                collect_composite_text(co, frame, composites, boxes, depth);
+            }
+            _ => {}
+        }
+    }
 }
 #[cfg(test)]
 mod tests {

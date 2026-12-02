@@ -164,6 +164,12 @@ fn parse_pages_image_page_has_asset() {
     assert_eq!(image.assets[0].media_type, "image/png");
     assert!(text.assets.is_empty(), "text page must not carry assets");
     assert!(!text.blocks.is_empty(), "text page must produce blocks");
+    assert_eq!(image.images.len(), 1, "image page must carry one placement");
+    assert_eq!(image.images[0].asset, 0);
+    let quad = image.images[0].quad;
+    assert!((quad[0][0] - 20.0).abs() < 1e-9 && (quad[0][1] - 40.0).abs() < 1e-9);
+    assert!((quad[2][0] - 120.0).abs() < 1e-9 && (quad[2][1] - 140.0).abs() < 1e-9);
+    assert_eq!((image.width_mm, image.height_mm), (210.0, 297.0));
 }
 
 #[test]
