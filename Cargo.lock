@@ -1276,7 +1276,7 @@ dependencies = [
 [[package]]
 name = "ofdsdk"
 version = "0.2.3"
-source = "git+https://github.com/shadyrispy/ofdsdk?rev=2f3af58a2d17f2a1060699baa19efcd2accd556f#2f3af58a2d17f2a1060699baa19efcd2accd556f"
+source = "git+https://github.com/shadyrispy/ofdsdk?branch=fix%2Freal-world-compat#2f3af58a2d17f2a1060699baa19efcd2accd556f"
 dependencies = [
  "quick-xml",
  "thiserror",
