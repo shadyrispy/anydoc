@@ -37,7 +37,10 @@ log = "0.4"
 pdf-inspector = "1.14.2"
 quick-xml = "0.41.0"
 zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
-ofdsdk = { version = "0.2.3", features = ["parts"] }
+# 兼容性：上游 ofdsdk 0.2.3 对现实常见写法直接判整包失败——数字字符引用
+# （`&#x20;`）、缺失 CommonData/@MaxUnitID、Res/@BaseLoc、对象 @ID/@Boundary。
+# 合并前依赖 fork（PR：KaiserY/ofdsdk#3），合并发版后切回 crates.io。
+ofdsdk = { git = "https://github.com/shadyrispy/ofdsdk", rev = "2f3af58a2d17f2a1060699baa19efcd2accd556f", features = ["parts"] }
 clap = { version = "4", features = ["derive"] }
 firecrawl-pdfium = "0.1"
 serde = { version = "1", features = ["derive"] }
