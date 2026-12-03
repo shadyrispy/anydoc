@@ -253,25 +253,27 @@ fn looks_like_folio(text: &str) -> bool {
     }) {
         return true;
     }
-    if let Some(rest) = t.strip_prefix('第') {
-        if rest.contains('页') && rest.chars().any(|c| c.is_ascii_digit()) {
-            return true;
-        }
+    if let Some(rest) = t.strip_prefix('第')
+        && rest.contains('页')
+        && rest.chars().any(|c| c.is_ascii_digit())
+    {
+        return true;
     }
     if t.starts_with('共') && t.ends_with('页') && t.chars().any(|c| c.is_ascii_digit()) {
         return true;
     }
-    if let Some((a, b)) = t.split_once('/') {
-        if a.chars().all(|c| c.is_ascii_digit()) && b.chars().all(|c| c.is_ascii_digit()) {
-            return true;
-        }
+    if let Some((a, b)) = t.split_once('/')
+        && a.chars().all(|c| c.is_ascii_digit())
+        && b.chars().all(|c| c.is_ascii_digit())
+    {
+        return true;
     }
     let lower = t.to_ascii_lowercase();
     for pre in ["page", "p."] {
-        if let Some(rest) = lower.strip_prefix(pre) {
-            if rest.chars().all(|c| c.is_ascii_digit()) {
-                return true;
-            }
+        if let Some(rest) = lower.strip_prefix(pre)
+            && rest.chars().all(|c| c.is_ascii_digit())
+        {
+            return true;
         }
     }
     false
@@ -465,6 +467,10 @@ mod tests {
         assert!(text.contains("编号 2024 字 75 号"), "digit spacing changed: {text}");
         assert!(text.contains("工期 90 天"), "intra-CJK space not removed: {text}");
         let left = text.find("存根").unwrap();
+        let right = text.find("核准证书").unwrap();
+        assert!(left < right, "columns not separated: {text}");
+    }
+
     #[test]
     fn normalize_spaces_removes_cjk_gaps_only() {
         assert_eq!(normalize_spaces("存 根"), "存根");
@@ -487,9 +493,5 @@ mod tests {
         assert!(!looks_like_folio("第 3 章 总则"));
         assert!(!looks_like_folio("2024 年"));
         assert!(!looks_like_folio("合计 20"));
-    }
-
-        let right = text.find("核准证书").unwrap();
-        assert!(left < right, "columns not separated: {text}");
     }
 }
