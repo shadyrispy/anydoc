@@ -234,6 +234,8 @@ fn is_block_break(
             && !cur.centered
             && cur.indent == 0
             && (cur.font_size - prev.font_size).abs() <= 0.7;
+        if !continues {
+        }
         return !continues;
     }
     if (cur.font_size - prev.font_size).abs() > SIZE_BREAK {

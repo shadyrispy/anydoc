@@ -184,11 +184,10 @@ fn join_wrapped_rows(rows: Vec<Row>, height: f32) -> String {
         .iter()
         .filter(|row| row.text.contains('：') || row.text.contains(':'))
         .count();
-    let mut lengths: Vec<usize> = rows.iter().map(|row| row.text.chars().count()).collect();
-    lengths.sort_unstable();
-    let median_len = lengths.get(lengths.len() / 2).copied().unwrap_or(0);
+    // 表单页：表格式 	 行，或 40% 以上的行是"标签：值"字段
+    // （GJB 这类正文页虽有注/列表冒号，但占比只有 ~20%，不会误判）。
     let form_like = rows.iter().any(|row| row.has_tab)
-        || (colon_rows >= 3 && median_len < 24);
+        || colon_rows * 5 >= rows.len() * 2;
     if form_like {
         return rows.into_iter().map(|row| row.text).collect::<Vec<_>>().join("\n");
     }
@@ -221,7 +220,7 @@ fn join_wrapped_rows(rows: Vec<Row>, height: f32) -> String {
             && continuation
             && gap <= 1.2 * height
             && !starts_list_item(&row.text);
-            if joinable {
+                if joinable {
             join_text(&mut acc.text, &row.text);
             // 判据看"上一行"本身的右缘/底缘，而不是整段的最大值：否则
             // 段末短行会被前面满行抬成"满行"，把下一段并进来。
