@@ -95,6 +95,12 @@ fn error_names_doc_type(message: &str) -> bool {
     message.contains("OfdDocType") || message.contains("OFD-A")
 }
 
+/// ofdsdk requires CtDocInfo's DocID, but producers in the wild often omit it
+/// (the value is a UUID nobody reads). A missing one aborts the package.
+fn error_names_doc_info(message: &str) -> bool {
+    message.contains("CtDocInfo")
+}
+
 /// Optional package parts that carry no page text or images. The names are
 /// exact local names, so `Version` (a child of `Versions`) never matches.
 const NON_CONTENT_ELEMENTS: [&[u8]; 6] =
@@ -453,9 +459,99 @@ fn sanitize_view_preferences(bytes: &[u8]) -> Result<Option<Vec<u8>>, ConvertErr
     })
 }
 
+/// Inserts an empty `<ofd:DocID>` into every `DocInfo` element that lacks one.
+/// The value is never used, only the element's presence is validated.
+fn ensure_doc_id(xml: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(xml.len());
+    let mut pos = 0usize;
+    let mut changed = false;
+    while let Some(rel) = find(&xml[pos..], b"DocInfo") {
+        let name_at = pos + rel;
+        let Some(lt) = tag_open_at(xml, name_at, b"DocInfo") else {
+            out.extend_from_slice(&xml[pos..name_at + 7]);
+            pos = name_at + 7;
+            continue;
+        };
+        let Some((gt, self_closing)) = open_tag_end(xml, lt) else {
+            out.extend_from_slice(&xml[pos..name_at + 7]);
+            pos = name_at + 7;
+            continue;
+        };
+        let prefix = xml[lt + 1..name_at].to_vec();
+        if self_closing {
+            // `<ofd:DocInfo/>` → `<ofd:DocInfo><ofd:DocID></ofd:DocID></ofd:DocInfo>`
+            let mut open = xml[lt..=gt].to_vec();
+            open.pop(); // '>'
+            while open.last().is_some_and(u8::is_ascii_whitespace) {
+                open.pop();
+            }
+            if open.last() != Some(&b'/') {
+                out.extend_from_slice(&xml[pos..name_at + 7]);
+                pos = name_at + 7;
+                continue;
+            }
+            open.pop();
+            out.extend_from_slice(&xml[pos..lt]);
+            out.extend_from_slice(&open);
+            out.extend_from_slice(b">");
+            out.extend_from_slice(b"<");
+            out.extend_from_slice(&prefix);
+            out.extend_from_slice(b"DocID></");
+            out.extend_from_slice(&prefix);
+            out.extend_from_slice(b"DocID>");
+            out.extend_from_slice(b"</");
+            out.extend_from_slice(&prefix);
+            out.extend_from_slice(b"DocInfo>");
+            pos = gt + 1;
+            changed = true;
+        } else {
+            let Some(end) = find_close_tag(xml, gt + 1, b"DocInfo") else {
+                out.extend_from_slice(&xml[pos..name_at + 7]);
+                pos = name_at + 7;
+                continue;
+            };
+            // Already has a DocID child?
+            let mut has = false;
+            let mut scan = gt + 1;
+            while let Some(r) = find(&xml[scan..end], b"DocID") {
+                let at = scan + r;
+                if tag_open_at(xml, at, b"DocID").is_some() {
+                    has = true;
+                    break;
+                }
+                scan = at + 5;
+            }
+            if has {
+                out.extend_from_slice(&xml[pos..name_at + 7]);
+                pos = name_at + 7;
+                continue;
+            }
+            out.extend_from_slice(&xml[pos..=gt]);
+            out.extend_from_slice(b"<");
+            out.extend_from_slice(&prefix);
+            out.extend_from_slice(b"DocID></");
+            out.extend_from_slice(&prefix);
+            out.extend_from_slice(b"DocID>");
+            pos = gt + 1;
+            changed = true;
+        }
+    }
+    out.extend_from_slice(&xml[pos..]);
+    if changed {
+        Some(out)
+    } else {
+        None
+    }
+}
+
 /// Reads `DocType="OFD-A"` with the OFD content model it shares.
 fn sanitize_doc_type(bytes: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
     rewrite_xml_entries(bytes, rewrite_ofd_doc_type)
+}
+
+/// Inserts missing CtDocInfo/DocID elements.
+fn sanitize_doc_info(bytes: &[u8]) -> Result<Option<Vec<u8>>, ConvertError> {
+    rewrite_xml_entries(bytes, ensure_doc_id)
 }
 
 /// Drops pointers to optional parts we never read (signatures, versions,
@@ -493,6 +589,8 @@ fn load_package(bytes: &[u8]) -> Result<OfdPackage, ConvertError> {
                         (sanitize_view_preferences, "dropping non-standard viewing preferences")
                     } else if error_names_doc_type(&message) {
                         (sanitize_doc_type, "reading an OFD-A document as OFD")
+                    } else if error_names_doc_info(&message) {
+                        (sanitize_doc_info, "adding a missing DocInfo DocID")
                     } else {
                         // The part parsers do not name themselves in every
                         // error (a broken Signatures.xml only says "unexpected
@@ -1189,6 +1287,44 @@ mod tests {
         assert!(error_names_doc_type("invalid enum value while parsing OfdDocType: \"OFD-A\""));
         assert!(!error_names_doc_type("missing field `boundary` while parsing TextObject"));
         assert!(!error_names_doc_type("not a readable OFD package: invalid zip header"));
+    }
+
+    #[test]
+    fn ensure_doc_id_inserts_when_missing() {
+        let xml = b"<ofd:OFD><ofd:DocBody><ofd:DocInfo><ofd:Creator>x</ofd:Creator></ofd:DocInfo></ofd:DocBody></ofd:OFD>";
+        let out = ensure_doc_id(xml).expect("should insert DocID");
+        let text = text(&out);
+        assert!(text.contains("<ofd:DocInfo><ofd:DocID></ofd:DocID><ofd:Creator>"), "{text}");
+    }
+
+    #[test]
+    fn ensure_doc_id_expands_self_closing_doc_info() {
+        let xml = b"<ofd:OFD><ofd:DocBody><ofd:DocInfo/></ofd:DocBody></ofd:OFD>";
+        let out = ensure_doc_id(xml).expect("should expand DocInfo");
+        let text = text(&out);
+        assert!(
+            text.contains("<ofd:DocInfo><ofd:DocID></ofd:DocID></ofd:DocInfo>"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn ensure_doc_id_leaves_existing_alone() {
+        let xml = b"<ofd:DocInfo><ofd:DocID>abc</ofd:DocID></ofd:DocInfo>";
+        assert!(ensure_doc_id(xml).is_none());
+        let empty = b"<ofd:DocInfo><ofd:DocID/></ofd:DocInfo>";
+        assert!(ensure_doc_id(empty).is_none());
+    }
+
+    #[test]
+    fn sanitize_doc_info_rewrites_ofd_xml_only() {
+        let ofd = b"<ofd:OFD><ofd:DocBody><ofd:DocInfo><ofd:Creator>x</ofd:Creator></ofd:DocInfo></ofd:DocBody></ofd:OFD>";
+        let blob: Vec<u8> = (0..64).map(|b| b as u8).collect();
+        let original = build_zip(&[("OFD.xml", ofd), ("Doc_0/Image.png", &blob)]);
+        let fixed = sanitize_doc_info(&original).unwrap().expect("DocID repair");
+        let entries = zip_entries(&fixed);
+        assert!(text(&entries[0].1).contains("<ofd:DocID>"));
+        assert_eq!(entries[1].1, blob);
     }
 
     #[test]
