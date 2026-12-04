@@ -72,7 +72,7 @@ pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
                 .filter(|line| !line.text.trim().is_empty())
                 .filter(|line| !is_folio_in_margin(line, page.height))
                 .map(|line| OcrLine {
-                    text: normalize_dashes(&normalize_spaces(&line.text)),
+                    text: normalize_line(&line.text),
                     confidence: line.confidence,
                     quad: line.quad,
                 })
@@ -122,7 +122,7 @@ pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
     let gutters = pages
         .iter()
         .zip(&normalized)
-        .filter(|(page, lines)| text_layout::column_split(lines, page.width).is_some())
+        .filter(|(page, lines)| text_layout::column_split(lines, page.width, page.height).is_some())
         .count();
     let form_mode = gutters * 2 >= pages.len();
 
@@ -226,11 +226,16 @@ fn is_cjk(c: char) -> bool {
 ///
 /// 运行头/页脚靠跨页重复检测，页码常常因为 OCR 变体（Ⅲ 与 ⅢI）匹配不上，
 /// 这里按位置（上下 6%）+ 形态兜一层；页码不会出现在正文带里。
-fn is_folio_in_margin(line: &OcrLine, page_height: f32) -> bool {
+pub(crate) fn is_folio_in_margin(line: &OcrLine, page_height: f32) -> bool {
     let (_, y0, _, y1) = bbox(line, page_height);
     let band = page_height.max(1.0) * 0.06;
     let in_band = y0 < band || y1 > page_height.max(1.0) - band;
     in_band && looks_like_folio(&line.text)
+}
+
+fn lower_starts_http(t: &str) -> bool {
+    let lower = t.to_ascii_lowercase();
+    lower.starts_with("http") || lower.starts_with("www.")
 }
 
 /// 页码形态：纯数字、罗马数字（含 Unicode 罗马数字）、第N页/共N页、N/M、
@@ -265,6 +270,18 @@ fn looks_like_folio(text: &str) -> bool {
     if let Some((a, b)) = t.split_once('/')
         && a.chars().all(|c| c.is_ascii_digit())
         && b.chars().all(|c| c.is_ascii_digit())
+    {
+        return true;
+    }
+    // 打印页眉/页脚：URL 或日期时间（浏览器与很多 PDF 打印器都会生成）
+    if t.contains("://") || t.starts_with("file:") || lower_starts_http(t) {
+        return true;
+    }
+    let digits = t.chars().filter(|c| c.is_ascii_digit()).count();
+    if digits >= 2
+        && t.chars().count() <= 28
+        && (t.contains('/') || t.contains('-'))
+        && (t.contains(':') || t.contains('/'))
     {
         return true;
     }
@@ -335,7 +352,31 @@ fn normalize_spaces(text: &str) -> String {
         result.push(chars[i]);
         i += 1;
     }
-    result.trim().to_string()
+    // OCR 常把中文全角标点识成半角；当紧邻字符是中文时还原全角。
+    let mut fixed = String::with_capacity(result.len());
+    let chars: Vec<char> = result.chars().collect();
+    for (i, ch) in chars.iter().copied().enumerate() {
+        let replacement = match ch {
+            ';' => Some('；'),
+            ':' => Some('：'),
+            ',' => Some('，'),
+            '!' => Some('！'),
+            '?' => Some('？'),
+            '(' => Some('（'),
+            ')' => Some('）'),
+            _ => None,
+        };
+        let cjk_neighbor = i
+            .checked_sub(1)
+            .is_some_and(|j| is_cjk_char(chars[j]))
+            || chars.get(i + 1).is_some_and(|c| is_cjk_char(*c));
+        if let (Some(full), true) = (replacement, cjk_neighbor) {
+            fixed.push(full);
+        } else {
+            fixed.push(ch);
+        }
+    }
+    fixed.trim().to_string()
 }
 
 fn is_cjk_char(c: char) -> bool {
@@ -386,6 +427,12 @@ fn median_line_height(pages: &[Vec<OcrLine>]) -> f32 {
 
 fn normalize_dashes(text: &str) -> String {
     text.replace(['\u{2014}', '\u{2013}', '\u{2015}'], "-")
+}
+
+/// Full text normalization used by both assembly paths (and the single-image
+/// frontend, which calls text_layout directly).
+pub(crate) fn normalize_line(text: &str) -> String {
+    normalize_dashes(&normalize_spaces(text))
 }
 
 #[cfg(test)]

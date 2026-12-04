@@ -61,7 +61,8 @@ fn fake_engine_output_is_laid_out_from_its_own_lines() {
     let markdown = to_markdown_with(&engine, &path, &OcrOptions::default()).unwrap();
 
     assert!(!markdown.is_empty());
-    assert_eq!(markdown, "top-left top-right\nbottom\n");
+    // 两行同属一段（上行满宽、下行齐左、无句末标点）→ 合并为一行。
+    assert_eq!(markdown, "top-left top-right bottom\n");
 }
 
 #[test]

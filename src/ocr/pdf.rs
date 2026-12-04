@@ -344,37 +344,75 @@ fn consecutive_runs(pages: &[assemble::PageLines]) -> Vec<&[assemble::PageLines]
 
 /// Text-layer items of one page, grouped into lines with top-left pixel boxes.
 fn text_lines(items: Vec<pdf_inspector::TextItem>, page_height: f32) -> Vec<crate::ocr::OcrLine> {
-    pdf_inspector::extractor::group_into_lines_preserving_all_text(items)
-        .into_iter()
-        .filter_map(|line| {
-            let text = line.text().trim().to_string();
-            if text.is_empty() {
-                return None;
+    let mut out = Vec::new();
+    for line in pdf_inspector::extractor::group_into_lines_preserving_all_text(items) {
+        // The preserving grouper merges same-baseline items across a column
+        // gutter into one run (two-column pages read as one line). Split a
+        // line into runs wherever the horizontal gap is far wider than a
+        // space, so the column/paragraph logic downstream sees the gutter.
+        let mut items = line.items.clone();
+        items.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+        let mut heights: Vec<f32> = items.iter().map(|item| item.height.max(1.0)).collect();
+        heights.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let height = heights.get(heights.len() / 2).copied().unwrap_or(12.0);
+        let threshold = (1.5 * height).max(10.0);
+        let mut segment: Vec<pdf_inspector::TextItem> = Vec::new();
+        for item in items {
+            if let Some(previous) = segment.last()
+                && item.x - (previous.x + previous.width) > threshold
+            {
+                push_text_line(&mut out, std::mem::take(&mut segment), &line, page_height);
             }
-            let mut x0 = f32::INFINITY;
-            let mut x1 = f32::NEG_INFINITY;
-            let mut y0 = f32::INFINITY;
-            let mut y1 = f32::NEG_INFINITY;
-            for item in &line.items {
-                x0 = x0.min(item.x);
-                x1 = x1.max(item.x + item.width);
-                y0 = y0.min(item.y);
-                y1 = y1.max(item.y + item.height);
-            }
-            // PDF space grows up from the bottom-left; the assembler and the
-            // OCR frontends work in pixels from the top-left.
-            Some(crate::ocr::OcrLine {
-                text,
-                confidence: 1.0,
-                quad: [
-                    [x0, page_height - y1],
-                    [x1, page_height - y1],
-                    [x1, page_height - y0],
-                    [x0, page_height - y0],
-                ],
-            })
-        })
-        .collect()
+            segment.push(item);
+        }
+        if !segment.is_empty() {
+            push_text_line(&mut out, segment, &line, page_height);
+        }
+    }
+    out
+}
+
+fn push_text_line(
+    out: &mut Vec<crate::ocr::OcrLine>,
+    items: Vec<pdf_inspector::TextItem>,
+    source: &pdf_inspector::types::TextLine,
+    page_height: f32,
+) {
+    if items.is_empty() {
+        return;
+    }
+    let line = pdf_inspector::types::TextLine {
+        items,
+        y: source.y,
+        page: source.page,
+        adaptive_threshold: source.adaptive_threshold,
+    };
+    let text = line.text().trim().to_string();
+    if text.is_empty() {
+        return;
+    }
+    let mut x0 = f32::INFINITY;
+    let mut x1 = f32::NEG_INFINITY;
+    let mut y0 = f32::INFINITY;
+    let mut y1 = f32::NEG_INFINITY;
+    for item in &line.items {
+        x0 = x0.min(item.x);
+        x1 = x1.max(item.x + item.width);
+        y0 = y0.min(item.y);
+        y1 = y1.max(item.y + item.height);
+    }
+    // PDF space grows up from the bottom-left; the assembler and the OCR
+    // frontends work in pixels from the top-left.
+    out.push(crate::ocr::OcrLine {
+        text,
+        confidence: 1.0,
+        quad: [
+            [x0, page_height - y1],
+            [x1, page_height - y1],
+            [x1, page_height - y0],
+            [x0, page_height - y0],
+        ],
+    });
 }
 
 /// MediaBox size per 1-based page.

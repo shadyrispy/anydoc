@@ -19,18 +19,21 @@ use crate::ocr::OcrLine;
 /// `page_width` bounds where a column gutter may sit; `page_height` is part of
 /// the frontend seam but the rules above need only widths.
 pub fn to_markdown(lines: &[OcrLine], page_width: f32, page_height: f32) -> String {
-    // Kept in the signature for the image frontend; vertical position comes
-    // from the quads themselves.
-    let _ = page_height;
-
-    let lines: Vec<&OcrLine> = lines.iter().filter(|line| !line.text.trim().is_empty()).collect();
+    let page_height = page_height.max(1.0);
+    // 单图 OCR 直接走这里（不经过 assemble），页眉/页脚/页码要在这里滤掉，
+    // 否则它们会污染列的左右边界，折行段落永远合不上。
+    let lines: Vec<&OcrLine> = lines
+        .iter()
+        .filter(|line| !line.text.trim().is_empty())
+        .filter(|line| !crate::ocr::assemble::is_folio_in_margin(line, page_height))
+        .collect();
     if lines.is_empty() {
         return String::new();
     }
     let height = median_height(&lines);
 
     let mut blocks: Vec<String> = Vec::new();
-    match gutter(&lines, page_width) {
+    match gutter(&lines, page_width, page_height) {
         Some(split) => {
             let mut left: Vec<&OcrLine> = Vec::new();
             let mut right: Vec<&OcrLine> = Vec::new();
@@ -66,12 +69,12 @@ pub fn to_markdown(lines: &[OcrLine], page_width: f32, page_height: f32) -> Stri
 ///
 /// The assembler uses this to tell form pages (columns must be preserved) from
 /// prose pages (which go through the paragraph-flow pipeline).
-pub fn column_split(lines: &[OcrLine], page_width: f32) -> Option<f32> {
+pub fn column_split(lines: &[OcrLine], page_width: f32, page_height: f32) -> Option<f32> {
     let lines: Vec<&OcrLine> = lines.iter().filter(|line| !line.text.trim().is_empty()).collect();
     if lines.is_empty() {
         return None;
     }
-    gutter(&lines, page_width)
+    gutter(&lines, page_width, page_height.max(1.0))
 }
 
 /// 上限保护：gutter 对每条候选缝隙重扫全部行（O(n²)）。真实页面的文本行
@@ -79,8 +82,22 @@ pub fn column_split(lines: &[OcrLine], page_width: f32) -> Option<f32> {
 /// worker 拖住（catch_unwind 接不住"没有 panic 只是慢"的工作量）。
 const MAX_GUTTER_LINES: usize = 2_000;
 
-fn gutter(lines: &[&OcrLine], page_width: f32) -> Option<f32> {
+fn gutter(lines: &[&OcrLine], page_width: f32, page_height: f32) -> Option<f32> {
     if lines.len() > MAX_GUTTER_LINES {
+        return None;
+    }
+    // 页眉/页脚/页码在上下边带里，常常横跨整页；它们既不该制造候选缝隙，
+    // 也不该计入"跨越中缝"的行数（否则双栏页会被它们否决）。
+    let margin = 0.08 * page_height;
+    let lines: Vec<&OcrLine> = lines
+        .iter()
+        .copied()
+        .filter(|line| {
+            let (y0, y1) = y_range(line);
+            y0 >= margin && y1 <= page_height - margin
+        })
+        .collect();
+    if lines.is_empty() {
         return None;
     }
     let mut xs: Vec<f32> =
@@ -115,12 +132,23 @@ fn gutter(lines: &[&OcrLine], page_width: f32) -> Option<f32> {
     best.map(|(_, mid)| mid)
 }
 
+/// One rendered row band with its extent, used for paragraph joining.
+struct Row {
+    text: String,
+    x0: f32,
+    x1: f32,
+    y0: f32,
+    y1: f32,
+    /// Cells far apart in the band (a table row / multi-column form row).
+    has_tab: bool,
+}
+
 /// Renders one column: rows sorted by y, split into row bands, one line per
-/// band.
+/// band; wrapped lines of the same paragraph are joined into one line.
 fn column_rows(column: &mut [&OcrLine], height: f32) -> String {
     column.sort_by(|a, b| cmp(y0(a), y0(b)).then_with(|| cmp(x0(a), x0(b))));
 
-    let mut rows: Vec<String> = Vec::new();
+    let mut rows: Vec<Row> = Vec::new();
     let mut band: Vec<&OcrLine> = Vec::new();
     let mut previous_y = 0.0;
     for line in column {
@@ -136,25 +164,132 @@ fn column_rows(column: &mut [&OcrLine], height: f32) -> String {
     if !band.is_empty() {
         rows.push(render_band(&mut band, height));
     }
-    rows.join("\n")
+    join_wrapped_rows(rows, height)
+}
+
+/// Joins rows that are wrapped continuations of one paragraph.
+///
+/// A continuation row is flush with the column's left margin and the previous
+/// row is a full-width line (justified text only wraps when it reaches the
+/// right margin). Short rows (headings, paragraph-final lines, table cells)
+/// and bands with far-apart cells are never joined, so forms and tables keep
+/// their row structure.
+fn join_wrapped_rows(rows: Vec<Row>, height: f32) -> String {
+    if rows.is_empty() {
+        return String::new();
+    }
+    let col_left = rows.iter().map(|row| row.x0).fold(f32::INFINITY, f32::min);
+    let col_right = rows.iter().map(|row| row.x1).fold(f32::NEG_INFINITY, f32::max);
+    let mut lines: Vec<String> = Vec::new();
+    let mut pending: Option<Row> = None;
+    for row in rows {
+        let Some(mut acc) = pending.take() else {
+            pending = Some(row);
+            continue;
+        };
+        let gap = row.y0 - acc.y1;
+        let flush = (row.x0 - col_left).abs() <= 0.6 * height;
+        // 悬挂缩进：首行带标签（"注2：…"），续行对齐到标签之后。
+        let hanging = acc.x0 > col_left + 0.6 * height
+            && row.x0 > acc.x0 + 0.6 * height
+            && row.x0 - acc.x0 <= 3.0 * height;
+        let aligned = flush || hanging;
+        let full = acc.x1 >= col_right - 2.0 * height;
+        // 续行判据：满行，或行尾是软标点（逗号/顿号）——句子没结束。
+        // 句末标点（。；：！？）或没有标点的表单行都不合并。
+        // 满行（两端对齐/排到栏宽）一定是续行，哪怕刚好在句号/分号处换行；
+        // 行尾软标点（逗号/顿号）同样说明句子没完。
+        let continuation = full || ends_soft_punct(&acc.text);
+        let joinable = !row.has_tab
+            && !acc.has_tab
+            && aligned
+            && continuation
+            && gap <= 1.2 * height
+            && !starts_list_item(&row.text);
+            if joinable {
+            join_text(&mut acc.text, &row.text);
+            // 判据看"上一行"本身的右缘/底缘，而不是整段的最大值：否则
+            // 段末短行会被前面满行抬成"满行"，把下一段并进来。
+            acc.x1 = row.x1;
+            acc.y1 = row.y1;
+            pending = Some(acc);
+        } else {
+            lines.push(acc.text);
+            pending = Some(row);
+        }
+    }
+    if let Some(acc) = pending {
+        lines.push(acc.text);
+    }
+    lines.join("\n")
+}
+
+/// 行尾是否为"句子还没完"的软标点（逗号、顿号）。
+fn ends_soft_punct(text: &str) -> bool {
+    let Some(last) = text.trim_end().chars().last() else {
+        return false;
+    };
+    matches!(last, '，' | '、' | ',')
+}
+
+/// 列表项起始（a) / （1） / ①）：各自成段，不并入上一行。
+fn starts_list_item(text: &str) -> bool {
+    let t = text.trim_start();
+    let mut chars = t.chars();
+    let Some(first) = chars.next() else {
+        return false;
+    };
+    if first.is_ascii_alphabetic() || first.is_ascii_digit() {
+        let rest: String = chars.take(2).collect();
+        return rest.starts_with(')') || rest.starts_with('.') || rest.starts_with('）');
+    }
+    if matches!(first, '（' | '(') {
+        let rest: String = chars.take(4).collect();
+        return rest.contains('）') || rest.contains(')');
+    }
+    ('\u{2460}'..='\u{2473}').contains(&first)
+}
+
+/// Joins two wrapped halves: CJK joins without a space, Latin keeps one.
+fn join_text(acc: &mut String, next: &str) {
+    let cjk = |c: Option<char>| {
+        c.is_some_and(|c| {
+            matches!(
+                c as u32,
+                0x3000..=0x303F | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xFF00..=0xFFEF
+            )
+        })
+    };
+    if !cjk(acc.chars().last()) && !cjk(next.chars().next()) {
+        acc.push(' ');
+    }
+    acc.push_str(next);
 }
 
 /// Renders one row band left to right, `\t` between far-apart cells.
-fn render_band(band: &mut [&OcrLine], height: f32) -> String {
+fn render_band(band: &mut [&OcrLine], height: f32) -> Row {
     band.sort_by(|a, b| cmp(x0(a), x0(b)));
 
     let mut row = String::new();
+    let mut has_tab = false;
     let mut previous_x1: Option<f32> = None;
-    for line in band {
+    for line in band.iter() {
         if let Some(previous) = previous_x1 {
             let (x0, _) = x_range(line);
-            let separator = if x0 - previous > 4.0 * height { '\t' } else { ' ' };
+            let separator = if x0 - previous > 4.0 * height {
+                has_tab = true;
+                '\t'
+            } else {
+                ' '
+            };
             row.push(separator);
         }
-        row.push_str(&line.text);
+        row.push_str(&crate::ocr::assemble::normalize_line(&line.text));
         previous_x1 = Some(x_range(line).1);
     }
-    row
+    let (x0, x1) = min_max(band.iter().flat_map(|line| [x_range(line).0, x_range(line).1]));
+    let (y0, y1) = min_max(band.iter().flat_map(|line| [y_range(line).0, y_range(line).1]));
+    Row { text: row, x0, x1, y0, y1, has_tab }
 }
 
 /// Median line height, floored at 1.0 so a page of degenerate quads still
@@ -217,4 +352,67 @@ fn min_max(values: impl Iterator<Item = f32>) -> (f32, f32) {
 /// Total order for pixel coordinates; NaN sorts as equal.
 fn cmp(a: f32, b: f32) -> Ordering {
     a.partial_cmp(&b).unwrap_or(Ordering::Equal)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ocr::OcrLine;
+
+    fn line(text: &str, x0: f32, y0: f32, x1: f32, y1: f32) -> OcrLine {
+        OcrLine {
+            text: text.to_string(),
+            confidence: 0.99,
+            quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+        }
+    }
+
+    fn layout(lines: Vec<OcrLine>) -> String {
+        to_markdown(&lines, 100.0, 200.0)
+    }
+
+    #[test]
+    fn wrapped_lines_of_one_paragraph_join() {
+        let md = layout(vec![
+            line("组织应确定与其宗旨和战略方向相关并影响其实现质量管理体系预期结果的能力的各种外部和", 10.0, 10.0, 90.0, 14.0),
+            line("内部因素。", 10.0, 15.0, 40.0, 19.0),
+        ]);
+        assert_eq!(
+            md,
+            "组织应确定与其宗旨和战略方向相关并影响其实现质量管理体系预期结果的能力的各种外部和内部因素。\n"
+        );
+    }
+
+    #[test]
+    fn sentence_end_breaks_paragraph() {
+        let md = layout(vec![
+            line("第一段结束。", 10.0, 10.0, 30.0, 14.0),
+            // 块式排版的段间距（明显大于行距）由 gap 判据断开。
+            line("第二段开始。", 10.0, 20.0, 30.0, 24.0),
+        ]);
+        assert!(md.contains("第一段结束。\n第二段开始。"), "{md:?}");
+    }
+
+    #[test]
+    fn hanging_indent_continuation_joins() {
+        let md = layout(vec![
+            line("前一段正文。", 10.0, 5.0, 30.0, 9.0),
+            line("注2：考虑来自于国际、国内、地区和当地的各种法律法规、技术、竞争、市场、文化、社会和经济环境的因素，", 20.0, 10.0, 90.0, 14.0),
+            line("有助于理解外部环境。", 30.0, 15.0, 60.0, 19.0),
+        ]);
+        assert!(!md.contains("因素，\n"), "hanging continuation not joined: {md:?}");
+    }
+
+    #[test]
+    fn table_rows_with_tabs_never_join() {
+        let md = layout(vec![
+            line("名称", 10.0, 10.0, 20.0, 14.0),
+            line("北太平庄中压线改造", 50.0, 10.0, 90.0, 14.0),
+            line("位置", 10.0, 15.0, 20.0, 19.0),
+            line("花园路", 50.0, 15.0, 70.0, 19.0),
+        ]);
+        let rows: Vec<&str> = md.lines().collect();
+        assert_eq!(rows.len(), 2, "table rows must stay separate: {md}");
+        assert!(rows[0].contains('\t') && rows[1].contains('\t'), "{md}");
+    }
 }

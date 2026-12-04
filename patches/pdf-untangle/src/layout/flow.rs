@@ -104,15 +104,72 @@ pub fn quantize_indents(lines: &mut [Line]) {
 
 /// Group reading-ordered lines into blocks, repairing hyphenation and
 /// merging paragraphs across page/column breaks. Consumes the lines.
+/// Modal line-start x per page/column: the body's left margin. A first-line
+/// indent is measured against this, not against the quantized `indent` level
+/// (a footer or header at a smaller x must not turn the whole body into
+/// "indented" lines).
+fn body_lefts(lines: &[Line]) -> std::collections::HashMap<(usize, u8), f32> {
+    use std::collections::HashMap;
+    let mut counts: HashMap<(usize, u8), HashMap<i32, usize>> = HashMap::new();
+    for line in lines {
+        let key = (line.pages[0], line.column);
+        *counts
+            .entry(key)
+            .or_default()
+            .entry(line.x0.round() as i32)
+            .or_default() += 1;
+    }
+    counts
+        .into_iter()
+        .map(|(key, buckets)| {
+            let (x, _) = buckets
+                .into_iter()
+                .max_by_key(|(_, count)| *count)
+                .expect("non-empty buckets");
+            (key, x as f32)
+        })
+        .collect()
+}
+
+/// Median baseline-to-baseline distance per page/column, ignoring the larger
+/// paragraph gaps (a median is robust to them; a running estimate is not).
+fn median_leadings(lines: &[Line]) -> std::collections::HashMap<(usize, u8), f32> {
+    use std::collections::HashMap;
+    let mut buckets: HashMap<(usize, u8), Vec<f32>> = HashMap::new();
+    for pair in lines.windows(2) {
+        let (prev, cur) = (&pair[0], &pair[1]);
+        let key = (cur.pages[0], cur.column);
+        if prev.pages.last() != Some(&cur.pages[0]) || prev.column != cur.column {
+            continue;
+        }
+        let gap = prev.baseline - cur.baseline;
+        if gap > 0.0 {
+            buckets.entry(key).or_default().push(gap);
+        }
+    }
+    buckets
+        .into_iter()
+        .filter_map(|(key, mut gaps)| {
+            if gaps.len() < 2 {
+                return None;
+            }
+            gaps.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            Some((key, gaps[gaps.len() / 2]))
+        })
+        .collect()
+}
+
 pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
     let vocab = Vocab::build(&lines);
     let mut blocks: Vec<super::Block> = Vec::new();
     let mut leading = LeadingEstimate::default();
+    let lefts = body_lefts(&lines);
+    let leadings = median_leadings(&lines);
 
     for line in lines {
         let start_new = match blocks.last().and_then(|b| b.lines.last()) {
             None => true,
-            Some(prev) => is_block_break(prev, &line, &mut leading),
+            Some(prev) => is_block_break(prev, &line, &mut leading, &lefts, &leadings),
         };
         if start_new {
             blocks.push(super::Block { lines: vec![line] });
@@ -159,7 +216,13 @@ impl LeadingEstimate {
     }
 }
 
-fn is_block_break(prev: &Line, cur: &Line, leading: &mut LeadingEstimate) -> bool {
+fn is_block_break(
+    prev: &Line,
+    cur: &Line,
+    leading: &mut LeadingEstimate,
+    lefts: &std::collections::HashMap<(usize, u8), f32>,
+    leadings: &std::collections::HashMap<(usize, u8), f32>,
+) -> bool {
     // A merged line's last page is where the flow currently stands.
     let prev_page = prev.pages.last().copied().unwrap_or(0);
     let same_flow = prev_page == cur.pages[0] && prev.column == cur.column;
@@ -194,7 +257,11 @@ fn is_block_break(prev: &Line, cur: &Line, leading: &mut LeadingEstimate) -> boo
     // 中文首行缩进：续行从不缩进，所以句末标点后的缩进行一定是新段落——
     // 相邻的"单行段落"首行 x0 相同，上面的缩进跳变规则抓不到它们。
     let cjk = is_cjk(&prev.text) || is_cjk(&cur.text);
-    if cjk && cur.indent > 0 && ends_terminal(&prev.text) {
+    let body_left = lefts
+        .get(&(cur.pages[0], cur.column))
+        .copied()
+        .unwrap_or(cur.x0);
+    if cjk && cur.x0 > body_left + indent_tol(cur.font_size) && ends_terminal(&prev.text) {
         return true;
     }
     // 标题行（"4.2 标题"、"第一章 …"、"附录 A …"）单独成段：否则标题会和
@@ -221,6 +288,15 @@ fn is_block_break(prev: &Line, cur: &Line, leading: &mut LeadingEstimate) -> boo
     }
     let expected = leading.observe(prev, cur);
     let gap = prev.baseline - cur.baseline;
+    // 中文块式排版：段间常常只多 0.3~0.6 行（1.25~1.7×行距），低于通用
+    // 1.7 阈值；用中位行距（不含段间距）判定，句末标点 + 明显超过行距即断段。
+    let baseline_leading = leadings
+        .get(&(cur.pages[0], cur.column))
+        .copied()
+        .unwrap_or(expected);
+    if cjk && ends_terminal(&prev.text) && gap > 1.25 * baseline_leading {
+        return true;
+    }
     gap > BLOCK_GAP_FACTOR * expected
 }
 
