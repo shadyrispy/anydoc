@@ -178,6 +178,21 @@ fn join_wrapped_rows(rows: Vec<Row>, height: f32) -> String {
     if rows.is_empty() {
         return String::new();
     }
+    // 表单页：多行"标签：值"（标签冒号）或含 	 的表格行。这类页面
+    // 每行都是独立字段/条目，**不做段落合并**，否则字段会黏成一行。
+    let colon_rows = rows
+        .iter()
+        .filter(|row| row.text.contains('：') || row.text.contains(':'))
+        .count();
+    let mut lengths: Vec<usize> = rows.iter().map(|row| row.text.chars().count()).collect();
+    lengths.sort_unstable();
+    let median_len = lengths.get(lengths.len() / 2).copied().unwrap_or(0);
+    let form_like = rows.iter().any(|row| row.has_tab)
+        || (colon_rows >= 3 && median_len < 24);
+    if form_like {
+        return rows.into_iter().map(|row| row.text).collect::<Vec<_>>().join("\n");
+    }
+
     let col_left = rows.iter().map(|row| row.x0).fold(f32::INFINITY, f32::min);
     let col_right = rows.iter().map(|row| row.x1).fold(f32::NEG_INFINITY, f32::max);
     let mut lines: Vec<String> = Vec::new();
