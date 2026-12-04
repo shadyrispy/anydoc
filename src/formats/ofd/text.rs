@@ -689,7 +689,9 @@ fn merge_paragraphs(lines: Vec<Line>, paragraphs: &mut Vec<String>) {
                 let ratio = p.h.max(line.h) / p.h.min(line.h).max(0.1);
                 let indent = line.x0 - p.x0;
                 let overlap = p.x1.min(line.x1) - p.x0.max(line.x0);
-                gap > h * 1.55 || ratio > 1.5 || indent.abs() > line.h * 1.2 || overlap <= 0.0
+                // 中文首段缩进后，续行会左移回正文左缘；只有"向右缩进"
+                // 才表示新段（行首缩进）。左移是续行，不是新段。
+                gap > h * 1.55 || ratio > 1.5 || indent > line.h * 1.2 || overlap <= 0.0
             }
         };
         if new_paragraph {

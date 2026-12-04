@@ -160,6 +160,14 @@ fn median_leadings(lines: &[Line]) -> std::collections::HashMap<(usize, u8), f32
 }
 
 pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
+    if std::env::var_os("ANYDOC_DEBUG_LINES").is_some() {
+        for l in &lines {
+            eprintln!(
+                "LINE x0={:.1} ind={} col={} b={:.1} size={:.1} {:?}",
+                l.x0, l.indent, l.column, l.baseline, l.font_size, l.text
+            );
+        }
+    }
     let vocab = Vocab::build(&lines);
     let mut blocks: Vec<super::Block> = Vec::new();
     let mut leading = LeadingEstimate::default();
@@ -284,7 +292,7 @@ fn is_block_break(
     // 无标点结尾的条目都靠这条）。
     if cjk
         && prev.text.chars().count() <= 28
-        && cur.x0 <= prev.x0 + indent_tol(cur.font_size)
+        && (cur.x0 - prev.x0).abs() <= indent_tol(cur.font_size)
     {
         return true;
     }
