@@ -43,6 +43,9 @@ pub(crate) struct ServeRequest {
     pub text_only: bool,
     /// Model directory override; `None` uses the default lookup.
     pub models_dir: Option<PathBuf>,
+    /// Directory for embedded images extracted from the document. `None`
+    /// keeps the alt-only rendering (no files are written).
+    pub attachments: Option<PathBuf>,
 }
 
 /// A request line as it arrives on stdin, before validation.
@@ -60,6 +63,8 @@ struct RawRequest {
     threads: Option<usize>,
     #[serde(default)]
     text_only: Option<bool>,
+    #[serde(default)]
+    attachments: Option<String>,
 }
 
 /// One response line.
@@ -202,6 +207,10 @@ fn handle_line(line: &str, models_dir: Option<&Path>) -> Response {
             }
         },
     };
+    let attachments = raw.attachments.and_then(|value| {
+        let value = value.trim().to_string();
+        (!value.is_empty()).then(|| PathBuf::from(value))
+    });
     let request = ServeRequest {
         input: PathBuf::from(input),
         output: PathBuf::from(output),
@@ -209,6 +218,7 @@ fn handle_line(line: &str, models_dir: Option<&Path>) -> Response {
         threads: raw.threads.unwrap_or(0),
         text_only: raw.text_only.unwrap_or(false),
         models_dir: models_dir.map(Path::to_path_buf),
+        attachments,
     };
     // Build (or hit) the engine before timing the conversion, so a warm
     // request reports inference only and the first request reports its load.
@@ -282,10 +292,88 @@ pub(crate) fn run_one(request: &ServeRequest) -> Result<PathBuf, RunError> {
         Ok(request.output.clone())
     } else {
         let target = target_for(request, &request.output);
-        let markdown = convert_path(&request.input, &options, ocr_on)?;
-        write_file(&target, &markdown)?;
+        convert_one(&request.input, &target, &options, ocr_on, request.attachments.as_deref())?;
         Ok(target)
     }
+}
+
+/// Converts one file to `target`. With an attachments directory, embedded
+/// images are written next to the output and referenced relatively.
+fn convert_one(
+    input: &Path,
+    target: &Path,
+    options: &OcrOptions,
+    ocr_on: bool,
+    attachments: Option<&Path>,
+) -> Result<(), ConvertError> {
+    if is_ofd(input) && ocr_on {
+        let markdown =
+            ocr::ofd::to_markdown(input, options).map_err(|error| {
+                ConvertError::Unsupported(format!("{}: {}", input.display(), error))
+            })?;
+        return write_file(target, &markdown);
+    }
+    if is_image(input) {
+        if ocr_on {
+            let markdown = ocr::image::to_markdown(input, options)
+                .map_err(|error| ConvertError::Unsupported(error.to_string()))?;
+            return write_file(target, &markdown);
+        }
+        return Err(ConvertError::Unsupported(format!(
+            "{}: image input needs OCR (text-only mode)",
+            input.display()
+        )));
+    }
+
+    let bytes = std::fs::read(input)?;
+    let format = Format::from_bytes(&bytes).or_else(|| Format::from_path(input));
+    let Some(format) = format else {
+        return Err(ConvertError::Unsupported(format!(
+            "unrecognized file content and extension: {}",
+            input.display()
+        )));
+    };
+    match format {
+        Format::Pdf if ocr_on => match ocr::pdf::to_markdown_bytes(&bytes, options) {
+            Ok(markdown) => return write_file(target, &markdown),
+            Err(error) => {
+                log::warn!("local OCR pipeline failed ({error}); using text-only extraction");
+            }
+        },
+        Format::Pdf => return write_file(target, &formats_pdf_text_only(&bytes)?),
+        // 内容嗅探出的 OFD（改名为 .zip 等）与按扩展名进来的 OFD 同路：
+        // ocr_on 时图片页也要走 qppocr，不能落到纯库解析（图片只出 alt）。
+        Format::Ofd if ocr_on => {
+            let markdown =
+                ocr::ofd::to_markdown(input, options).map_err(|error| {
+                    ConvertError::Unsupported(format!("{}: {}", input.display(), error))
+                })?;
+            return write_file(target, &markdown);
+        }
+        _ => {}
+    }
+    // Document-model formats: assets are only available here.
+    let document = anydoc::to_document(&bytes, format)?;
+    let markdown = match attachments {
+        Some(dir) => {
+            // Assets live beside the note, so `./附件/` resolves in Obsidian.
+            let rel = target
+                .parent()
+                .and_then(|parent| dir.strip_prefix(parent).ok())
+                .map(|rel| rel.to_string_lossy().replace('\\', "/"))
+                .unwrap_or_else(|| dir.to_string_lossy().replace('\\', "/"));
+            let (markdown, _) = anydoc::document_to_markdown_with_assets(&document, dir);
+            link_assets(&markdown, &rel)
+        }
+        None => anydoc::document_to_markdown(&document),
+    };
+    write_file(target, &markdown)
+}
+
+/// Rewrites the written attachment file names into relative links under
+/// `base` (the attachments directory relative to the note).
+fn link_assets(markdown: &str, base: &str) -> String {
+    markdown.replace("](image-", &format!("]({}/image-", base.trim_end_matches('/')))
 }
 
 /// Resolution order for the output of a single-file request: an existing

@@ -114,6 +114,9 @@ fn main() -> ExitCode {
         threads: args.threads.unwrap_or_else(|| ocr::OcrOptions::from_env().threads),
         text_only: args.text_only,
         models_dir: args.models_dir.clone(),
+        // 一次性 CLI 不导出附件：目录批处理语义下附件目录无从约定，
+        // 保持现有 alt-only 行为。
+        attachments: None,
     };
 
     if input.is_dir() {

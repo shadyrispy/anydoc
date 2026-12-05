@@ -8,11 +8,12 @@ mod table;
 #[cfg(test)]
 mod tests;
 
-use crate::model::{Block, Document, Inline, List, MarkerKind, Note, TableKind, inlines_are_empty};
+use crate::model::{AssetId, Block, Document, Inline, List, MarkerKind, Note, TableKind, inlines_are_empty};
 use anchors::{AnchorMap, resolve_anchors};
 use escape::{EscapeOpts, InlineContext, backtick_fence, escape_text};
 use inline::render_inlines;
 use std::collections::{HashMap, HashSet};
+use std::path::{Path, PathBuf};
 
 /// Escape a source-derived composite marker label for literal use: control
 /// characters collapse to spaces and Markdown syntax is neutralized so a
@@ -32,13 +33,82 @@ pub(crate) fn escape_marker_label(label: &str, ctx: InlineContext) -> String {
 type NoteNumbers = HashMap<String, usize>;
 
 /// Immutable render context threaded through every render function.
-pub(crate) struct Ctx {
+pub(crate) struct Ctx<'a> {
     nums: NoteNumbers,
     anchors: AnchorMap,
+    /// Asset id -> relative Markdown URL, set by `document_to_markdown_with_assets`.
+    /// When set, embedded images render as `![alt](path)` instead of alt-only.
+    pub(crate) asset_paths: Option<&'a HashMap<AssetId, String>>,
 }
 
+/// Render the document to GitHub-Flavored Markdown, embedded images kept
+/// as alt-only text (the asset bytes stay in [`Document::assets`]).
 pub fn document_to_markdown(doc: &Document) -> String {
-    let rc = Ctx { nums: number_notes(doc), anchors: resolve_anchors(doc) };
+    let rc = Ctx { nums: number_notes(doc), anchors: resolve_anchors(doc), asset_paths: None };
+    document_to_markdown_rc(doc, &rc)
+}
+
+/// Like [`document_to_markdown`], but embedded image assets are written to
+/// `assets_dir` and referenced by a relative path in the output. External
+/// images keep their URL; source-less images keep the alt-only fallback.
+/// Returns the Markdown and the list of files written (in asset order).
+pub fn document_to_markdown_with_assets(
+    doc: &Document,
+    assets_dir: &Path,
+) -> (String, Vec<PathBuf>) {
+    let mut written = Vec::new();
+    let mut map = HashMap::new();
+    for asset in &doc.assets {
+        if !asset.media_type.starts_with("image/") {
+            continue;
+        }
+        let ext = media_type_ext(&asset.media_type, &asset.origin_part);
+        let name = format!("image-{}.{ext}", asset.id.0 + 1);
+        let path = assets_dir.join(&name);
+        match std::fs::write(&path, &asset.bytes) {
+            Ok(()) => {
+                written.push(path);
+                map.insert(asset.id, name);
+            }
+            Err(error) => log::warn!("asset {} not written: {error}", asset.id.0 + 1),
+        }
+    }
+    let rc = Ctx { nums: number_notes(doc), anchors: resolve_anchors(doc), asset_paths: Some(&map) };
+    (document_to_markdown_rc(doc, &rc), written)
+}
+
+fn media_type_ext(media_type: &str, origin_part: &str) -> &'static str {
+    match media_type {
+        "image/png" => "png",
+        "image/jpeg" | "image/jpg" => "jpg",
+        "image/gif" => "gif",
+        "image/svg+xml" => "svg",
+        "image/webp" => "webp",
+        "image/bmp" | "image/x-bmp" => "bmp",
+        "image/tiff" => "tif",
+        _ => origin_ext(origin_part).unwrap_or("png"),
+    }
+}
+
+fn origin_ext(origin_part: &str) -> Option<&'static str> {
+    let ext = origin_part.rsplit('.').next()?;
+    const KNOWN: &[(&str, &str)] = &[
+        ("png", "png"),
+        ("jpg", "jpg"),
+        ("jpeg", "jpg"),
+        ("gif", "gif"),
+        ("svg", "svg"),
+        ("webp", "webp"),
+        ("bmp", "bmp"),
+        ("tif", "tif"),
+        ("tiff", "tif"),
+        ("emf", "emf"),
+        ("wmf", "wmf"),
+    ];
+    KNOWN.iter().find(|(k, _)| ext.eq_ignore_ascii_case(k)).map(|(_, v)| *v)
+}
+
+fn document_to_markdown_rc(doc: &Document, rc: &Ctx<'_>) -> String {
     let mut parts: Vec<String> = doc.blocks.iter().filter_map(|b| render_block(b, &rc)).collect();
     let mut rendered_defs: HashSet<usize> = HashSet::new();
     let mut ordered: Vec<(&Note, usize)> =

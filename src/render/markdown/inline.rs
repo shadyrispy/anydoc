@@ -123,7 +123,7 @@ fn render_inlines_mode(inlines: &[Inline], ctx: InlineContext, in_label: bool, r
                 }
             }
             Norm::Link { content, target } => render_link(content, target, ctx, rc, &mut out),
-            Norm::Image { alt, source } => render_image(alt, source, ctx, in_label, &mut out),
+            Norm::Image { alt, source } => render_image(alt, source, rc, ctx, in_label, &mut out),
             Norm::Anchor(id) => {
                 if let Some(html_id) = rc.anchors.html_id(id) {
                     let _ = write!(out, "<a id=\"{html_id}\"></a>");
@@ -182,6 +182,7 @@ fn render_link(
 fn render_image(
     alt: &str,
     source: &ImageSource,
+    rc: &Ctx,
     ctx: InlineContext,
     in_label: bool,
     out: &mut String,
@@ -191,6 +192,13 @@ fn render_image(
             let alt =
                 escape_text(alt.trim(), ctx, EscapeOpts { in_label: true, ..Default::default() });
             let _ = write!(out, "![{}]({})", alt, format_url(url));
+        }
+        // With an asset-path map (assets-export mode) an embedded image
+        // renders as a normal Markdown image pointing at the written file.
+        ImageSource::Asset(id) if let Some(path) = rc.asset_paths.and_then(|m| m.get(id)) => {
+            let alt =
+                escape_text(alt.trim(), ctx, EscapeOpts { in_label: true, ..Default::default() });
+            let _ = write!(out, "![{}]({})", alt, format_url(path));
         }
         // Embedded assets render as their alt text: Markdown cannot embed
         // bytes, and the bytes stay available in `Document::assets`. A

@@ -16,8 +16,7 @@ mod render;
 mod shared;
 
 pub use error::ConvertError;
-
-use render::markdown::document_to_markdown;
+pub use render::markdown::{document_to_markdown, document_to_markdown_with_assets};
 
 use std::path::Path;
 
