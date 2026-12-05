@@ -431,10 +431,15 @@ pub(crate) fn convert_path(
             if ocr_on {
                 match ocr::pdf::to_markdown_bytes(&bytes, options) {
                     Ok(markdown) => return Ok(markdown),
-                    Err(error) => {
+                    Err(ocr_error) => {
                         log::warn!(
-                            "local OCR pipeline failed ({error}); using text-only extraction"
+                            "local OCR pipeline failed ({ocr_error}); using text-only extraction"
                         );
+                        // 双失败时保留 OCR 的原始错误（根因），不让纯文字
+                        // 层的次生错误盖住它。
+                        return formats_pdf_text_only(&bytes).map_err(|_| {
+                            ConvertError::Unsupported(format!("{}: {}", path.display(), ocr_error))
+                        });
                     }
                 }
             }
