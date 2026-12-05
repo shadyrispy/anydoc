@@ -434,6 +434,7 @@ pub(crate) fn finish_paragraphs(mut boxes: Vec<PosBox>, page_height: f64, blocks
             vertical.push(b);
         }
     }
+    let drop_folios = std::env::var("ANYDOC_KEEP_FOLIOS").is_err();
 
     let mut paragraphs: Vec<String> = Vec::new();
     // Form-like pages (invoices, tables) carry many short lines; merging them
@@ -450,15 +451,38 @@ pub(crate) fn finish_paragraphs(mut boxes: Vec<PosBox>, page_height: f64, blocks
         short || labelled
     };
     if form_like {
-        for line in group_lines(horizontal) {
+        for line in filter_folio_lines(group_lines(horizontal), page_height, drop_folios) {
             paragraphs.push(line.text);
         }
     } else {
         // Prose pages can be multi-column (brochures, newspapers). Reading a
         // two-column page row by row interleaves the columns, so split at the
         // gutter first and read each column top-to-bottom.
-        for column in split_columns(horizontal, 0, page_height) {
-            merge_paragraphs(group_lines(column), &mut paragraphs);
+        //
+        // 假列沟防护：逐字排版的页面（真公文常见，一个 TextObject 只有
+        // 一两个字）在 runs 上做 gutter 检测时，行内字距会被当成列沟，
+        // 把一行拦腰切成两"列"，丢掉右半的文本。先把 runs 合并成行，
+        // 只在行的左缘呈现双峰（两套左边距）时才信任列切分：真双栏
+        // 每列的行有稳定的左缘，单栏逐字页的行左缘只有一个位置。
+        let coarse_lines = group_lines(horizontal.clone());
+        let left_edges: Vec<f64> = coarse_lines.iter().map(|l| l.x0).collect();
+        let two_margin = has_two_margins(&left_edges);
+        if two_margin {
+            for column in split_columns(horizontal, 0, page_height) {
+                merge_paragraphs(
+                    filter_folio_lines(group_lines(column), page_height, drop_folios),
+                    &mut paragraphs,
+                );
+            }
+        } else {
+            // 单栏页：行合并只在 runs 间做，不做列切分。group_lines 的
+            // 行合并条件对逐字对象过于苛刻（dy>0.2mm 的同 baseline 字
+            // 会被拆开），这里放宽为按行基线聚类：一行内 dy 与行距相比
+            // 微小即可，水平间距不再限制（逐字对象的字距远大于阈值）。
+            merge_paragraphs(
+                filter_folio_lines(group_lines_loose(horizontal), page_height, drop_folios),
+                &mut paragraphs,
+            );
         }
     }
     let v_lines = group_columns(vertical);
@@ -474,6 +498,75 @@ pub(crate) fn finish_paragraphs(mut boxes: Vec<PosBox>, page_height: f64, blocks
             }]));
         }
     }
+}
+
+/// 判断一组行的左缘是否呈"两个稳定边距"分布：排序后找最大间隙，
+/// 间隙两侧各有足够多的行、且两侧各自聚集（间隙远大于两侧的内部间距）。
+/// 真双栏（两套左边距）返回 true；单栏逐字页（左缘只有一个位置）
+/// 返回 false。
+fn has_two_margins(edges: &[f64]) -> bool {
+    if edges.len() < 8 {
+        return false;
+    }
+    let mut sorted = edges.to_vec();
+    sorted.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    // 最大间隙
+    let (mut best_gap, mut best_i) = (0.0, 0usize);
+    for i in 1..sorted.len() {
+        let gap = sorted[i] - sorted[i - 1];
+        if gap > best_gap {
+            best_gap = gap;
+            best_i = i;
+        }
+    }
+    let left = &sorted[..best_i];
+    let right = &sorted[best_i..];
+    if left.len() < 4 || right.len() < 4 {
+        return false;
+    }
+    // 两侧的内部散布都要远小于这个间隙
+    let spread = |v: &[f64]| v.last().unwrap() - v.first().unwrap();
+    let spread = spread(left).max(spread(right));
+    best_gap > spread * 2.0
+}
+
+/// 宽松行合并：与 [`group_lines`] 相同的 baseline 聚类，但去掉水平
+/// 相邻条件——逐字排版的对象之间字距可达数毫米，远超 `line_h*0.6`，
+/// 严格的 gap 条件会把同一行的字拆成多"行"。仅用于已确认单栏的
+/// prose 页（列切分已排除，跨栏风险不存在）。
+fn group_lines_loose(runs: Vec<PosBox>) -> Vec<Line> {
+    let mut sorted = runs;
+    sorted.sort_by(|a, b| a.y.partial_cmp(&b.y).unwrap_or(std::cmp::Ordering::Equal));
+    let mut lines: Vec<(f64, f64, Vec<PosBox>)> = Vec::new();
+    for run in sorted {
+        let placed = lines.last().is_some_and(|(y, h, _)| {
+            let dy = (run.y - *y).abs();
+            let line_h = h.max(run.line_h).max(0.5);
+            dy <= line_h * 0.45
+        });
+        if placed {
+            lines.last_mut().unwrap().2.push(run);
+        } else {
+            lines.push((run.y, run.line_h, vec![run]));
+        }
+    }
+    let mut out = Vec::with_capacity(lines.len());
+    for (y, h, mut line_runs) in lines {
+        line_runs.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+        let mut text = String::new();
+        let mut x0 = f64::INFINITY;
+        let mut x1 = f64::NEG_INFINITY;
+        for r in line_runs {
+            if needs_space(text.chars().last().unwrap_or('\0'), r.text.chars().next()) {
+                text.push(' ');
+            }
+            text.push_str(&r.text);
+            x0 = x0.min(r.x);
+            x1 = x1.max(r.x + r.w);
+        }
+        out.push(Line { x0, x1, y, h, text });
+    }
+    out
 }
 
 /// Splits horizontal runs into columns at a vertical gutter.
@@ -670,6 +763,22 @@ fn group_columns(mut runs: Vec<PosBox>) -> Vec<String> {
         out.push(text);
     }
     out
+}
+
+/// 行级页码过滤：把页边带里的页码形态行（「—1—」「8」「第2页」等）
+/// 丢弃。真公文的页脚页码常被拆成多个 TextObject（「—」「1」「—」），
+/// 只有行合并后才能识别成整行；这也是过滤放在行级而非对象级的原因。
+/// 与 OCR 路径的 `looks_like_folio` 共用形态判定。
+fn filter_folio_lines(mut lines: Vec<Line>, page_height: f64, drop: bool) -> Vec<Line> {
+    if !drop {
+        return lines;
+    }
+    let band = page_height.max(1.0) * 0.12;
+    lines.retain(|l| {
+        let in_band = l.y < band || l.y + l.h > page_height.max(1.0) - band;
+        !(in_band && crate::ocr::assemble::looks_like_folio(&l.text))
+    });
+    lines
 }
 
 /// Joins consecutive horizontal lines into paragraphs.

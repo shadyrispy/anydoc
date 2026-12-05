@@ -240,7 +240,7 @@ fn lower_starts_http(t: &str) -> bool {
 
 /// 页码形态：纯数字、罗马数字（含 Unicode 罗马数字）、第N页/共N页、N/M、
 /// “- N -”、“Page N”。宽容 OCR 变体（空格、短横、点）。
-fn looks_like_folio(text: &str) -> bool {
+pub(crate) fn looks_like_folio(text: &str) -> bool {
     let t: String = text
         .chars()
         .filter(|c| !c.is_whitespace() && *c != '\u{3000}')
