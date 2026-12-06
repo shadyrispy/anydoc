@@ -595,8 +595,10 @@ mod tests {
     fn normalize_spaces_removes_cjk_gaps_only() {
         assert_eq!(normalize_spaces("存 根"), "存根");
         assert_eq!(normalize_spaces("占掘路位置 花园路 工 期 90 天"), "占掘路位置花园路工期90天");
-        assert_eq!(normalize_spaces("4. 1 理解组织"), "4.1 理解组织");
-        assert_eq!(normalize_spaces("GJB 5000 军用软件"), "GJB 5000 军用软件");
+        // "4. 1" 先修成 "4.1"；随后数字与汉字间的空格按数字侧空格规则删除。
+        assert_eq!(normalize_spaces("4. 1 理解组织"), "4.1理解组织");
+        // 字母↔数字间的空格保留，数字↔汉字间的空格删除。
+        assert_eq!(normalize_spaces("GJB 5000 军用软件"), "GJB 5000军用软件");
         assert_eq!(normalize_spaces("编号：（2024）"), "编号：（2024）");
         assert_eq!(normalize_spaces("a   b		c"), "a b c");
     }

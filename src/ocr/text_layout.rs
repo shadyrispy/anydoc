@@ -86,6 +86,15 @@ fn gutter(lines: &[&OcrLine], page_width: f32, page_height: f32) -> Option<f32> 
     if lines.len() > MAX_GUTTER_LINES {
         return None;
     }
+    let height = median_height(lines);
+    // 有线表格页：大量行带内有多条远隔格（每个 y 左右都有格）。表格的列缝
+    // 与双栏栏缝同形（窄、居中、无行跨越），逐条缝隙判别会按下葫芦浮起瓢——
+    // 拒掉合计列的缝，产品 B/C 之间的缝又冒出来。页面级判定：多格带 ≥ 3 条
+    // （表头 + 数据行）即整页按表格处理，不做栏拆分；行带本身会以 \t 连接
+    // 保留列结构。真双栏正文页的多格带至多一两条（标题+副题、跨栏元素）。
+    if table_page(lines, height) {
+        return None;
+    }
     // 页眉/页脚/页码在上下边带里，常常横跨整页；它们既不该制造候选缝隙，
     // 也不该计入"跨越中缝"的行数（否则双栏页会被它们否决）。
     let margin = 0.08 * page_height;
@@ -130,6 +139,60 @@ fn gutter(lines: &[&OcrLine], page_width: f32, page_height: f32) -> Option<f32> 
         }
     }
     best.map(|(_, mid)| mid)
+}
+
+/// 页面上"多格行带"（表格数据行）够多时返回 true。
+///
+/// 按 y 聚成行带后，统计含 ≥2 条远隔格（间隙 > 4 倍行高，同 render_band
+/// 的 \t 判据）的行带数。有线表格每条数据行都是一个多格带；真双栏正文的
+/// 行带内只有一条连续文本。阈值 3：表头 + 两条数据行，低于此不当地表格页。
+fn table_page(lines: &[&OcrLine], height: f32) -> bool {
+    if lines.len() < 3 {
+        return false;
+    }
+    let mut ys: Vec<f32> = lines.iter().map(|line| y_range(line).0).collect();
+    ys.sort_by(|a, b| cmp(*a, *b));
+    let mut multi_cell_bands = 0;
+    let mut band: Vec<&OcrLine> = Vec::new();
+    let mut previous_y = 0.0;
+    let mut flush = |band: &mut Vec<&OcrLine>, count: &mut u32| {
+        if band.len() >= 2 && band_has_far_cells(band, height) {
+            // 格必须窄：双栏正文的栏行占页宽的 1/3 以上，表格格远小于此。
+            // （two_columns 形态的 fixture 左栏行宽 0.35 页宽，据此排除。）
+            let avg_cell_width = band.iter().map(|cell| {
+                let (x0, x1) = x_range(cell);
+                x1 - x0
+            }).sum::<f32>() / band.len() as f32;
+            if avg_cell_width <= 0.25 * band_width(band) {
+                *count += 1;
+            }
+        }
+        band.clear();
+    };
+    for line in lines.iter() {
+        let y = y_range(line).0;
+        if !band.is_empty() && y > previous_y + 0.5 * height {
+            flush(&mut band, &mut multi_cell_bands);
+        }
+        previous_y = y;
+        band.push(line);
+    }
+    flush(&mut band, &mut multi_cell_bands);
+    multi_cell_bands >= 3
+}
+
+/// 行带的整体宽度（min x0 到 max x1）。
+fn band_width(band: &[&OcrLine]) -> f32 {
+    let x0 = band.iter().map(|line| x_range(line).0).fold(f32::INFINITY, f32::min);
+    let x1 = band.iter().map(|line| x_range(line).1).fold(f32::NEG_INFINITY, f32::max);
+    (x1 - x0).max(1.0)
+}
+
+/// 行带内是否存在远隔格（同 render_band 的 \t 阈值）。
+fn band_has_far_cells(band: &[&OcrLine], height: f32) -> bool {
+    let mut cells: Vec<&OcrLine> = band.to_vec();
+    cells.sort_by(|a, b| cmp(x_range(a).0, x_range(b).0));
+    cells.windows(2).any(|pair| x_range(pair[1]).0 - x_range(pair[0]).1 > 1.2 * height)
 }
 
 /// One rendered row band with its extent, used for paragraph joining.
@@ -453,5 +516,61 @@ mod tests {
         let rows: Vec<&str> = md.lines().collect();
         assert_eq!(rows.len(), 2, "table rows must stay separate: {md}");
         assert!(rows[0].contains('\t') && rows[1].contains('\t'), "{md}");
+    }
+
+    // real_table.pdf（anydoc-ocr golden 样本）实测 det 输出：全页有线表格被
+    // text_layout 当流式文本处理，右列（合计）被拆丢。守修复行为。
+    #[test]
+    fn real_table_rows_keep_all_columns() {
+        let lines = vec![
+            line("月度销售统计表", 78.0, 68.0, 364.0, 117.0),
+            line("月份", 85.0, 159.0, 190.0, 230.0),
+            line("产品A", 305.0, 161.0, 438.0, 228.0),
+            line("产品B", 526.0, 159.0, 659.0, 230.0),
+            line("产品C", 746.0, 161.0, 877.0, 228.0),
+            line("合计", 970.0, 159.0, 1071.0, 232.0),
+            line("一月", 90.0, 278.0, 179.0, 342.0),
+            line("120", 308.0, 281.0, 386.0, 338.0),
+            line("340", 528.0, 281.0, 608.0, 340.0),
+            line("210", 750.0, 281.0, 827.0, 340.0),
+            line("670", 971.0, 285.0, 1045.0, 340.0),
+            line("二月", 90.0, 482.0, 175.0, 539.0),
+            line("150", 308.0, 482.0, 386.0, 539.0),
+            line("300", 530.0, 482.0, 608.0, 539.0),
+            line("240", 748.0, 482.0, 827.0, 541.0),
+            line("690", 970.0, 482.0, 1049.0, 539.0),
+            line("三月", 89.0, 682.0, 175.0, 738.0),
+            line("180", 310.0, 685.0, 384.0, 734.0),
+            line("280", 530.0, 685.0, 606.0, 736.0),
+            line("260", 750.0, 685.0, 825.0, 736.0),
+            line("720", 970.0, 682.0, 1049.0, 738.0),
+            line("四月", 92.0, 882.0, 177.0, 941.0),
+            line("160", 312.0, 886.0, 384.0, 937.0),
+            line("330", 532.0, 886.0, 606.0, 937.0),
+            line("230", 752.0, 886.0, 825.0, 937.0),
+            line("720", 973.0, 886.0, 1047.0, 935.0),
+            line("五月", 90.0, 1083.0, 175.0, 1140.0),
+            line("200", 308.0, 1083.0, 386.0, 1140.0),
+            line("310", 532.0, 1085.0, 604.0, 1136.0),
+            line("250", 750.0, 1083.0, 827.0, 1140.0),
+            line("760", 970.0, 1083.0, 1049.0, 1140.0),
+            line("六月", 85.0, 1279.0, 177.0, 1341.0),
+            line("220", 308.0, 1283.0, 386.0, 1339.0),
+            line("290", 528.0, 1283.0, 606.0, 1339.0),
+            line("270", 752.0, 1283.0, 825.0, 1341.0),
+            line("780", 968.0, 1283.0, 1049.0, 1339.0),
+        ];
+        let md = to_markdown(&lines, 1240.0, 1754.0);
+        // 每个月份行必须带上自己的合计值；表头带"合计"。
+        for (row, total) in [("一月", "670"), ("二月", "690"), ("三月", "720"), ("四月", "720"), ("五月", "760"), ("六月", "780")] {
+            let row_line = md.lines().find(|l| l.contains(row)).unwrap_or_else(|| panic!("{row} missing in:\n{md}"));
+            assert!(row_line.contains(total), "{row} 行缺合计 {total}: {row_line}");
+        }
+        assert!(md.contains("合计"), "表头缺合计列:\n{md}");
+        // 拆行 remnants 不允许：单独成行的纯数字
+        for l in md.lines() {
+            let t = l.trim();
+            assert!(!(t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit())), "纯数字独行: {t}\nmd:\n{md}");
+        }
     }
 }
