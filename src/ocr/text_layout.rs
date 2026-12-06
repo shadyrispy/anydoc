@@ -150,8 +150,9 @@ fn table_page(lines: &[&OcrLine], height: f32) -> bool {
     if lines.len() < 3 {
         return false;
     }
-    let mut ys: Vec<f32> = lines.iter().map(|line| y_range(line).0).collect();
-    ys.sort_by(|a, b| cmp(*a, *b));
+    // det 输出顺序不保证按 y 递增，聚带前先排序。
+    let mut rows: Vec<&OcrLine> = lines.to_vec();
+    rows.sort_by(|a, b| cmp(y_range(a).0, y_range(b).0));
     let mut multi_cell_bands = 0;
     let mut band: Vec<&OcrLine> = Vec::new();
     let mut previous_y = 0.0;
@@ -169,7 +170,7 @@ fn table_page(lines: &[&OcrLine], height: f32) -> bool {
         }
         band.clear();
     };
-    for line in lines.iter() {
+    for line in rows.iter() {
         let y = y_range(line).0;
         if !band.is_empty() && y > previous_y + 0.5 * height {
             flush(&mut band, &mut multi_cell_bands);
