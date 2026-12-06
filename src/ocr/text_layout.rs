@@ -32,8 +32,18 @@ pub fn to_markdown(lines: &[OcrLine], page_width: f32, page_height: f32) -> Stri
     }
     let height = median_height(&lines);
 
+    let height = median_height(&lines);
+    // 有线表格页：大量行带内有多条远隔格（每个 y 左右都有格）。表格的列缝
+    // 与双栏栏缝同形（窄、居中、无行跨越），逐条缝隙判别会按下葫芦浮起瓢——
+    // 拒掉合计列的缝，产品 B/C 之间的缝又冒出来。页面级判定：多格带 ≥ 3 条
+    // 即整页按表格处理——不做栏拆分，行带内以 	 连接、行间不并段。
+    // 真双栏正文页的多格带至多一两条（标题+副题、跨栏元素）。
+    let table_mode = table_page(&lines, height);
+
     let mut blocks: Vec<String> = Vec::new();
-    match gutter(&lines, page_width, page_height) {
+    // 表格页不做栏拆分，直接整页单栏（行带渲染）。
+    let split = if table_mode { None } else { gutter(&lines, page_width, page_height) };
+    match split {
         Some(split) => {
             let mut left: Vec<&OcrLine> = Vec::new();
             let mut right: Vec<&OcrLine> = Vec::new();
@@ -46,13 +56,13 @@ pub fn to_markdown(lines: &[OcrLine], page_width: f32, page_height: f32) -> Stri
             }
             for mut column in [left, right] {
                 if !column.is_empty() {
-                    blocks.push(column_rows(&mut column, height));
+                    blocks.push(column_rows(&mut column, height, table_mode));
                 }
             }
         }
         None => {
             let mut column = lines.clone();
-            blocks.push(column_rows(&mut column, height));
+            blocks.push(column_rows(&mut column, height, table_mode));
         }
     }
     if blocks.is_empty() {
@@ -72,6 +82,10 @@ pub fn to_markdown(lines: &[OcrLine], page_width: f32, page_height: f32) -> Stri
 pub fn column_split(lines: &[OcrLine], page_width: f32, page_height: f32) -> Option<f32> {
     let lines: Vec<&OcrLine> = lines.iter().filter(|line| !line.text.trim().is_empty()).collect();
     if lines.is_empty() {
+        return None;
+    }
+    // 表格页没有"栏"：assemble 的 form_mode 也要看到 None。
+    if table_page(&lines, median_height(&lines)) {
         return None;
     }
     gutter(&lines, page_width, page_height.max(1.0))
@@ -209,7 +223,7 @@ struct Row {
 
 /// Renders one column: rows sorted by y, split into row bands, one line per
 /// band; wrapped lines of the same paragraph are joined into one line.
-fn column_rows(column: &mut [&OcrLine], height: f32) -> String {
+fn column_rows(column: &mut [&OcrLine], height: f32, table_mode: bool) -> String {
     column.sort_by(|a, b| cmp(y0(a), y0(b)).then_with(|| cmp(x0(a), x0(b))));
 
     let mut rows: Vec<Row> = Vec::new();
@@ -220,13 +234,13 @@ fn column_rows(column: &mut [&OcrLine], height: f32) -> String {
         // otherwise it shares the band (cells, a title with its subtitle).
         if !band.is_empty() && y0(line) > previous_y + 0.5 * height {
             let mut finished = std::mem::take(&mut band);
-            rows.push(render_band(&mut finished, height));
+            rows.push(render_band(&mut finished, height, table_mode));
         }
         previous_y = y0(line);
         band.push(line);
     }
     if !band.is_empty() {
-        rows.push(render_band(&mut band, height));
+        rows.push(render_band(&mut band, height, table_mode));
     }
     join_wrapped_rows(rows, height)
 }
@@ -355,7 +369,7 @@ fn join_text(acc: &mut String, next: &str) {
 }
 
 /// Renders one row band left to right, `\t` between far-apart cells.
-fn render_band(band: &mut [&OcrLine], height: f32) -> Row {
+fn render_band(band: &mut [&OcrLine], height: f32, table_mode: bool) -> Row {
     band.sort_by(|a, b| cmp(x0(a), x0(b)));
 
     let mut row = String::new();
@@ -364,7 +378,10 @@ fn render_band(band: &mut [&OcrLine], height: f32) -> Row {
     for line in band.iter() {
         if let Some(previous) = previous_x1 {
             let (x0, _) = x_range(line);
-            let separator = if x0 - previous > 4.0 * height {
+            // 表格模式下列间隙按 1.2 倍行高切（有线表格的列间隙只有
+            // 1.5-2 倍行高，4 倍是给多栏表单的）；正文模式维持 4 倍。
+            let tab_gap = if table_mode { 1.2 } else { 4.0 } * height;
+            let separator = if x0 - previous > tab_gap {
                 has_tab = true;
                 '\t'
             } else {
@@ -561,13 +578,24 @@ mod tests {
             line("270", 752.0, 1283.0, 825.0, 1341.0),
             line("780", 968.0, 1283.0, 1049.0, 1339.0),
         ];
-        let md = to_markdown(&lines, 1240.0, 1754.0);
+        // det 实际输出顺序是 NMS 序不是阅读序；打乱后必须仍按行带渲染。
+        let mut shuffled = lines.clone();
+        shuffled.reverse();
+        for md in [to_markdown(&lines, 1240.0, 1754.0), to_markdown(&shuffled, 1240.0, 1754.0)] {
+            assert_table_rows(&md);
+        }
+    }
+
+    fn assert_table_rows(md: &str) {
         // 每个月份行必须带上自己的合计值；表头带"合计"。
         for (row, total) in [("一月", "670"), ("二月", "690"), ("三月", "720"), ("四月", "720"), ("五月", "760"), ("六月", "780")] {
             let row_line = md.lines().find(|l| l.contains(row)).unwrap_or_else(|| panic!("{row} missing in:\n{md}"));
             assert!(row_line.contains(total), "{row} 行缺合计 {total}: {row_line}");
         }
         assert!(md.contains("合计"), "表头缺合计列:\n{md}");
+        // 表头行带必须完整收齐 5 格，行带不得拦腰截断。
+        let header = md.lines().find(|l| l.contains("合计")).unwrap_or_default();
+        assert!(header.contains("产品A") && header.contains("产品B") && header.contains("产品C") && header.contains("月份"), "表头行带不完整: {header}");
         // 拆行 remnants 不允许：单独成行的纯数字
         for l in md.lines() {
             let t = l.trim();
