@@ -72,6 +72,9 @@ fn main() -> ExitCode {
     }
     if std::env::var_os("PDFIUM_LIB_PATH").is_none() {
         for candidate in [
+            // anydoc-importer deb 布局（私有 so 按 FHS 放包的 lib 目录）
+            "/usr/lib/anydoc-importer/libpdfium.so",
+            // ocrscan deb 旧布局，兼容
             "/usr/lib/ocrscan/lib/libpdfium.so",
             "./lib/libpdfium.so",
         ] {
