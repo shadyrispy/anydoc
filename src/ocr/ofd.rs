@@ -167,7 +167,10 @@ fn render_page_text(blocks: &[crate::model::Block]) -> String {
         return String::new();
     }
     let document = Document { blocks: blocks.to_vec(), notes: Vec::new(), assets: Vec::new() };
-    crate::render::markdown::document_to_markdown(&document)
+    let markdown = crate::render::markdown::document_to_markdown(&document);
+    // 源文档里括号常是半角（生产方版式决定），中文语境下统一还原为
+    // 全角，与 OCR 通路的标点行为一致（restore 的配对判断在整篇上做）。
+    crate::ocr::assemble::restore_cjk_punct(&markdown)
 }
 
 #[cfg(test)]

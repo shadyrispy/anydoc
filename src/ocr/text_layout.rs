@@ -189,7 +189,11 @@ fn join_wrapped_rows(rows: Vec<Row>, height: f32) -> String {
     let form_like = rows.iter().any(|row| row.has_tab)
         || colon_rows * 5 >= rows.len() * 2;
     if form_like {
-        return rows.into_iter().map(|row| row.text).collect::<Vec<_>>().join("\n");
+        return rows
+            .into_iter()
+            .map(|row| crate::ocr::assemble::restore_cjk_punct(&row.text))
+            .collect::<Vec<_>>()
+            .join("\n");
     }
 
     let col_left = rows.iter().map(|row| row.x0).fold(f32::INFINITY, f32::min);
@@ -235,7 +239,13 @@ fn join_wrapped_rows(rows: Vec<Row>, height: f32) -> String {
     if let Some(acc) = pending {
         lines.push(acc.text);
     }
-    lines.join("\n")
+    // 行拼接（含跨列合并）后统一再还原一次：右括号与下一字段分属
+    // 不同 OCR 行时（“）： 经手人”），行内还原看不到配对。
+    lines
+        .into_iter()
+        .map(|l| crate::ocr::assemble::restore_cjk_punct(&l))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// 行尾是否为"句子还没完"的软标点（逗号、顿号）。
@@ -301,6 +311,9 @@ fn render_band(band: &mut [&OcrLine], height: f32) -> Row {
         row.push_str(&crate::ocr::assemble::normalize_line(&line.text));
         previous_x1 = Some(x_range(line).1);
     }
+    // 括号与文字常分属两个 OCR 行对象，行内还原时配对信息不足；带拼接
+    // 完整行后再还原一次（“( 一）” → “（一）”并去空格）。
+    let row = crate::ocr::assemble::restore_cjk_punct(&row);
     let (x0, x1) = min_max(band.iter().flat_map(|line| [x_range(line).0, x_range(line).1]));
     let (y0, y1) = min_max(band.iter().flat_map(|line| [y_range(line).0, y_range(line).1]));
     Row { text: row, x0, x1, y0, y1, has_tab }
@@ -370,6 +383,18 @@ fn cmp(a: f32, b: f32) -> Ordering {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn paren_list_line_passes_through_normalize() {
+        let line = crate::ocr::OcrLine {
+            text: "( 一）接受渔业执法检查时出示；".into(),
+            confidence: 0.99,
+            quad: [[20.0, 100.0], [200.0, 100.0], [200.0, 112.0], [20.0, 112.0]],
+        };
+        let md = to_markdown(&[line], 210.0, 297.0);
+        println!(" paren-out={md:?}");
+        assert!(md.contains("（一）"), "paren not restored: {md}");
+    }
+
     use super::*;
     use crate::ocr::OcrLine;
 

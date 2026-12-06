@@ -198,6 +198,8 @@ fn assemble_prose(pages: &[PageLines], layout: &layout::Layout) -> Vec<(u32, Str
 /// Joins the lines of one paragraph: no space between CJK characters, one
 /// space where Latin words were separated by a line break, and nothing after a
 /// hyphen already at the break (the layout pipeline dehyphenates first).
+/// 合并完成后跑一遍 `restore_cjk_punct`：括号和它的文字常分属两个 OCR
+/// 行对象（“( ”行尾 + “一）…”行首），行内还原时配对信息不足。
 fn join_lines(lines: &[&str]) -> String {
     let mut out = String::new();
     for line in lines {
@@ -212,7 +214,7 @@ fn join_lines(lines: &[&str]) -> String {
         }
         out.push_str(line);
     }
-    out
+    restore_cjk_punct(&out)
 }
 
 fn is_cjk(c: char) -> bool {
@@ -347,15 +349,37 @@ fn normalize_spaces(text: &str) -> String {
                     i += 1;
                     continue;
                 }
+                // 汉字与数字之间的空格：中文文档的识别器常在"原则上为 5年"
+                // 这类边界插空格，文字层没有；中文语境下数字紧贴汉字。
+                if (is_cjk_char(l) && r.is_ascii_digit())
+                    || (l.is_ascii_digit() && is_cjk_char(r))
+                {
+                    i += 1;
+                    continue;
+                }
             }
         }
         result.push(chars[i]);
         i += 1;
     }
-    // OCR 常把中文全角标点识成半角；当紧邻字符是中文时还原全角。
-    let mut fixed = String::with_capacity(result.len());
-    let chars: Vec<char> = result.chars().collect();
-    for (i, ch) in chars.iter().copied().enumerate() {
+    // OCR 常把中文全角标点识成半角；还原规则见 `restore_cjk_punct`。
+    let fixed = restore_cjk_punct(&result);
+    fixed.trim().to_string()
+}
+
+/// 把 OCR 识成半角的中文标点还原成全角。两个触发条件：
+/// - 紧邻字符是中文；
+/// - “( 一）”式列表项：半角左括号后跟一个空格再接中文，且文本里
+///   存在配对的全角右括号——左括号还原成全角并去掉那个空格。
+/// 抽成独立函数供行拼接（`render_band`/`join_lines`）合并多行后
+/// 再次调用：括号和它的文字常分属两个 OCR 行对象。
+pub(crate) fn restore_cjk_punct(text: &str) -> String {
+    let mut fixed = String::with_capacity(text.len());
+    let chars: Vec<char> = text.chars().collect();
+    let has_full_close = chars.contains(&'）') || chars.contains(&')');
+    let mut i = 0usize;
+    while i < chars.len() {
+        let ch = chars[i];
         let replacement = match ch {
             ';' => Some('；'),
             ':' => Some('：'),
@@ -370,13 +394,61 @@ fn normalize_spaces(text: &str) -> String {
             .checked_sub(1)
             .is_some_and(|j| is_cjk_char(chars[j]))
             || chars.get(i + 1).is_some_and(|c| is_cjk_char(*c));
-        if let (Some(full), true) = (replacement, cjk_neighbor) {
+        if ch == '（' && chars.get(i + 1) == Some(&' ') {
+            // 全角左括号后的空格同样是识别噪声（“（二） 办理”）。
+            fixed.push('（');
+            i += 1;
+        } else if let (Some(full), true) = (replacement, cjk_neighbor) {
             fixed.push(full);
+        } else if ch == '(' && has_full_close {
+            fixed.push('（');
+            if chars.get(i + 1) == Some(&' ') {
+                i += 1;
+                // “（四 ）”式：数字与右括号之间的空格一并去掉。
+                if matches!(chars.get(i + 1), Some(&'）') | Some(&')'))
+                    && chars.get(i).is_some_and(|c| c.is_ascii_digit() || is_cjk_char(*c))
+                {
+                    i += 1;
+                }
+            }
+        } else if ch == '（' && chars.get(i + 1) == Some(&' ') {
+            // 全角左括号后的空格同样是识别噪声（“（二） 办理”）。
+            fixed.push('（');
+            i += 1;
         } else {
             fixed.push(ch);
         }
+        i += 1;
     }
-    fixed.trim().to_string()
+    // 括号内外的贴身空格都是识别噪声：
+    // “（二） 办理” → “（二）办理”；“（四 ）” → “（四）”；
+    // “1. 兽药”列表编号后的空格在中文语境同样紧凑化（文字层无空格）。
+    let mut out = String::with_capacity(fixed.len());
+    let seq: Vec<char> = fixed.chars().collect();
+    for (i, ch) in seq.iter().copied().enumerate() {
+        if ch == ' ' && i > 0 {
+            let left = seq[i - 1];
+            let right = seq.get(i + 1).copied();
+            // 右括号（全/半角）之后、下一个汉字之前
+            if matches!(left, '）' | ')') && right.is_some_and(|c| is_cjk_char(c)) {
+                continue;
+            }
+            // 汉字与右括号之间（“（四 ）”）
+            if is_cjk_char(left) && matches!(right, Some('）') | Some(')')) {
+                continue;
+            }
+            // 列表编号 “1. 兽药”：数字点之后、汉字之前的空格
+            if left == '.'
+                && i >= 2
+                && seq[i - 2].is_ascii_digit()
+                && right.is_some_and(|c| is_cjk_char(c))
+            {
+                continue;
+            }
+        }
+        out.push(ch);
+    }
+    out
 }
 
 fn is_cjk_char(c: char) -> bool {
@@ -509,10 +581,11 @@ mod tests {
         let out = assemble(&pages);
         let text = &out[0].1;
         assert!(!text.lines().any(|l| l.trim() == "1"), "folio kept: {text}");
-        // 字间空格（OCR 噪声）被去掉，但数字与中文之间的空格保留。
+        // 字间空格（OCR 噪声）被去掉；数字与中文之间的空格也去掉
+        // （中文文档文字层数字紧贴汉字，OCR 侧对齐）。
         assert!(text.contains("存根"), "intra-CJK space not removed: {text}");
-        assert!(text.contains("编号 2024 字 75 号"), "digit spacing changed: {text}");
-        assert!(text.contains("工期 90 天"), "intra-CJK space not removed: {text}");
+        assert!(text.contains("编号2024字75号"), "digit spacing not removed: {text}");
+        assert!(text.contains("工期90天"), "digit spacing not removed: {text}");
         let left = text.find("存根").unwrap();
         let right = text.find("核准证书").unwrap();
         assert!(left < right, "columns not separated: {text}");
@@ -521,7 +594,7 @@ mod tests {
     #[test]
     fn normalize_spaces_removes_cjk_gaps_only() {
         assert_eq!(normalize_spaces("存 根"), "存根");
-        assert_eq!(normalize_spaces("占掘路位置 花园路 工 期 90 天"), "占掘路位置花园路工期 90 天");
+        assert_eq!(normalize_spaces("占掘路位置 花园路 工 期 90 天"), "占掘路位置花园路工期90天");
         assert_eq!(normalize_spaces("4. 1 理解组织"), "4.1 理解组织");
         assert_eq!(normalize_spaces("GJB 5000 军用软件"), "GJB 5000 军用软件");
         assert_eq!(normalize_spaces("编号：（2024）"), "编号：（2024）");
@@ -540,5 +613,17 @@ mod tests {
         assert!(!looks_like_folio("第 3 章 总则"));
         assert!(!looks_like_folio("2024 年"));
         assert!(!looks_like_folio("合计 20"));
+    }
+}
+
+#[cfg(test)]
+mod paren_tests {
+    use super::*;
+    #[test]
+    fn paren_list_items_restore() {
+        println!("A={:?}", normalize_spaces("( 一）接受渔业执法检查时出示；"));
+        println!("B={:?}", normalize_spaces("(二）样品封签不完整"));
+        println!("C={:?}", normalize_spaces("（附件1) 和兽药样品封签"));
+        println!("D={:?}", normalize_spaces("〔2023〕3号) 有关规定"));
     }
 }
