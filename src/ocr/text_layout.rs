@@ -84,9 +84,10 @@ pub fn column_split(lines: &[OcrLine], page_width: f32, page_height: f32) -> Opt
     if lines.is_empty() {
         return None;
     }
-    // 表格页没有"栏"：assemble 的 form_mode 也要看到 None。
+    // 表格页按行带渲染（见 to_markdown 的 table_mode），仍要走 assemble 的
+    // form 路径——prose 路径的段落合并会把行带重新并段。返回占位中点。
     if table_page(&lines, median_height(&lines)) {
-        return None;
+        return Some(0.5 * page_width);
     }
     gutter(&lines, page_width, page_height.max(1.0))
 }
