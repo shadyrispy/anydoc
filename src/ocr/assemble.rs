@@ -371,6 +371,7 @@ fn normalize_spaces(text: &str) -> String {
 /// - 紧邻字符是中文；
 /// - “( 一）”式列表项：半角左括号后跟一个空格再接中文，且文本里
 ///   存在配对的全角右括号——左括号还原成全角并去掉那个空格。
+///
 /// 抽成独立函数供行拼接（`render_band`/`join_lines`）合并多行后
 /// 再次调用：括号和它的文字常分属两个 OCR 行对象。
 pub(crate) fn restore_cjk_punct(text: &str) -> String {
@@ -430,7 +431,7 @@ pub(crate) fn restore_cjk_punct(text: &str) -> String {
             let left = seq[i - 1];
             let right = seq.get(i + 1).copied();
             // 右括号（全/半角）之后、下一个汉字之前
-            if matches!(left, '）' | ')') && right.is_some_and(|c| is_cjk_char(c)) {
+            if matches!(left, '）' | ')') && right.is_some_and(is_cjk_char) {
                 continue;
             }
             // 汉字与右括号之间（“（四 ）”）
@@ -441,7 +442,7 @@ pub(crate) fn restore_cjk_punct(text: &str) -> String {
             if left == '.'
                 && i >= 2
                 && seq[i - 2].is_ascii_digit()
-                && right.is_some_and(|c| is_cjk_char(c))
+                && right.is_some_and(is_cjk_char)
             {
                 continue;
             }

@@ -31,8 +31,6 @@ pub fn to_markdown(lines: &[OcrLine], page_width: f32, page_height: f32) -> Stri
         return String::new();
     }
     let height = median_height(&lines);
-
-    let height = median_height(&lines);
     // 有线表格页：大量行带内有多条远隔格（每个 y 左右都有格）。表格的列缝
     // 与双栏栏缝同形（窄、居中、无行跨越），逐条缝隙判别会按下葫芦浮起瓢——
     // 拒掉合计列的缝，产品 B/C 之间的缝又冒出来。页面级判定：多格带 ≥ 3 条
@@ -171,7 +169,7 @@ fn table_page(lines: &[&OcrLine], height: f32) -> bool {
     let mut multi_cell_bands = 0;
     let mut band: Vec<&OcrLine> = Vec::new();
     let mut previous_y = 0.0;
-    let mut flush = |band: &mut Vec<&OcrLine>, count: &mut u32| {
+    let flush = |band: &mut Vec<&OcrLine>, count: &mut u32| {
         if band.len() >= 2 && band_has_far_cells(band, height) {
             // 格必须窄：双栏正文的栏行占页宽的 1/3 以上，表格格远小于此。
             // （two_columns 形态的 fixture 左栏行宽 0.35 页宽，据此排除。）

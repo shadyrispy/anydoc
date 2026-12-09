@@ -109,13 +109,13 @@ fn origin_ext(origin_part: &str) -> Option<&'static str> {
 }
 
 fn document_to_markdown_rc(doc: &Document, rc: &Ctx<'_>) -> String {
-    let mut parts: Vec<String> = doc.blocks.iter().filter_map(|b| render_block(b, &rc)).collect();
+    let mut parts: Vec<String> = doc.blocks.iter().filter_map(|b| render_block(b, rc)).collect();
     let mut rendered_defs: HashSet<usize> = HashSet::new();
     let mut ordered: Vec<(&Note, usize)> =
         doc.notes.iter().filter_map(|n| rc.nums.get(&n.id).map(|&num| (n, num))).collect();
     ordered.sort_by_key(|(_, num)| *num);
     for (note, num) in ordered {
-        let body = render_blocks(&note.blocks, &rc);
+        let body = render_blocks(&note.blocks, rc);
         if body.is_empty() {
             continue;
         }
