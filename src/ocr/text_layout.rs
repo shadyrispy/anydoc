@@ -147,6 +147,13 @@ fn gutter(lines: &[&OcrLine], page_width: f32, page_height: f32) -> Option<f32> 
             continue;
         }
         let gap = right - left;
+        // 表格单元格之间只有 padding 缝（约 0.5-0.9 倍行高），栏缝才会
+        // 达到 1 倍行高以上。窄缝当栏缝会让表格右列被整列搬到最后
+        // （14pt real_table 样本实测：det 把"名称+内容"并成一条长行，
+        // table_page 的窄格均值判据失效，右列被 gutter 拆走）。
+        if gap < height {
+            continue;
+        }
         if best.is_none_or(|(best_gap, _)| gap > best_gap) {
             best = Some((gap, mid));
         }
@@ -156,43 +163,90 @@ fn gutter(lines: &[&OcrLine], page_width: f32, page_height: f32) -> Option<f32> 
 
 /// 页面上"多格行带"（表格数据行）够多时返回 true。
 ///
-/// 按 y 聚成行带后，统计含 ≥2 条远隔格（间隙 > 4 倍行高，同 render_band
-/// 的 \t 判据）的行带数。有线表格每条数据行都是一个多格带；真双栏正文的
-/// 行带内只有一条连续文本。阈值 3：表头 + 两条数据行，低于此不当地表格页。
+/// 两条证据，任一成立即是表格页：
+/// 1. ≥3 条行带含远隔格，且格宽相对行带够窄（原有判据）；
+/// 2. ≥3 条行带在同一 x 处有窄格（宽 ≤ 2 倍行高）——序号/数量/金额列。
+///    det 常把"标签+内容"并成一条长行，此时带内平均格宽被长格拉高，
+///    判据 1 失效；竖向对齐的窄格列则是更硬的表格证据（双栏正文的栏行
+///    远宽于 2 倍行高，不会形成窄格列）。
 fn table_page(lines: &[&OcrLine], height: f32) -> bool {
     if lines.len() < 3 {
         return false;
     }
-    // det 输出顺序不保证按 y 递增，聚带前先排序。
-    let mut rows: Vec<&OcrLine> = lines.to_vec();
-    rows.sort_by(|a, b| cmp(y_range(a).0, y_range(b).0));
+    let bands = row_bands(lines, height);
+
     let mut multi_cell_bands = 0;
-    let mut band: Vec<&OcrLine> = Vec::new();
-    let mut previous_y = 0.0;
-    let flush = |band: &mut Vec<&OcrLine>, count: &mut u32| {
+    let mut narrow_cells: Vec<(f32, usize)> = Vec::new();
+    for (index, band) in bands.iter().enumerate() {
         if band.len() >= 2 && band_has_far_cells(band, height) {
             // 格必须窄：双栏正文的栏行占页宽的 1/3 以上，表格格远小于此。
             // （two_columns 形态的 fixture 左栏行宽 0.35 页宽，据此排除。）
-            let avg_cell_width = band.iter().map(|cell| {
-                let (x0, x1) = x_range(cell);
-                x1 - x0
-            }).sum::<f32>() / band.len() as f32;
+            let avg_cell_width = band
+                .iter()
+                .map(|cell| {
+                    let (x0, x1) = x_range(cell);
+                    x1 - x0
+                })
+                .sum::<f32>()
+                / band.len() as f32;
             if avg_cell_width <= 0.25 * band_width(band) {
-                *count += 1;
+                multi_cell_bands += 1;
             }
         }
-        band.clear();
-    };
-    for line in rows.iter() {
+        for cell in band {
+            let (x0, x1) = x_range(cell);
+            if x1 - x0 <= 2.0 * height {
+                narrow_cells.push((x0, index));
+            }
+        }
+    }
+    if multi_cell_bands >= 3 {
+        return true;
+    }
+    // 窄格列：同一 x 附近（±0.5 行高）在 ≥3 条不同行带出现。
+    narrow_cells.sort_by(|a, b| cmp(a.0, b.0));
+    let mut group: Vec<usize> = Vec::new();
+    let mut group_x = f32::NAN;
+    for (x0, band) in narrow_cells {
+        if group.is_empty() || x0 - group_x <= 0.5 * height {
+            if group.is_empty() {
+                group_x = x0;
+            }
+            if group.last() != Some(&band) {
+                group.push(band);
+            }
+        } else {
+            if group.len() >= 3 {
+                return true;
+            }
+            group.clear();
+            group.push(band);
+            group_x = x0;
+        }
+    }
+    group.len() >= 3
+}
+
+/// 按 y 把行聚成行带（同一水平线上的格/标题与副题）。
+fn row_bands<'a>(lines: &[&'a OcrLine], height: f32) -> Vec<Vec<&'a OcrLine>> {
+    // det 输出顺序不保证按 y 递增，聚带前先排序。
+    let mut rows: Vec<&OcrLine> = lines.to_vec();
+    rows.sort_by(|a, b| cmp(y_range(a).0, y_range(b).0));
+    let mut bands: Vec<Vec<&OcrLine>> = Vec::new();
+    let mut band: Vec<&OcrLine> = Vec::new();
+    let mut previous_y = 0.0;
+    for line in rows {
         let y = y_range(line).0;
         if !band.is_empty() && y > previous_y + 0.5 * height {
-            flush(&mut band, &mut multi_cell_bands);
+            bands.push(std::mem::take(&mut band));
         }
         previous_y = y;
         band.push(line);
     }
-    flush(&mut band, &mut multi_cell_bands);
-    multi_cell_bands >= 3
+    if !band.is_empty() {
+        bands.push(band);
+    }
+    bands
 }
 
 /// 行带的整体宽度（min x0 到 max x1）。
@@ -240,6 +294,15 @@ fn column_rows(column: &mut [&OcrLine], height: f32, table_mode: bool) -> String
     }
     if !band.is_empty() {
         rows.push(render_band(&mut band, height, table_mode));
+    }
+    if table_mode {
+        // 表格页每个行带就是一行数据：竖向重复的窄列（数量/序号）绝不能
+        // 按折行续行合并，否则整列会被黏成一行。
+        return rows
+            .into_iter()
+            .map(|row| crate::ocr::assemble::restore_cjk_punct(&row.text))
+            .collect::<Vec<_>>()
+            .join("\n");
     }
     join_wrapped_rows(rows, height)
 }
@@ -533,6 +596,36 @@ mod tests {
         let rows: Vec<&str> = md.lines().collect();
         assert_eq!(rows.len(), 2, "table rows must stay separate: {md}");
         assert!(rows[0].contains('\t') && rows[1].contains('\t'), "{md}");
+    }
+
+    // 14pt real_table 实测：det 把"标签+内容"并成一条长行后，table_page 的
+    // 窄格均值判据失效；单元格 padding 缝（10.5pt < 行高 19.6pt）曾被当作
+    // 栏缝，右列"数量 1 3 90 1"被整列搬到页尾并黏成一行。
+    #[test]
+    fn table_cell_seam_is_not_a_column_gutter() {
+        let lines = vec![
+            line("项目内容", 69.0, 198.4, 135.5, 252.8),
+            line("数量", 299.9, 198.4, 327.9, 252.8),
+            line("名称北太平庄中压线改造", 69.0, 298.4, 233.5, 352.8),
+            line("1", 299.9, 298.4, 306.5, 352.8),
+            line("位置花园路、马甸东路", 69.0, 396.3, 219.5, 450.7),
+            line("3", 299.9, 396.3, 306.5, 450.7),
+            line("期限90天", 69.0, 496.3, 138.1, 550.7),
+            line("90", 299.9, 496.3, 313.1, 550.7),
+            line("单位北京市燃气集团有限责任公司", 69.0, 594.2, 289.4, 648.6),
+            line("1", 299.9, 594.2, 306.5, 648.6),
+        ];
+        let md = to_markdown(&lines, 1653.0, 2339.0);
+        let rows: Vec<&str> = md.lines().filter(|l| !l.trim().is_empty()).collect();
+        assert_eq!(rows.len(), 5, "table rows must not split/merge:\n{md}");
+        assert!(rows[0].contains("项目内容") && rows[0].contains("数量"), "{md}");
+        for (row, cell) in [("名称", "1"), ("位置", "3"), ("期限", "90"), ("单位", "1")] {
+            let l = rows
+                .iter()
+                .find(|l| l.contains(row))
+                .unwrap_or_else(|| panic!("{row} missing:\n{md}"));
+            assert!(l.trim_end().ends_with(cell), "{row} 行缺尾格 {cell}: {l}\n{md}");
+        }
     }
 
     // real_table.pdf（anydoc-ocr golden 样本）实测 det 输出：全页有线表格被
