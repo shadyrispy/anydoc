@@ -623,6 +623,14 @@ pub(crate) fn collect_files(root: &Path, out: &mut Vec<PathBuf>) {
         let Ok(file_type) = entry.file_type() else {
             continue;
         };
+        // macOS/Windows 的元数据（._*、.DS_Store、Thumbs.db）不是页面；
+        // 隐藏目录（.git 等）也不该被递归扫描。否则一个 ._page.png 会让
+        // 整个页面目录的批处理失败。
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with('.') || name.eq_ignore_ascii_case("Thumbs.db") {
+            continue;
+        }
         if file_type.is_dir() {
             collect_files(&path, out);
         } else if file_type.is_file() && supported(&path) {
@@ -689,5 +697,37 @@ mod natural_order_tests {
         let mut names = ["page_10.png", "page_2.png", "page_back.png"];
         names.sort_by(|a, b| natural_cmp(a, b));
         assert_eq!(names, ["page_2.png", "page_10.png", "page_back.png"]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn collect_files_skips_hidden_and_metadata_entries() {
+        let dir = std::env::temp_dir().join(format!(
+            "anydoc-collect-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        for name in ["page-1.png", "._page-1.png", ".DS_Store", "Thumbs.db", "notes.txt"] {
+            std::fs::write(dir.join(name), b"x").unwrap();
+        }
+        std::fs::write(dir.join("sub/page-2.png"), b"x").unwrap();
+        std::fs::write(dir.join("sub/.hidden.png"), b"x").unwrap();
+        let mut out = Vec::new();
+        collect_files(&dir, &mut out);
+        let mut names: Vec<String> = out
+            .iter()
+            .map(|p| p.strip_prefix(&dir).unwrap().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        assert_eq!(names, vec!["page-1.png", "sub/page-2.png"]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

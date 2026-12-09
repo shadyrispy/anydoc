@@ -407,7 +407,11 @@ fn is_heading_like(text: &str) -> bool {
             return false;
         }
     }
-    if i >= chars.len() || !chars[i].is_whitespace() {
+    if i >= chars.len() {
+        return false;
+    }
+    // 标题文字可以紧跟编号（"4.1理解组织及其环境"），也可以是空白分隔。
+    if !chars[i].is_whitespace() && !is_cjk(&chars[i].to_string()) {
         return false;
     }
     dots > 0 || digits <= 2
@@ -879,4 +883,13 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn heading_like_accepts_no_space_after_clause_number() {
+        assert!(is_heading_like("4.1理解组织及其环境"));
+        assert!(is_heading_like("4 组织环境"));
+        assert!(is_heading_like("附录 A 资料性附录"));
+        assert!(!is_heading_like("2024年5月18日发布"));
+        assert!(!is_heading_like("本标准适用于各类组织。"));
+    }
+
 }
