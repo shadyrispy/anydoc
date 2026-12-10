@@ -1,4 +1,4 @@
-//! Prints per-page OFD blocks/assets for the sample files given on the command line.
+//! Prints per-page OFD line/assets counts for the sample files given on the command line.
 fn main() {
     for path in std::env::args().skip(1) {
         let bytes = match std::fs::read(&path) {
@@ -14,9 +14,9 @@ fn main() {
                 for page in pages {
                     let bytes: Vec<usize> = page.assets.iter().map(|a| a.bytes.len()).collect();
                     println!(
-                        "  page {}: blocks={} assets={:?}",
+                        "  page {}: lines={} assets={:?}",
                         page.index,
-                        page.blocks.len(),
+                        page.lines.len(),
                         bytes
                     );
                 }

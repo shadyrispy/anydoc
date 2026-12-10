@@ -163,7 +163,7 @@ fn parse_pages_image_page_has_asset() {
     assert!(!image.assets[0].bytes.is_empty(), "image bytes must be retained");
     assert_eq!(image.assets[0].media_type, "image/png");
     assert!(text.assets.is_empty(), "text page must not carry assets");
-    assert!(!text.blocks.is_empty(), "text page must produce blocks");
+    assert!(!text.lines.is_empty(), "text page must produce lines");
     assert_eq!(image.images.len(), 1, "image page must carry one placement");
     assert_eq!(image.images[0].asset, 0);
     let quad = image.images[0].quad;

@@ -12,7 +12,7 @@ use ofdsdk::parts::page::Page;
 use ofdsdk::schemas::page::ImageObject;
 use ofdsdk::schemas::res::ResContentChoice;
 
-use crate::model::{Asset, AssetId, Block, ImageSource, Inline};
+use crate::model::{Asset, AssetId};
 
 /// Media table row: shared bytes (a seal/background image referenced on many
 /// pages or layers must not be deep-copied per reference), MIME, origin part.
@@ -147,9 +147,9 @@ impl MediaFilePart for ofdsdk::parts::public_res_media_file::PublicResMediaFile 
     }
 }
 
-/// Add the image referenced by `im` to `assets` and append an image
-/// paragraph to `blocks`. Missing/unknown resources are skipped (logged at
-/// debug): a broken reference must not fail the whole document.
+/// Adds the image referenced by `im` to `assets` and returns its id.
+/// Missing/unknown resources are skipped (logged at debug): a broken
+/// reference must not fail the whole document.
 ///
 /// `page_table` is built once per page by the caller — rebuilding it per
 /// `ImageObject` would re-clone every page resource per image.
@@ -158,7 +158,6 @@ pub(crate) fn collect_page_image(
     page_table: &MediaTable,
     doc_table: &MediaTable,
     assets: &mut Vec<Asset>,
-    blocks: &mut Vec<Block>,
 ) -> Option<usize> {
     let found = page_table
         .get(&im.resource_id)
@@ -172,18 +171,10 @@ pub(crate) fn collect_page_image(
 
     // Deduplicate: the same resource may be referenced on several layers.
     if let Some(existing) = assets.iter().position(|a| a.origin_part == origin) {
-        blocks.push(Block::Paragraph(vec![Inline::Image {
-            alt: String::new(),
-            source: ImageSource::Asset(AssetId(existing)),
-        }]));
         return Some(existing);
     }
 
     let id = AssetId(assets.len());
     assets.push(Asset { id, media_type: mime, origin_part: origin, bytes });
-    blocks.push(Block::Paragraph(vec![Inline::Image {
-        alt: String::new(),
-        source: ImageSource::Asset(id),
-    }]));
     Some(id.0)
 }

@@ -123,10 +123,12 @@ pub fn to_markdown_bytes(
     format: impl Into<Option<Format>>,
 ) -> Result<String, ConvertError> {
     let format = resolve_format(bytes, format.into())?;
-    // PDFs convert to Markdown directly (pdf-inspector) without passing
-    // through the document model.
-    if format == Format::Pdf {
-        return formats::pdf::to_markdown(bytes);
+    // PDF converts through pdf-inspector and OFD through the shared line
+    // layout; neither passes through the document model.
+    match format {
+        Format::Pdf => return formats::pdf::to_markdown(bytes),
+        Format::Ofd => return formats::ofd::to_markdown(bytes),
+        _ => {}
     }
     Ok(document_to_markdown(&to_document(bytes, format)?))
 }

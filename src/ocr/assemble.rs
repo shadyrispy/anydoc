@@ -74,7 +74,7 @@ pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
                         || !is_folio_in_margin(line, page.height)
                 })
                 .map(|line| OcrLine {
-                    text: normalize_line(&line.text),
+                    text: normalize_for(line.source, &line.text),
                     confidence: line.confidence,
                     quad: line.quad,
                     size: line.size,
@@ -507,10 +507,52 @@ fn median_line_height(pages: &[Vec<OcrLine>]) -> f32 {
 }
 
 fn normalize_dashes(text: &str) -> String {
-    // En dashes and horizontal bars stand in for a hyphen in some CJK font
-    // encodings; a doubled U+2014 is Chinese punctuation ("——"), so it is
-    // kept as authored.
-    text.replace(['\u{2013}', '\u{2015}'], "-")
+    // A doubled em dash or horizontal bar is Chinese punctuation ("——") and
+    // is kept, normalized to the standard pair; a single en dash or
+    // horizontal bar stands in for a hyphen in some CJK font encodings.
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        if matches!(c, '\u{2014}' | '\u{2015}') {
+            let mut run = 1;
+            while chars.peek().is_some_and(|n| matches!(n, '\u{2014}' | '\u{2015}')) {
+                chars.next();
+                run += 1;
+            }
+            if run >= 2 {
+                out.push_str("——");
+            } else if c == '\u{2015}' {
+                out.push('-');
+            } else {
+                out.push(c);
+            }
+        } else if c == '\u{2013}' {
+            out.push('-');
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Joins per-page Markdown into one document: pages in order, separated by a
+/// blank line, one trailing newline.
+pub(crate) fn join_pages(pages: Vec<(u32, String)>) -> String {
+    let mut out = String::new();
+    for (_, markdown) in pages {
+        let trimmed = markdown.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        out.push_str(trimmed);
+    }
+    if !out.is_empty() {
+        out.push('\n');
+    }
+    out
 }
 
 /// Full text normalization used by both assembly paths (and the single-image
@@ -519,11 +561,17 @@ pub(crate) fn normalize_line(text: &str) -> String {
     normalize_dashes(&normalize_spaces(text))
 }
 
-// Line cleaning is deliberately the same for both origins: a Chinese PDF's
-// text layer is not typographically faithful either (full-width brackets
-// come back ASCII, inter-character spaces are positional), so extraction and
-// recognition share one repair. Only the margin-folio heuristic is
-// recognition-specific.
+/// Per-line preparation before layout. A text layer keeps its authored
+/// spacing (OFD records explicit spaces) and only runs of whitespace are
+/// collapsed; recognition output takes the full repair, because its spaces
+/// are positional noise. PDF text layers arrive pre-normalized by their
+/// frontend, which sees pdf-inspector's inferred inter-item spaces.
+pub(crate) fn normalize_for(source: crate::layout::TextSource, text: &str) -> String {
+    match source {
+        crate::layout::TextSource::Ocr => normalize_line(text),
+        crate::layout::TextSource::TextLayer => crate::shared::text::collapse_ws(text),
+    }
+}
 
 #[cfg(test)]
 mod tests {
@@ -633,8 +681,10 @@ mod tests {
         // font encodings.
         assert_eq!(normalize_line("2017\u{2015}05\u{2013}18"), "2017-05-18");
         assert_eq!(normalize_line("GJB 9001C\u{2015}2017"), "GJB 9001C-2017");
-        // A doubled U+2014 is Chinese punctuation, not a hyphen.
+        // A doubled dash is Chinese punctuation, normalized to "——"; a
+        // single U+2014 in running text is kept.
         assert_eq!(normalize_line("——统一要求"), "——统一要求");
+        assert_eq!(normalize_line("\u{2015}\u{2015}《凤求凰》"), "——《凤求凰》");
         assert_eq!(normalize_line("策划\u{2014}实施\u{2014}检查"), "策划\u{2014}实施\u{2014}检查");
     }
 

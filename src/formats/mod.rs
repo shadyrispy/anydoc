@@ -25,7 +25,11 @@ pub fn parse(bytes: &[u8], format: Format) -> Result<Document, ConvertError> {
         Format::Docx => docx::parse(bytes),
         Format::Odt | Format::Ods | Format::Odp => odf::parse(bytes),
         Format::Pptx => pptx::parse(bytes),
-        Format::Ofd => ofd::parse(bytes),
+        // OFD converts directly to Markdown through the shared line layout
+        // (text layer and OCR alike); it has no document-model path.
+        Format::Ofd => Err(ConvertError::Unsupported(
+            "OFD converts directly to Markdown; use to_markdown or to_markdown_bytes".to_string(),
+        )),
         Format::Epub => epub::parse(bytes),
         Format::Rtf => rtf::parse(bytes),
         // RTF files wearing a .doc extension are common in the wild.

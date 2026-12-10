@@ -8,6 +8,8 @@
 mod media;
 mod text;
 
+pub(crate) use text::MM_TO_PT;
+
 use std::collections::HashMap;
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
@@ -22,7 +24,7 @@ use ofdsdk::schemas::page::{
 use ofdsdk::schemas::res::{CompositeGraphicUnit, ResContentChoice};
 
 use crate::error::ConvertError;
-use crate::model::{Asset, Block, Document, Inline};
+use crate::model::Asset;
 
 /// A document body in one OFD package: `doc_bodies[0]` is the main one.
 const MAX_DOCS: usize = 1;
@@ -622,13 +624,14 @@ pub struct PageImage {
     pub quad: [[f64; 2]; 4],
 }
 
-/// One page of an OFD package: its blocks and the images it references.
+/// One page of an OFD package: its text lines and the images it references.
 #[derive(Debug, Clone)]
 pub struct PageAssets {
     /// 0-based page index.
     pub index: u32,
-    /// Blocks produced by this page.
-    pub blocks: Vec<Block>,
+    /// Text lines in page points (top-left origin), ready for the shared
+    /// layout pipeline; empty on a page that has no text layer.
+    pub lines: Vec<crate::ocr::OcrLine>,
     /// Image assets referenced by this page.
     pub assets: Vec<Asset>,
     /// Where each image sits on the page (for OCR line placement).
@@ -639,10 +642,10 @@ pub struct PageAssets {
     pub height_mm: f64,
 }
 
-/// Parses an OFD package into per-page blocks and assets.
+/// Parses an OFD package into per-page text lines and assets.
 ///
 /// Every page of the first document body yields one entry, in page order,
-/// including blank pages (empty `blocks` and `assets`). Asset ids are local
+/// including blank pages (empty `lines` and `assets`). Asset ids are local
 /// to their page: an image referenced several times on one page is one asset,
 /// but the same resource on two pages yields two entries.
 pub fn parse_pages(bytes: &[u8]) -> Result<Vec<PageAssets>, ConvertError> {
@@ -662,7 +665,7 @@ pub fn parse_pages(bytes: &[u8]) -> Result<Vec<PageAssets>, ConvertError> {
             .as_ref()
             .and_then(|area| text::parse_box(&area.physical_box));
         for page in &doc.pages {
-            let mut blocks = Vec::new();
+            let mut lines = Vec::new();
             let mut assets = Vec::new();
             let mut images = Vec::new();
             let (width_mm, height_mm) = collect_page(
@@ -672,148 +675,56 @@ pub fn parse_pages(bytes: &[u8]) -> Result<Vec<PageAssets>, ConvertError> {
                 &templates,
                 &composites,
                 &mut images,
-                &mut blocks,
+                &mut lines,
                 &mut assets,
             );
-            pages.push(PageAssets { index, blocks, assets, images, width_mm, height_mm });
+            pages.push(PageAssets { index, lines, assets, images, width_mm, height_mm });
             index = index.wrapping_add(1);
         }
     }
-    merge_page_continuations(&mut pages);
     Ok(pages)
 }
 
-/// 跨页续段：上一页最后一段没有句末标点、下一段不是标题/列表开头时，
-/// 把两段接起来。OFD 文字层逐页装配，没有 PDF 那条 pdf-untangle 的
-/// 跨页合并，段落会在页边界被硬切开（例如"…平等对 / 待各类投资主体。"）。
-fn merge_page_continuations(pages: &mut [PageAssets]) {
-    fn para_text(block: &Block) -> Option<String> {
-        match block {
-            Block::Paragraph(inlines) => {
-                let mut out = String::new();
-                for i in inlines {
-                    if let Inline::Text { text, .. } = i {
-                        out.push_str(text);
-                    }
-                }
-                Some(out)
-            }
-            _ => None,
+/// Physical page size in points, falling back to the union of image
+/// placements and finally to A4 when the page declares no box.
+pub(crate) fn page_points(page: &PageAssets) -> (f32, f32) {
+    let scale = text::MM_TO_PT;
+    if page.width_mm > 0.0 && page.height_mm > 0.0 {
+        return ((page.width_mm * scale) as f32, (page.height_mm * scale) as f32);
+    }
+    let mut width: f64 = 0.0;
+    let mut height: f64 = 0.0;
+    for placement in &page.images {
+        for [x, y] in placement.quad {
+            width = width.max(x);
+            height = height.max(y);
         }
     }
-
-    fn terminal_punct(text: &str) -> bool {
-        // 句末标点沿用 pdf2docx common/constants.py 的 SENTENCE_END_PUNC
-        // ('.．。?？!！')，另加中文引号/书名号收尾与省略号。
-        matches!(
-            text.chars().rev().find(|c| !c.is_whitespace()),
-            Some('。' | '．' | '.' | '？' | '?' | '！' | '!' | '…' | '”' | '’' | '」' | '』' | '》' | '〉' | '）' | ')')
-        )
-    }
-
-    fn heading_like(text: &str) -> bool {
-        let t = text.trim_start();
-        if t.starts_with('（') {
-            // （一）（二）… 列表项
-            let rest: String = t.chars().skip(1).take(6).collect();
-            return rest.starts_with(|c: char| "一二三四五六七八九十".contains(c));
-        }
-        // 第X章/节/条/款/编
-        if let Some(rest) = t.strip_prefix('第') {
-            let mut it = rest.chars();
-            if it
-                .next()
-                .is_some_and(|c| "一二三四五六七八九十百千零〇0123456789".contains(c))
-            {
-                let tail: String = it.take(6).collect();
-                if tail.contains('章') || tail.contains('节') || tail.contains('条') || tail.contains('款') {
-                    return true;
-                }
-            }
-        }
-        // 一、二、…、 或 1. 1、 (数字列表)
-        let first: String = t.chars().take(3).collect();
-        if first.starts_with(|c: char| "一二三四五六七八九十".contains(c)) && first.contains('、') {
-            return true;
-        }
-        if t.chars().next().is_some_and(|c| c.is_ascii_digit()) {
-            let head: String = t.chars().take(4).collect();
-            if head.contains('.') || head.contains('、') || head.contains(')') || head.contains('）') {
-                return true;
-            }
-        }
-        false
-    }
-
-    for i in 0..pages.len().saturating_sub(1) {
-        // 上一页最后一段
-        let last_text = pages[i].blocks.last().and_then(para_text);
-        let next_text = pages[i + 1].blocks.first().and_then(para_text);
-        let (Some(prev), Some(next)) = (last_text, next_text) else {
-            continue;
-        };
-        let continuation_punct = matches!(
-            prev.chars().rev().find(|c| !c.is_whitespace()),
-            Some('，' | '、' | '；' | '：' | ',' | ';' | ':')
-        );
-        if prev.chars().count() < 16 || terminal_punct(&prev) {
-            continue;
-        }
-        // 延续标点优先于标题判断（jiamh17/ocr-paragraph-merger 的合并优先级）。
-        if !continuation_punct && heading_like(&next) {
-            continue;
-        }
-        // 合并：把下一段的内联追加到上一页最后一段
-        let next_inlines = match pages[i + 1].blocks.first() {
-            Some(Block::Paragraph(v)) => v.clone(),
-            _ => continue,
-        };
-        if let Some(Block::Paragraph(v)) = pages[i].blocks.last_mut()
-            && let (Some(Inline::Text { text, .. }), Some(Inline::Text { text: nt, .. })) =
-                (v.last_mut(), next_inlines.first())
-        {
-            // 只在纯文本段上拼接（首元素是 Text 且下一段也以 Text 开头）
-            text.push_str(nt);
-            v.extend(next_inlines.into_iter().skip(1));
-        }
-        pages[i + 1].blocks.remove(0);
+    if width > 0.0 && height > 0.0 {
+        ((width * scale) as f32, (height * scale) as f32)
+    } else {
+        (595.0, 842.0)
     }
 }
 
-/// Parses an OFD package into the document model.
-pub fn parse(bytes: &[u8]) -> Result<Document, ConvertError> {
-    check_zip_budget(bytes)?;
-    let pkg = load_package(bytes)?;
-
-    let mut blocks: Vec<Block> = Vec::new();
-    let mut assets: Vec<Asset> = Vec::new();
-
-    for doc in pkg.documents.iter().take(MAX_DOCS) {
-        let doc_table = media::doc_media_table(doc);
-        let templates = template_map(doc);
-        let composites = composite_map(doc);
-        let doc_box = doc
-            .root_element
-            .common_data
-            .page_area
-            .as_ref()
-            .and_then(|area| text::parse_box(&area.physical_box));
-        for page in &doc.pages {
-            let mut images = Vec::new();
-            let _ = collect_page(
-                page,
-                doc_box,
-                &doc_table,
-                &templates,
-                &composites,
-                &mut images,
-                &mut blocks,
-                &mut assets,
-            );
-        }
-    }
-
-    Ok(Document { blocks, notes: vec![], assets })
+/// Converts an OFD package to Markdown without OCR. Text pages go through
+/// the shared layout pipeline; a page with no text layer contributes nothing,
+/// exactly as a PDF's text-only extraction drops its image pages.
+pub fn to_markdown(bytes: &[u8]) -> Result<String, ConvertError> {
+    let pages = parse_pages(bytes)?;
+    let page_lines: Vec<crate::ocr::assemble::PageLines> = pages
+        .iter()
+        .map(|page| {
+            let (width, height) = page_points(page);
+            crate::ocr::assemble::PageLines {
+                number: page.index + 1,
+                width,
+                height,
+                lines: page.lines.clone(),
+            }
+        })
+        .collect();
+    Ok(crate::ocr::assemble::join_pages(crate::ocr::assemble::assemble(&page_lines)))
 }
 
 /// Template pages by id. `CommonData/TemplatePage` and the loaded parts share
@@ -830,7 +741,7 @@ fn template_map(doc: &ofdsdk::parts::document::Document) -> HashMap<u32, &Templa
     map
 }
 
-/// Appends one page's blocks and image assets.
+/// Appends one page's text lines and image assets.
 ///
 /// `assets` is also the dedup scope, exactly as before this helper existed:
 /// [`parse`] passes the document-wide sink (a resource shared by several pages
@@ -844,7 +755,7 @@ fn collect_page(
     templates: &HashMap<u32, &TemplatePage>,
     composites: &HashMap<u32, &CompositeGraphicUnit>,
     images: &mut Vec<PageImage>,
-    blocks: &mut Vec<Block>,
+    lines: &mut Vec<crate::ocr::OcrLine>,
     assets: &mut Vec<Asset>,
 ) -> (f64, f64) {
     // A page without its own Area inherits CommonData/PageArea (GB/T 33190).
@@ -890,12 +801,11 @@ fn collect_page(
             &page_table,
             doc_table,
             assets,
-            blocks,
             images,
             &mut boxes,
         );
     }
-    text::finish_paragraphs(boxes, page_height, blocks);
+    lines.extend(text::page_lines(boxes));
     (page_width, page_height)
 }
 
@@ -942,7 +852,6 @@ fn collect_layer_children(
     page_table: &MediaTable,
     doc_table: &MediaTable,
     assets: &mut Vec<Asset>,
-    blocks: &mut Vec<Block>,
     images: &mut Vec<PageImage>,
     boxes: &mut Vec<text::PosBox>,
 ) {
@@ -952,7 +861,7 @@ fn collect_layer_children(
                 text::collect_text_object(t, frame, boxes);
             }
             LayerContentChoice::ImageObject(im) => {
-                collect_image(im, frame, page_table, doc_table, assets, blocks, images);
+                collect_image(im, frame, page_table, doc_table, assets, images);
             }
             LayerContentChoice::PageBlock(block) => collect_block_children(
                 &block.xml_children,
@@ -961,12 +870,11 @@ fn collect_layer_children(
                 page_table,
                 doc_table,
                 assets,
-                blocks,
                 images,
                 boxes,
             ),
             LayerContentChoice::CompositeObject(co) => collect_composite(
-                co, frame, composites, page_table, doc_table, assets, blocks, images, boxes, 0,
+                co, frame, composites, page_table, doc_table, assets, images, boxes, 0,
             ),
             _ => {}
         }
@@ -1022,7 +930,6 @@ fn collect_block_children(
     page_table: &MediaTable,
     doc_table: &MediaTable,
     assets: &mut Vec<Asset>,
-    blocks: &mut Vec<Block>,
     images: &mut Vec<PageImage>,
     boxes: &mut Vec<text::PosBox>,
 ) {
@@ -1030,7 +937,7 @@ fn collect_block_children(
         match child {
             PageBlockContentChoice::TextObject(t) => text::collect_text_object(t, frame, boxes),
             PageBlockContentChoice::ImageObject(im) => {
-                collect_image(im, frame, page_table, doc_table, assets, blocks, images);
+                collect_image(im, frame, page_table, doc_table, assets, images);
             }
             PageBlockContentChoice::PageBlock(block) => collect_block_children(
                 &block.xml_children,
@@ -1039,12 +946,11 @@ fn collect_block_children(
                 page_table,
                 doc_table,
                 assets,
-                blocks,
                 images,
                 boxes,
             ),
             PageBlockContentChoice::CompositeObject(co) => collect_composite(
-                co, frame, composites, page_table, doc_table, assets, blocks, images, boxes, 0,
+                co, frame, composites, page_table, doc_table, assets, images, boxes, 0,
             ),
             _ => {}
         }
@@ -1060,10 +966,9 @@ fn collect_image(
     page_table: &MediaTable,
     doc_table: &MediaTable,
     assets: &mut Vec<Asset>,
-    blocks: &mut Vec<Block>,
     images: &mut Vec<PageImage>,
 ) {
-    let Some(asset) = media::collect_page_image(im, page_table, doc_table, assets, blocks) else {
+    let Some(asset) = media::collect_page_image(im, page_table, doc_table, assets) else {
         return;
     };
     match frame.project_quad(&im.boundary) {
@@ -1081,7 +986,6 @@ fn collect_composite(
     page_table: &MediaTable,
     doc_table: &MediaTable,
     assets: &mut Vec<Asset>,
-    blocks: &mut Vec<Block>,
     images: &mut Vec<PageImage>,
     boxes: &mut Vec<text::PosBox>,
     depth: usize,
@@ -1102,7 +1006,6 @@ fn collect_composite(
         page_table,
         doc_table,
         assets,
-        blocks,
         images,
         boxes,
         depth + 1,
@@ -1117,7 +1020,6 @@ fn collect_ct_block(
     page_table: &MediaTable,
     doc_table: &MediaTable,
     assets: &mut Vec<Asset>,
-    blocks: &mut Vec<Block>,
     images: &mut Vec<PageImage>,
     boxes: &mut Vec<text::PosBox>,
     depth: usize,
@@ -1128,7 +1030,7 @@ fn collect_ct_block(
                 text::collect_text_object(t, frame, boxes);
             }
             CtPageBlockContentChoice::ImageObject(im) => {
-                collect_image(im, frame, page_table, doc_table, assets, blocks, images);
+                collect_image(im, frame, page_table, doc_table, assets, images);
             }
             CtPageBlockContentChoice::PageBlock(block) => {
                 collect_block_children(
@@ -1138,15 +1040,13 @@ fn collect_ct_block(
                     page_table,
                     doc_table,
                     assets,
-                    blocks,
                     images,
                     boxes,
                 );
             }
             CtPageBlockContentChoice::CompositeObject(co) => {
                 collect_composite(
-                    co, frame, composites, page_table, doc_table, assets, blocks, images, boxes,
-                    depth,
+                    co, frame, composites, page_table, doc_table, assets, images, boxes, depth,
                 );
             }
             _ => {}
@@ -1453,63 +1353,27 @@ mod tests {
     }
 
     #[test]
-    fn cross_page_paragraph_continuation_joins() {
-        fn page(index: u32, paras: &[&str]) -> PageAssets {
-            PageAssets {
-                index,
-                blocks: paras
-                    .iter()
-                    .map(|t| Block::Paragraph(vec![Inline::Text { text: t.to_string(), style: crate::model::Style::PLAIN }]))
-                    .collect(),
-                assets: Vec::new(),
-                images: Vec::new(),
-                width_mm: 210.0,
-                height_mm: 297.0,
-            }
-        }
-        let mut pages = vec![
-            page(0, &["第一章总则", "第三条坚持公平公正、程序完备、综合监管的原则，平等"]),
-            page(1, &["对待各类投资主体。", "第四条本专项投资应用于计划新开工项目。"]),
-        ];
-        merge_page_continuations(&mut pages);
-        // 页 1 的首段被并到页 0 末段
-        assert_eq!(pages[1].blocks.len(), 1);
-        let last = match pages[0].blocks.last().unwrap() {
-            Block::Paragraph(v) => v.iter().find_map(|i| if let Inline::Text { text, .. } = i { Some(text.clone()) } else { None }).unwrap(),
-            _ => panic!("expected paragraph"),
+    fn page_lines_carry_geometry_in_points() {
+        let s = text::MM_TO_PT;
+        let run = text::PosBox {
+            x: 20.0,
+            y: 50.0,
+            line_h: 4.0,
+            dir_x: 1.0,
+            dir_y: 0.0,
+            w: 10.0,
+            text: "标题".into(),
         };
-        assert!(last.ends_with("对待各类投资主体。"), "{last}");
-    }
-
-    #[test]
-    fn cross_page_merge_does_not_join_heading_or_terminal() {
-        fn page(index: u32, paras: &[&str]) -> PageAssets {
-            PageAssets {
-                index,
-                blocks: paras
-                    .iter()
-                    .map(|t| Block::Paragraph(vec![Inline::Text { text: t.to_string(), style: crate::model::Style::PLAIN }]))
-                    .collect(),
-                assets: Vec::new(),
-                images: Vec::new(),
-                width_mm: 210.0,
-                height_mm: 297.0,
-            }
-        }
-        // 前页已句末标点：不并
-        let mut pages = vec![
-            page(0, &["本条已结束。"]),
-            page(1, &["下一段新内容。"]),
-        ];
-        merge_page_continuations(&mut pages);
-        assert_eq!(pages[1].blocks.len(), 1);
-
-        // 下一页以标题开头：不并
-        let mut pages = vec![
-            page(0, &["上一页末尾没有标点的半句"]),
-            page(1, &["第二章支持范围"]),
-        ];
-        merge_page_continuations(&mut pages);
-        assert_eq!(pages[1].blocks.len(), 1);
+        let lines = text::page_lines(vec![run]);
+        assert_eq!(lines.len(), 1);
+        let line = &lines[0];
+        assert_eq!(line.text, "标题");
+        assert!((line.quad[0][0] as f64 - 20.0 * s).abs() < 1e-3);
+        assert!((line.quad[2][0] as f64 - 30.0 * s).abs() < 1e-3);
+        // Baseline is the quad's bottom edge; the line height is its height.
+        assert!((line.quad[0][1] as f64 - (50.0 - 4.0) * s).abs() < 1e-3);
+        assert!((line.quad[2][1] as f64 - 50.0 * s).abs() < 1e-3);
+        assert!((line.size.unwrap() as f64 - 4.0 * s).abs() < 1e-3);
+        assert_eq!(line.source, crate::layout::TextSource::TextLayer);
     }
 }

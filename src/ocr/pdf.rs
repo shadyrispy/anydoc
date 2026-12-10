@@ -469,8 +469,10 @@ fn push_text_line(
         page: source.page,
         adaptive_threshold: source.adaptive_threshold,
     };
-    let text = line.text().trim().to_string();
-    if text.is_empty() {
+    // pdf-inspector infers inter-item spaces; a Chinese text layer needs the
+    // same spacing repair as recognition before it enters the layout.
+    let text = crate::ocr::assemble::normalize_line(&line.text());
+    if text.trim().is_empty() {
         return;
     }
     let mut x0 = f32::INFINITY;

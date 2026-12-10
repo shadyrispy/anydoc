@@ -350,6 +350,11 @@ fn convert_one(
                 })?;
             return write_file(target, &markdown);
         }
+        // OFD without OCR still goes through the shared line layout; only its
+        // image pages are dropped, as a PDF's are in text-only mode.
+        Format::Ofd => {
+            return write_file(target, &anydoc::to_markdown_bytes(&bytes, Some(Format::Ofd))?);
+        }
         _ => {}
     }
     // Document-model formats: assets are only available here.
