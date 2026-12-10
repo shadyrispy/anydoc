@@ -22,7 +22,7 @@ use ofdsdk::schemas::page::{
 use ofdsdk::schemas::res::{CompositeGraphicUnit, ResContentChoice};
 
 use crate::error::ConvertError;
-use crate::model::{Asset, Block, Document};
+use crate::model::{Asset, Block, Document, Inline};
 
 /// A document body in one OFD package: `doc_bodies[0]` is the main one.
 const MAX_DOCS: usize = 1;
@@ -679,8 +679,96 @@ pub fn parse_pages(bytes: &[u8]) -> Result<Vec<PageAssets>, ConvertError> {
             index = index.wrapping_add(1);
         }
     }
-
+    merge_page_continuations(&mut pages);
     Ok(pages)
+}
+
+/// 跨页续段：上一页最后一段没有句末标点、下一段不是标题/列表开头时，
+/// 把两段接起来。OFD 文字层逐页装配，没有 PDF 那条 pdf-untangle 的
+/// 跨页合并，段落会在页边界被硬切开（例如"…平等对 / 待各类投资主体。"）。
+fn merge_page_continuations(pages: &mut [PageAssets]) {
+    fn para_text(block: &Block) -> Option<String> {
+        match block {
+            Block::Paragraph(inlines) => {
+                let mut out = String::new();
+                for i in inlines {
+                    if let Inline::Text { text, .. } = i {
+                        out.push_str(text);
+                    }
+                }
+                Some(out)
+            }
+            _ => None,
+        }
+    }
+
+    fn terminal_punct(text: &str) -> bool {
+        matches!(
+            text.chars().rev().find(|c| !c.is_whitespace()),
+            Some('。' | '！' | '？' | '；' | '：' | '…' | '”' | '」' | '』' | '）' | ';' | ':' | '.' | '!' | '?')
+        )
+    }
+
+    fn heading_like(text: &str) -> bool {
+        let t = text.trim_start();
+        if t.starts_with('（') {
+            // （一）（二）… 列表项
+            let rest: String = t.chars().skip(1).take(6).collect();
+            return rest.starts_with(|c: char| "一二三四五六七八九十".contains(c));
+        }
+        // 第X章/节/条/款/编
+        if let Some(rest) = t.strip_prefix('第') {
+            let mut it = rest.chars();
+            if it
+                .next()
+                .is_some_and(|c| "一二三四五六七八九十百千零〇0123456789".contains(c))
+            {
+                let tail: String = it.take(6).collect();
+                if tail.contains('章') || tail.contains('节') || tail.contains('条') || tail.contains('款') {
+                    return true;
+                }
+            }
+        }
+        // 一、二、…、 或 1. 1、 (数字列表)
+        let first: String = t.chars().take(3).collect();
+        if first.starts_with(|c: char| "一二三四五六七八九十".contains(c)) && first.contains('、') {
+            return true;
+        }
+        if t.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+            let head: String = t.chars().take(4).collect();
+            if head.contains('.') || head.contains('、') || head.contains(')') || head.contains('）') {
+                return true;
+            }
+        }
+        false
+    }
+
+    for i in 0..pages.len().saturating_sub(1) {
+        // 上一页最后一段
+        let last_text = pages[i].blocks.last().and_then(para_text);
+        let next_text = pages[i + 1].blocks.first().and_then(para_text);
+        let (Some(prev), Some(next)) = (last_text, next_text) else {
+            continue;
+        };
+        if prev.chars().count() < 16 || terminal_punct(&prev) || heading_like(&next) {
+            continue;
+        }
+        // 合并：把下一段的内联追加到上一页最后一段
+        let next_inlines = match pages[i + 1].blocks.first() {
+            Some(Block::Paragraph(v)) => v.clone(),
+            _ => continue,
+        };
+        if let Some(Block::Paragraph(v)) = pages[i].blocks.last_mut() {
+            if let (Some(Inline::Text { text, .. }), Some(Inline::Text { text: nt, .. })) =
+                (v.last_mut(), next_inlines.first())
+            {
+                // 只在纯文本段上拼接（首元素是 Text 且下一段也以 Text 开头）
+                text.push_str(nt);
+                v.extend(next_inlines.into_iter().skip(1));
+            }
+        }
+        pages[i + 1].blocks.remove(0);
+    }
 }
 
 /// Parses an OFD package into the document model.
@@ -1353,5 +1441,66 @@ mod tests {
         assert_eq!(entries.len(), 2);
         assert!(!text(&entries[0].1).contains("Annotations"));
         assert_eq!(entries[1].1, blob, "binary entry must stay byte-identical");
+    }
+
+    #[test]
+    fn cross_page_paragraph_continuation_joins() {
+        fn page(index: u32, paras: &[&str]) -> PageAssets {
+            PageAssets {
+                index,
+                blocks: paras
+                    .iter()
+                    .map(|t| Block::Paragraph(vec![Inline::Text { text: t.to_string(), style: crate::model::Style::PLAIN }]))
+                    .collect(),
+                assets: Vec::new(),
+                images: Vec::new(),
+                width_mm: 210.0,
+                height_mm: 297.0,
+            }
+        }
+        let mut pages = vec![
+            page(0, &["第一章总则", "第三条坚持公平公正、程序完备、综合监管的原则，平等"]),
+            page(1, &["对待各类投资主体。", "第四条本专项投资应用于计划新开工项目。"]),
+        ];
+        merge_page_continuations(&mut pages);
+        // 页 1 的首段被并到页 0 末段
+        assert_eq!(pages[1].blocks.len(), 1);
+        let last = match pages[0].blocks.last().unwrap() {
+            Block::Paragraph(v) => v.iter().find_map(|i| if let Inline::Text { text, .. } = i { Some(text.clone()) } else { None }).unwrap(),
+            _ => panic!("expected paragraph"),
+        };
+        assert!(last.ends_with("对待各类投资主体。"), "{last}");
+    }
+
+    #[test]
+    fn cross_page_merge_does_not_join_heading_or_terminal() {
+        fn page(index: u32, paras: &[&str]) -> PageAssets {
+            PageAssets {
+                index,
+                blocks: paras
+                    .iter()
+                    .map(|t| Block::Paragraph(vec![Inline::Text { text: t.to_string(), style: crate::model::Style::PLAIN }]))
+                    .collect(),
+                assets: Vec::new(),
+                images: Vec::new(),
+                width_mm: 210.0,
+                height_mm: 297.0,
+            }
+        }
+        // 前页已句末标点：不并
+        let mut pages = vec![
+            page(0, &["本条已结束。"]),
+            page(1, &["下一段新内容。"]),
+        ];
+        merge_page_continuations(&mut pages);
+        assert_eq!(pages[1].blocks.len(), 1);
+
+        // 下一页以标题开头：不并
+        let mut pages = vec![
+            page(0, &["上一页末尾没有标点的半句"]),
+            page(1, &["第二章支持范围"]),
+        ];
+        merge_page_continuations(&mut pages);
+        assert_eq!(pages[1].blocks.len(), 1);
     }
 }

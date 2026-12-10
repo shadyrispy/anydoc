@@ -444,10 +444,14 @@ pub(crate) fn finish_paragraphs(mut boxes: Vec<PosBox>, page_height: f64, blocks
         let lines = group_lines(horizontal.clone());
         let mut lengths: Vec<usize> = lines.iter().map(|l| l.text.chars().count()).collect();
         lengths.sort_unstable();
-        let short = lengths.get(lengths.len() / 2).is_some_and(|&len| len < 12);
+        // 稀疏页（页尾只剩几行续文、落款、日期）行数少，中位数没有判别力，
+        // 不能因此当表格页逐行输出。
+        let enough_lines = lines.len() >= 8;
+        let short = enough_lines
+            && lengths.get(lengths.len() / 2).is_some_and(|&len| len < 12);
         // Forms label their fields ("名称：", "纳税人识别号："). Prose rarely
         // uses a full-width colon, so three of them mark a form page.
-        let labelled = lines.iter().filter(|l| l.text.contains('：')).count() >= 3;
+        let labelled = enough_lines && lines.iter().filter(|l| l.text.contains('：')).count() >= 3;
         short || labelled
     };
     if form_like {
@@ -786,7 +790,66 @@ fn filter_folio_lines(mut lines: Vec<Line>, page_height: f64, drop: bool) -> Vec
 /// A line starts a new paragraph when the vertical gap exceeds 1.55 line
 /// heights, when the line height changes sharply (title → body), or when it is
 /// indented while a line of the same size was not.
+/// 行首是否是 "YYYY年"（落款日期）。
+fn starts_with_year(text: &str) -> bool {
+    let t = text.trim_start();
+    let digits: String = t.chars().take_while(|c| c.is_ascii_digit()).collect();
+    digits.len() == 4 && t.chars().nth(4) == Some('年')
+}
+
+/// 行首是否是块级标记：中文序号列表（一、/（一）/1.）或"第X章/节/条"。
+fn starts_new_block(text: &str) -> bool {
+    let t = text.trim_start();
+    if t.starts_with('（') {
+        let rest: String = t.chars().skip(1).take(6).collect();
+        return rest.starts_with(|c: char| "一二三四五六七八九十".contains(c));
+    }
+    if let Some(rest) = t.strip_prefix('第') {
+        let mut it = rest.chars();
+        if it
+            .next()
+            .is_some_and(|c| "一二三四五六七八九十百千零〇0123456789".contains(c))
+        {
+            let tail: String = it.take(6).collect();
+            if tail.contains('章') || tail.contains('节') || tail.contains('条') || tail.contains('款') {
+                return true;
+            }
+        }
+    }
+    let mut cs = t.chars();
+    if cs.next().is_some_and(|c| "一二三四五六七八九十".contains(c)) {
+        let rest: String = cs.take(3).collect();
+        if rest.contains('、') {
+            return true;
+        }
+    }
+    if t.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+        let head: String = t.chars().take(4).collect();
+        if head.contains('.') || head.contains('、') || head.contains('）') {
+            return true;
+        }
+    }
+    false
+}
+
 fn merge_paragraphs(lines: Vec<Line>, paragraphs: &mut Vec<String>) {
+    // 中文公文常用 1.5–2.0 倍行距，固定用 1.55×字高 判段会把每行都切成
+    // 独立段落。改为按本页行距自适应：以相邻行间隙的中位数作为"正常行距"，
+    // 段间距通常 ≥1.4 倍正常行距；再叠加"上一行明显短且下一行贴左边距"
+    // 的标题/短行规则（标题行不缩进、正文续行也不缩进）。
+    let mut gaps: Vec<f64> = Vec::new();
+    for pair in lines.windows(2) {
+        let gap = (pair[1].y - pair[0].y).max(0.0);
+        if gap > 0.1 {
+            gaps.push(gap);
+        }
+    }
+    gaps.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let median_gap = gaps.get(gaps.len() / 2).copied().unwrap_or(0.0);
+    let col_left = lines.iter().map(|l| l.x0).fold(f64::INFINITY, f64::min);
+    let col_right = lines.iter().map(|l| l.x1).fold(f64::NEG_INFINITY, f64::max);
+    let col_width = (col_right - col_left).max(1.0);
+
     let mut prev: Option<&Line> = None;
     let mut current = String::new();
     for line in &lines {
@@ -798,9 +861,42 @@ fn merge_paragraphs(lines: Vec<Line>, paragraphs: &mut Vec<String>) {
                 let ratio = p.h.max(line.h) / p.h.min(line.h).max(0.1);
                 let indent = line.x0 - p.x0;
                 let overlap = p.x1.min(line.x1) - p.x0.max(line.x0);
+                // 段落间隙阈值随本页行距自适应（行距 1.5–2.0 倍字高时
+                // 固定 1.55 会误断）。
+                let break_gap = (h * 1.55).max(median_gap * 1.4);
+                // 居中标题的换行：两行中心对齐但 x0 不同，不能按"缩进"
+                // 当新段。
+                let centered = indent > line.h * 1.2
+                    && ((p.x0 + p.x1) - (line.x0 + line.x1)).abs() * 0.5 <= line.h * 0.6;
+                // 短行（标题、"第X章"）后面接大幅左移的新行 → 新块
+                // （正文续行只左移 2 字 ≈ 2×字高，标题下行会左移更多）。
+                let short_prev = (p.x1 - p.x0) < col_width * 0.5
+                    && indent < -line.h * 3.0;
                 // 中文首段缩进后，续行会左移回正文左缘；只有"向右缩进"
                 // 才表示新段（行首缩进）。左移是续行，不是新段。
-                gap > h * 1.55 || ratio > 1.5 || indent > line.h * 1.2 || overlap <= 0.0
+                // 列表项/条目标记开头（"一、"/"（一）"/"1."）总是新段。
+                let list_start = starts_new_block(&line.text);
+                // 落款：上一行是短行（机关名，≤12 字且不以标点结尾），
+                // 本行以 "YYYY年" 开头（日期）。
+                let prev_len = p.text.trim().chars().count();
+                let prev_ends_punct = p.text.trim_end().chars().last()
+                    .is_some_and(|c| matches!(c, '。' | '！' | '？' | '；' | '，' | '、' | '：' | ')' | '）'));
+                let date_after_signature = prev_len <= 12
+                    && !prev_ends_punct
+                    && starts_with_year(&line.text);
+                // 短标题行后接长正文行（无首行缩进的排版）：上一行明显短且
+                // 不以软标点结尾，当前行明显长 → 标题与正文分段。
+                let prev_soft = p.text.chars().rev().find(|c| !c.is_whitespace())
+                    .is_some_and(|c| matches!(c, '，' | '、' | '；' | '：' | ',' | ';' | ':'));
+                let title_then_body = !prev_soft
+                    && (p.x1 - p.x0) < col_width * 0.45
+                    && (line.x1 - line.x0) > col_width * 0.6;
+                (gap > break_gap || ratio > 1.5 || overlap <= 0.0)
+                    || (indent > line.h * 1.2 && !centered)
+                    || short_prev
+                    || list_start
+                    || date_after_signature
+                    || title_then_body
             }
         };
         if new_paragraph {
@@ -932,5 +1028,78 @@ mod tests {
         assert!((x - 0.0).abs() < 1e-12 && (y - 0.0176).abs() < 1e-12);
         let (x, y) = m.apply(-17.76, 0.0);
         assert!((x - 0.0).abs() < 1e-9 && (y + 0.312576).abs() < 1e-9);
+    }
+
+    // ---- 段内行合并（中文公文 1.5–2.0 倍行距）----
+
+    fn ln(text: &str, x0: f64, x1: f64, y: f64) -> Line {
+        Line { x0, x1, y, h: 5.29, text: text.to_string() }
+    }
+
+    fn paragraphs_of(lines: Vec<Line>) -> Vec<String> {
+        let mut out = Vec::new();
+        merge_paragraphs(lines, &mut out);
+        out
+    }
+
+    #[test]
+    fn body_lines_join_at_nineteen_tenths_line_spacing() {
+        // 行距 1.96×字高：旧阈值 1.55 会把每行切成独立段落。
+        let out = paragraphs_of(vec![
+            ln("第一条为加强和规范乡村振兴专项管理，保障项目顺利实施，", 10.0, 160.0, 10.0),
+            ln("提高资金使用综合效益，根据《政府投资条例》等有关规定，", 10.0, 160.0, 20.37),
+            ln("制定本办法。", 10.0, 60.0, 30.74),
+        ]);
+        assert_eq!(out.len(), 1, "{out:?}");
+        assert!(out[0].contains("制定本办法。"));
+    }
+
+    #[test]
+    fn centered_wrapped_title_joins() {
+        // 居中标题两行：x0 不同（居中），但中心对齐，不能按缩进断段。
+        let out = paragraphs_of(vec![
+            ln("乡村振兴（和美乡村建设及农村产业融合发展方", 20.0, 180.0, 10.0),
+            ln("向）中央预算内投资专项管理办法", 45.0, 155.0, 21.98),
+        ]);
+        assert_eq!(out.len(), 1, "{out:?}");
+    }
+
+    #[test]
+    fn short_heading_then_indented_body_breaks() {
+        let out = paragraphs_of(vec![
+            ln("第一章总则", 60.0, 95.0, 10.0),
+            ln("第一条为加强和规范乡村振兴专项管理，保障项目顺利实施。", 10.0, 160.0, 20.37),
+        ]);
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert_eq!(out[0], "第一章总则");
+    }
+
+    #[test]
+    fn list_marker_starts_new_paragraph() {
+        let out = paragraphs_of(vec![
+            ln("现将有关事项公告如下。", 10.0, 160.0, 10.0),
+            ln("一、电子证书包括渔业船网工具指标批准书、渔业船舶所有权登记证书。", 10.0, 160.0, 20.37),
+        ]);
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert!(out[1].starts_with("一、"));
+    }
+
+    #[test]
+    fn signature_and_date_stay_apart() {
+        let out = paragraphs_of(vec![
+            ln("农业农村部", 120.0, 150.0, 10.0),
+            ln("2025年2月9日", 110.0, 150.0, 20.37),
+        ]);
+        assert_eq!(out.len(), 2, "{out:?}");
+    }
+
+    #[test]
+    fn short_title_then_long_body_without_indent_breaks() {
+        let out = paragraphs_of(vec![
+            ln("文档标题样例", 10.0, 60.0, 10.0),
+            ln("这是第一段中文内容，用于验证文字型 OFD 提取，内容较长。", 10.0, 160.0, 20.37),
+        ]);
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert_eq!(out[0], "文档标题样例");
     }
 }
