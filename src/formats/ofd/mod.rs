@@ -768,14 +768,13 @@ fn merge_page_continuations(pages: &mut [PageAssets]) {
             Some(Block::Paragraph(v)) => v.clone(),
             _ => continue,
         };
-        if let Some(Block::Paragraph(v)) = pages[i].blocks.last_mut() {
-            if let (Some(Inline::Text { text, .. }), Some(Inline::Text { text: nt, .. })) =
+        if let Some(Block::Paragraph(v)) = pages[i].blocks.last_mut()
+            && let (Some(Inline::Text { text, .. }), Some(Inline::Text { text: nt, .. })) =
                 (v.last_mut(), next_inlines.first())
-            {
-                // 只在纯文本段上拼接（首元素是 Text 且下一段也以 Text 开头）
-                text.push_str(nt);
-                v.extend(next_inlines.into_iter().skip(1));
-            }
+        {
+            // 只在纯文本段上拼接（首元素是 Text 且下一段也以 Text 开头）
+            text.push_str(nt);
+            v.extend(next_inlines.into_iter().skip(1));
         }
         pages[i + 1].blocks.remove(0);
     }

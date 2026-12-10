@@ -404,7 +404,7 @@ fn merge_native_into_ocr(
             ys.fold(f32::NEG_INFINITY, f32::max),
         )
     };
-    for mut line in native.to_vec() {
+    for mut line in native.iter().cloned() {
         for point in line.quad.iter_mut() {
             point[0] *= scale_x;
             point[1] *= scale_y;
