@@ -19,7 +19,7 @@
 //! under the pure backend (docs/DESIGN.md Phase 1). Only one- and two-column
 //! layouts are recognized in v1; that covers the corpus.
 
-use crate::extract::{PageRuns, TextRun};
+use super::input::{PageRuns, TextRun};
 
 use super::rows::{self, Row};
 use super::Line;
@@ -308,7 +308,7 @@ mod tests {
 
     /// A synthetic two-column page shaped like the CT Practice Book body:
     /// left column at x=80, right column at x=313, page 612pt wide.
-    fn two_column_page() -> crate::extract::PageRuns {
+    fn two_column_page() -> crate::layout::PageRuns {
         let mut runs = Vec::new();
         for i in 0..12 {
             let y = 700.0 - i as f32 * 11.0;

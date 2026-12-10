@@ -11,11 +11,8 @@
 //! coverage invariant counts them as deliberately removed, never lost.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
-use regex::Regex;
-
-use crate::extract::PageRuns;
+use super::input::PageRuns;
 
 use super::Line;
 
@@ -122,17 +119,67 @@ pub fn mask(text: &str) -> String {
 /// A standalone page number: masked digits or a well-formed roman numeral,
 /// optionally decorated ("#", "- # -", "page #", "xiv").
 fn is_page_number(masked: &str) -> bool {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    let re = RE.get_or_init(|| {
-        Regex::new(
-            r"^[-–—.\s]*(?:page\s+)?(#|m{0,4}(?:cm|cd|d?c{0,3})(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3}))[-–—.\s]*$",
-        )
-        .expect("static regex")
+    let core = masked.trim_matches(|c: char| {
+        c.is_whitespace() || matches!(c, '-' | '\u{2013}' | '\u{2014}' | '.')
     });
-    match re.captures(masked) {
-        Some(caps) => !caps[1].is_empty(), // the roman branch can match ""
-        None => false,
+    let core = core.strip_prefix("page ").map(str::trim_start).unwrap_or(core);
+    core == "#" || is_roman_numeral(core)
+}
+
+/// Whether `text` is a canonical lowercase roman numeral (i … mmmcmxcix).
+fn is_roman_numeral(text: &str) -> bool {
+    let Some(value) = roman_value(text) else { return false };
+    value > 0 && to_roman(value) == text
+}
+
+fn roman_value(text: &str) -> Option<u32> {
+    let mut total = 0u32;
+    let mut previous = 0u32;
+    for c in text.chars().rev() {
+        let value = match c {
+            'i' => 1,
+            'v' => 5,
+            'x' => 10,
+            'l' => 50,
+            'c' => 100,
+            'd' => 500,
+            'm' => 1000,
+            _ => return None,
+        };
+        if value < previous {
+            total = total.checked_sub(value)?;
+        } else {
+            total = total.checked_add(value)?;
+            previous = value;
+        }
     }
+    Some(total)
+}
+
+fn to_roman(mut value: u32) -> String {
+    const STEPS: [(u32, &str); 13] = [
+        (1000, "m"),
+        (900, "cm"),
+        (500, "d"),
+        (400, "cd"),
+        (100, "c"),
+        (90, "xc"),
+        (50, "l"),
+        (40, "xl"),
+        (10, "x"),
+        (9, "ix"),
+        (5, "v"),
+        (4, "iv"),
+        (1, "i"),
+    ];
+    let mut out = String::new();
+    for (amount, sign) in STEPS {
+        while value >= amount {
+            out.push_str(sign);
+            value -= amount;
+        }
+    }
+    out
 }
 
 #[cfg(test)]

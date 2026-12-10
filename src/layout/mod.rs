@@ -1,25 +1,26 @@
-//! Layer 2 — positioned runs → ordered logical lines and blocks.
+//! Positioned runs → ordered logical lines and blocks.
 //!
-//! The backend-agnostic hard part of PDF untangling. Given the raw
-//! [`PageRuns`] from Layer 1 (in whatever order the PDF emitted them), this
-//! module rebuilds the logical document:
+//! The layout pipeline every text frontend shares: PDF text layers, OCR
+//! lines and OFD text pages all normalize their geometry to
+//! [`PageRuns`] (page points, origin bottom-left) and this module rebuilds
+//! the logical document:
 //!
 //! 1. **Line assembly** ([`rows`]) — runs are clustered onto shared baselines
 //!    (tolerance scaled by font size, so small-caps and superscript runs land
 //!    on their line) and joined left-to-right with gap-derived spacing.
 //! 2. **Column detection** ([`columns`]) — a page is split into two columns
 //!    only when a persistent vertical gutter exists across many lines.
-//!    Detection keys on line-start x0 clusters, never on run end-x: the pure
-//!    backend's x1 drifts (both directions) on fonts with missing width
-//!    tables, so widths are estimated from character counts when the reported
-//!    extent is implausible (see [`rows::width_est`]).
+//!    Detection keys on line-start x0 clusters, never on run end-x, which
+//!    drifts on sources with missing width tables, so widths are estimated
+//!    from character counts when the reported extent is implausible
+//!    (see [`rows::width_est`]).
 //! 3. **Reading order** — lines top-to-bottom within a column, columns
 //!    left-to-right, pages in sequence.
 //! 4. **Page-furniture stripping** ([`furniture`]) — repeated running
 //!    headers/footers and page numbers are identified by cross-page
 //!    repetition of digit-masked text within the top/bottom position bands
 //!    and removed from the flow — but recorded on [`Layout::furniture`], not
-//!    silently dropped (Layer 3's coverage invariant accounts for them).
+//!    silently dropped.
 //! 5. **Flow repair** ([`flow`]) — lines are grouped into paragraph-ish
 //!    [`Block`]s, end-of-line hyphenation is repaired conservatively, and a
 //!    paragraph interrupted by a page or column break is merged back together
@@ -28,14 +29,19 @@
 //!    per-column indent levels (subdivision structure like (a)(1)(A) carries
 //!    meaning in rules).
 //!
-//! Style flags degrade gracefully: [`Line::bold`] is real under the PDFium
-//! backend and always `false` under the pure backend, while
-//! [`Line::centered`], [`Line::font_size`], and all positional facts work
-//! under both.
+//! Style flags degrade gracefully: [`Line::bold`] is only as real as the
+//! frontend's runs; [`Line::centered`], [`Line::font_size`] and all
+//! positional facts work for every frontend that supplies geometry.
+//!
+//! Derived from `pdf-untangle` 0.3.0 (gitlab.com/john711/pdf-untangle,
+//! MIT OR Apache-2.0); see `LICENSE-MIT`/`LICENSE-APACHE` in this directory.
+//! The original `extract` backends, `structure`, binary and examples are not
+//! used: anydoc's own frontends produce [`PageRuns`].
 
 use serde::Serialize;
 
-use crate::extract::PageRuns;
+mod input;
+pub use input::{PageRuns, TextRun};
 
 mod columns;
 mod flow;
@@ -159,7 +165,7 @@ pub fn reconstruct_with(pages: &[PageRuns], options: &LayoutOptions) -> Layout {
 
 #[cfg(test)]
 pub(crate) mod testutil {
-    use crate::extract::{PageRuns, TextRun};
+    use crate::layout::input::{PageRuns, TextRun};
 
     /// A synthetic run: `size`-pt text at (x, baseline) on `page`.
     /// The reported x1 is a plausible width estimate, mimicking a

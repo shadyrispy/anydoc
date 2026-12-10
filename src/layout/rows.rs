@@ -8,7 +8,7 @@
 //! a font's width table is missing, which drifts x1 badly in either
 //! direction — see docs/DESIGN.md Phase 1).
 
-use crate::extract::{PageRuns, TextRun};
+use super::input::{PageRuns, TextRun};
 
 /// Baseline tolerance, as a fraction of the larger font size involved.
 const BASELINE_TOL_EMS: f32 = 0.45;
@@ -42,7 +42,7 @@ pub fn assemble(page: &PageRuns, page_index: usize) -> Vec<Row> {
         let mut best: Option<(usize, f32)> = None;
         for (i, row) in rows.iter().enumerate() {
             let d = (row.baseline - y).abs();
-            if d <= baseline_tol(row, run) && best.map_or(true, |(_, bd)| d < bd) {
+            if d <= baseline_tol(row, run) && best.is_none_or(|(_, bd)| d < bd) {
                 best = Some((i, d));
             }
         }

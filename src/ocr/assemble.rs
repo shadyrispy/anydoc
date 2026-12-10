@@ -19,8 +19,7 @@
 
 use std::collections::BTreeMap;
 
-use pdf_untangle::extract::{PageRuns, TextRun};
-use pdf_untangle::layout;
+use crate::layout::{self, PageRuns, TextRun};
 
 use crate::ocr::{text_layout, OcrLine};
 
