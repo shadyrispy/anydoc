@@ -88,7 +88,7 @@ impl std::fmt::Display for ModelError {
 impl std::error::Error for ModelError {}
 
 /// Candidate model directory, highest priority first:
-/// `$ANYDOC_MODELS`, `$OAR_HOME`, `/usr/share/anydoc-importer/oar-home`
+/// `$ANYDOC_MODELS`, `$OAR_HOME`, `/usr/share/librapture/oar-home`
 /// (deb 布局，架构无关数据按 FHS 放 share), `/usr/lib/ocrscan/oar-home`
 /// (ocrscan deb 旧布局，兼容), `~/.anydoc-ocr/oar-home`, `~/.oar`.
 pub fn default_home() -> Option<PathBuf> {
@@ -101,7 +101,7 @@ pub fn default_home() -> Option<PathBuf> {
             return Some(PathBuf::from(dir));
         }
     let mut candidates = vec![
-        PathBuf::from("/usr/share/anydoc-importer/oar-home"),
+        PathBuf::from("/usr/share/librapture/oar-home"),
         PathBuf::from("/usr/lib/ocrscan/oar-home"),
     ];
     if let Ok(home) = std::env::var("HOME") {
