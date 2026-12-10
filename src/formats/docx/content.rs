@@ -523,6 +523,11 @@ impl<'a, 'b, 'e> InlineWalker<'a, 'b, 'e> {
                         self.push(Inline::Text { text, style });
                     }
                 }
+                "sym" => {
+                    if let Some(glyph) = super::symbols::checkbox(child) {
+                        self.push(Inline::Text { text: glyph.to_string(), style });
+                    }
+                }
                 "tab" | "ptab" => self.push(Inline::Text { text: " ".into(), style: Style::PLAIN }),
                 // A non-breaking hyphen is a visible hyphen, the one the
                 // binary and RTF readers emit for the same character.
