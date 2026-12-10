@@ -83,8 +83,11 @@ pub fn resolve_header_rows(table: &Table, declared: usize) -> usize {
             }
             return 0;
         }
-        // A label is one line; a cell holding several is data.
-        if value.contains('\n') {
+        // A label may wrap onto a second line ("起始\n日期" in a narrow
+        // column); a stacked number, date or boolean is a data cell instead.
+        if value.contains('\n')
+            && value.lines().any(|line| !matches!(classify(line), None | Some(Kind::Text)))
+        {
             return 0;
         }
         // Repeated values are what a data row looks like, not a header.
@@ -110,6 +113,11 @@ pub fn resolve_header_rows(table: &Table, declared: usize) -> usize {
             continue;
         }
         let label = label.trim();
+        // A wrapped label abstains: a wrapped value over a typed column is
+        // also what a data row carrying a note looks like.
+        if label.contains('\n') {
+            continue;
+        }
         match dominant_kind(&values) {
             // A column of numbers, dates or booleans under a label that is
             // none of those: the label does not belong to its own column.
@@ -141,7 +149,11 @@ pub fn resolve_header_rows(table: &Table, declared: usize) -> usize {
     // Text above text, with no value repeated: only the shape of the row is
     // left to go on. Short single-line entries read as labels, and the
     // alternative is the empty header row every such table renders today.
-    let labelled = head.iter().take(width).all(|v| v.chars().count() <= MAX_LABEL);
+    let labelled = head
+        .iter()
+        .take(width)
+        .map(|v| v.trim())
+        .all(|v| !v.contains('\n') && v.chars().count() <= MAX_LABEL);
     usize::from(labelled)
 }
 
@@ -307,6 +319,43 @@ mod tests {
             detect(&[&["kind", "value"], &["percent", "15.5%"], &["date", "2026-03-15"]]),
             1
         );
+    }
+
+    #[test]
+    fn a_label_wrapped_onto_a_second_line_is_still_a_header() {
+        // Narrow columns in spreadsheet exports wrap the header text; the
+        // second line does not turn the row into data.
+        assert_eq!(
+            detect(&[
+                &["Date", "Start\nEnd", "Room"],
+                &["2026-11-01", "9:00", "A"],
+                &["2026-11-02", "10:00", "B"],
+            ]),
+            1
+        );
+        assert_eq!(
+            detect(&[
+                &["日期", "合同\n金额", "备注"],
+                &["2026-11-01", "100", "无"],
+                &["2026-11-02", "200", "有"],
+            ]),
+            1
+        );
+    }
+
+    #[test]
+    fn a_wrapped_data_cell_is_not_a_header() {
+        // A wrapped cell whose lines are values (numbers here) is data.
+        assert_eq!(detect(&[&["name", "12\n13"], &["a", "1"], &["b", "2"]]), 0);
+        // A note under a name wraps too, but it sits over a typed column:
+        // abstain rather than call the row a header.
+        assert_eq!(
+            detect(&[&["Alice", "N/A\n(not measured)"], &["Bob", "12"], &["Carol", "15"]]),
+            0
+        );
+        // Wrapped all-text labels give no type evidence, and the shape check
+        // still wants single-line labels.
+        assert_eq!(detect(&[&["col1", "col\ntwo"], &["a", "b"], &["c", "d"]]), 0);
     }
 
     #[test]
