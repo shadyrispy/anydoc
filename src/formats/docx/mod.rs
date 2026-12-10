@@ -144,6 +144,17 @@ mod tests {
     const W: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
 
     #[test]
+    fn non_breaking_hyphen_renders_as_a_hyphen() {
+        // Word writes a non-breaking hyphen as its own run element; dropping
+        // it joins the text on either side.
+        let document = format!(
+            r#"<w:document {W}><w:body><w:p><w:r><w:t>Call 555</w:t><w:noBreakHyphen/><w:t>0123 by e</w:t><w:noBreakHyphen/><w:t>mail</w:t></w:r></w:p></w:body></w:document>"#
+        );
+        let markdown = crate::to_markdown_bytes(&docx(&document, ""), crate::Format::Docx).unwrap();
+        assert_eq!(markdown, "Call 555-0123 by e-mail\n");
+    }
+
+    #[test]
     fn ruby_phonetic_guide_keeps_its_base_text() {
         // A w:ruby (pinyin over Chinese — common in teaching material) keeps
         // the base text and drops the pronunciation; without the ruby branch
