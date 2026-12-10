@@ -703,9 +703,11 @@ fn merge_page_continuations(pages: &mut [PageAssets]) {
     }
 
     fn terminal_punct(text: &str) -> bool {
+        // 句末标点沿用 pdf2docx common/constants.py 的 SENTENCE_END_PUNC
+        // ('.．。?？!！')，另加中文引号/书名号收尾与省略号。
         matches!(
             text.chars().rev().find(|c| !c.is_whitespace()),
-            Some('。' | '！' | '？' | '；' | '：' | '…' | '”' | '」' | '』' | '）' | ';' | ':' | '.' | '!' | '?')
+            Some('。' | '．' | '.' | '？' | '?' | '！' | '!' | '…' | '”' | '’' | '」' | '』' | '》' | '〉' | '）' | ')')
         )
     }
 
@@ -750,7 +752,15 @@ fn merge_page_continuations(pages: &mut [PageAssets]) {
         let (Some(prev), Some(next)) = (last_text, next_text) else {
             continue;
         };
-        if prev.chars().count() < 16 || terminal_punct(&prev) || heading_like(&next) {
+        let continuation_punct = matches!(
+            prev.chars().rev().find(|c| !c.is_whitespace()),
+            Some('，' | '、' | '；' | '：' | ',' | ';' | ':')
+        );
+        if prev.chars().count() < 16 || terminal_punct(&prev) {
+            continue;
+        }
+        // 延续标点优先于标题判断（jiamh17/ocr-paragraph-merger 的合并优先级）。
+        if !continuation_punct && heading_like(&next) {
             continue;
         }
         // 合并：把下一段的内联追加到上一页最后一段
