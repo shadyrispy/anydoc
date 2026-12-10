@@ -220,6 +220,47 @@ mod tests {
     }
 
     #[test]
+    fn bare_number_pattern_uses_ordered_markers() {
+        // `lvlText="%1"` (no punctuation) is a plain ordered list; treating
+        // the bare ordinal as a composite label turned it into a bullet with
+        // the number left in the text.
+        let document = format!(
+            r#"<w:document {W}><w:body>
+            <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>First numbered paragraph.</w:t></w:r></w:p>
+            <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>Second numbered paragraph.</w:t></w:r></w:p>
+            <w:p><w:r><w:t>Heading break</w:t></w:r></w:p>
+            <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr></w:pPr><w:r><w:t>Ninth numbered paragraph.</w:t></w:r></w:p>
+            </w:body></w:document>"#
+        );
+        let numbering = format!(
+            r#"<w:numbering {W}>
+            <w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlText w:val="%1"/></w:lvl></w:abstractNum>
+            <w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+            <w:num w:numId="2"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="9"/></w:lvlOverride></w:num>
+            </w:numbering>"#
+        );
+        let styles = format!(
+            r#"<w:styles {W}><w:docDefaults><w:rPrDefault><w:rPr/></w:rPrDefault></w:docDefaults></w:styles>"#
+        );
+        let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+            <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+            <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>
+        </Relationships>"#;
+        let bytes = docx_parts(&[
+            ("word/document.xml", &document),
+            ("word/_rels/document.xml.rels", rels),
+            ("word/styles.xml", &styles),
+            ("word/numbering.xml", &numbering),
+        ]);
+        let markdown = crate::to_markdown_bytes(&bytes, crate::Format::Docx).unwrap();
+        assert_eq!(
+            markdown,
+            "1. First numbered paragraph.\n2. Second numbered paragraph.\n\n\
+             Heading break\n\n9. Ninth numbered paragraph.\n"
+        );
+    }
+
+    #[test]
     fn ruby_phonetic_guide_keeps_its_base_text() {
         // A w:ruby (pinyin over Chinese — common in teaching material) keeps
         // the base text and drops the pronunciation; without the ruby branch
