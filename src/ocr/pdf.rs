@@ -169,7 +169,10 @@ pub fn to_markdown_bytes(bytes: &[u8], options: &OcrOptions) -> Result<String, O
     if !out.is_empty() {
         out.push('\n');
     }
-    Ok(out)
+    // Typographic ligatures arrive from the text layer (and from
+    // pdf-inspector's table Markdown); expand them over the finished
+    // document so both paths agree.
+    Ok(crate::shared::text::expand_ligatures(&out))
 }
 
 /// Rejoins a paragraph cut by a page break in per-page Markdown.
