@@ -19,6 +19,9 @@ pub(crate) fn render_table(table: &Table, rc: &Ctx) -> Option<String> {
         return None;
     }
     let width = table.grid.iter().map(|r| r.len()).max().unwrap_or(0);
+    if width == 0 {
+        return None;
+    }
     let mut rendered: Vec<Vec<RenderedCell>> = table
         .grid
         .iter()
@@ -43,16 +46,11 @@ pub(crate) fn render_table(table: &Table, rc: &Ctx) -> Option<String> {
     {
         rendered.pop();
     }
-    let width = rendered
-        .iter()
-        .map(|r| r.iter().rposition(|c| !c.text.is_empty() || c.covered_span).map_or(0, |i| i + 1))
-        .max()
-        .unwrap_or(0);
-    if width == 0 {
+    // Trailing empty rows were popped above. Trailing empty columns the grid
+    // already declared are kept: fill-in forms ("Name | (blank)") rely on
+    // them, and trimming would turn the label into a lone header (issue #224).
+    if rendered.iter().flatten().all(|cell| cell.text.is_empty()) {
         return None;
-    }
-    for row in &mut rendered {
-        row.truncate(width);
     }
 
     let mut out = String::new();
