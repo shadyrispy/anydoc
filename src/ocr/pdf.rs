@@ -226,6 +226,22 @@ fn stitchable(tail: &str, head: &str) -> bool {
     if head.starts_with("——") || head.starts_with('-') || head.starts_with('•') {
         return false;
     }
+    // A Chinese numbered item ("一、", "（一）", "（三）") starts a block of
+    // its own, like the ASCII-numbered clause above.
+    let mut head_chars = head.chars();
+    if matches!(head_chars.next(), Some('（' | '('))
+        && head_chars.next().is_some_and(|c| "一二三四五六七八九十".contains(c))
+    {
+        return false;
+    }
+    // A run of Chinese text does not continue into a Latin one: this layer
+    // sees text only (no font size or indent), and a script change at a page
+    // break is the reliable sign of a new block rather than a cut sentence.
+    let tail_cjk = tail.chars().rev().find(|c| !c.is_whitespace()).is_some_and(is_cjk);
+    let head_cjk = head.chars().find(|c| !c.is_whitespace()).is_some_and(is_cjk);
+    if tail_cjk != head_cjk {
+        return false;
+    }
     !ends_sentence(tail)
 }
 
@@ -572,6 +588,33 @@ mod tests {
         assert_eq!(pages[&2], "");
         // A table at the page edge never absorbs the next page's prose.
         assert_eq!(pages[&4], "表后正文。");
+    }
+
+    #[test]
+    fn page_break_stitching_stops_at_a_script_change_or_list_item() {
+        // Chinese text ending mid-sentence at a page edge must not absorb a
+        // Latin page opening: this layer has no font or indent to go by, and a
+        // script change marks a new block.
+        let mut pages = std::collections::BTreeMap::new();
+        pages.insert(1u32, "第二页中文内容第5行用于测试无法解码的字体".to_string());
+        pages.insert(2u32, "Page three readable body line 1 of the document.".to_string());
+        stitch_page_breaks(&mut pages, 2);
+        assert_eq!(pages[&1], "第二页中文内容第5行用于测试无法解码的字体");
+        assert_eq!(pages[&2], "Page three readable body line 1 of the document.");
+
+        // A Chinese numbered item starts its own block even mid-sentence.
+        let mut pages = std::collections::BTreeMap::new();
+        pages.insert(1u32, "现将有关事项通知如下，请遵照执行".to_string());
+        pages.insert(2u32, "（一）加强组织领导，落实工作责任。".to_string());
+        stitch_page_breaks(&mut pages, 2);
+        assert_eq!(pages[&2], "（一）加强组织领导，落实工作责任。");
+
+        // Same script, no terminal punctuation, no list marker: still joined.
+        let mut pages = std::collections::BTreeMap::new();
+        pages.insert(1u32, "Page one readable body line".to_string());
+        pages.insert(2u32, "continues on the next page here.".to_string());
+        stitch_page_breaks(&mut pages, 2);
+        assert_eq!(pages[&1], "Page one readable body line continues on the next page here.");
     }
 
     #[test]
