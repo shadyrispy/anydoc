@@ -443,6 +443,11 @@ impl<'a, 'b, 'e> InlineWalker<'a, 'b, 'e> {
                 // `moveTo` is moved-in text — part of the final document;
                 // `customXml` wraps ordinary run content.
                 "smartTag" | "ins" | "bdo" | "dir" | "moveTo" | "customXml" => self.walk(child)?,
+                // Phonetic guide (pinyin over Chinese, furigana over kanji):
+                // keep the base text and drop the pronunciation and its
+                // properties. Without this branch the whole guide was
+                // silently discarded. Ported from upstream firecrawl/anydoc#236.
+                "ruby" => self.walk_ruby(child)?,
                 _ => {}
             }
         }
@@ -459,6 +464,20 @@ impl<'a, 'b, 'e> InlineWalker<'a, 'b, 'e> {
             ));
         }
         link.attr(ns::W, "anchor").map(|a| LinkTarget::Anchor(a.to_string()))
+    }
+
+    /// Emits the base text of a `w:ruby` phonetic guide, dropping the
+    /// pronunciation (`w:rt`) and its properties. Each base run carries its
+    /// own `rPr`, so its style is resolved by `walk_run` as for any run.
+    fn walk_ruby(&mut self, ruby: &Element) -> Result<(), ConvertError> {
+        if let Some(base) = ruby.find(ns::W, "rubyBase") {
+            for run in base.child_elems() {
+                if run.is(ns::W, "r") {
+                    self.walk_run(run)?;
+                }
+            }
+        }
+        Ok(())
     }
 
     fn walk_run(&mut self, run: &Element) -> Result<(), ConvertError> {
@@ -538,6 +557,9 @@ impl<'a, 'b, 'e> InlineWalker<'a, 'b, 'e> {
                         f.instr.push_str(&child.text());
                     }
                 }
+                // A phonetic guide nested in a run (seen from some
+                // generators); the paragraph-level form is handled in `walk`.
+                "ruby" => self.walk_ruby(child)?,
                 _ => {}
             }
         }

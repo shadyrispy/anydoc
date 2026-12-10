@@ -143,6 +143,47 @@ mod tests {
 
     const W: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
 
+    #[test]
+    fn ruby_phonetic_guide_keeps_its_base_text() {
+        // A w:ruby (pinyin over Chinese — common in teaching material) keeps
+        // the base text and drops the pronunciation; without the ruby branch
+        // the whole guide was silently discarded.
+        let document = format!(
+            r#"<w:document {W}><w:body><w:p>
+                <w:r><w:t xml:space="preserve">前文 </w:t></w:r>
+                <w:r><w:ruby>
+                    <w:rubyPr><w:rubyAlign w:val="center"/></w:rubyPr>
+                    <w:rt><w:r><w:t>zhōng</w:t></w:r></w:rt>
+                    <w:rubyBase><w:r><w:t>中</w:t></w:r></w:rubyBase>
+                </w:ruby></w:r>
+                <w:r><w:t xml:space="preserve"> 后文</w:t></w:r>
+            </w:p></w:body></w:document>"#
+        );
+        let markdown = crate::to_markdown_bytes(&docx(&document, ""), crate::Format::Docx).unwrap();
+        assert_eq!(markdown, "前文 中 后文\n");
+    }
+
+    #[test]
+    fn ruby_phonetic_guide_at_paragraph_level_keeps_its_base_text() {
+        // Word itself writes w:ruby as a sibling of w:r (paragraph level),
+        // with several guides in a row for a multi-character word.
+        let document = format!(
+            r#"<w:document {W}><w:body><w:p>
+                <w:ruby>
+                    <w:rubyPr><w:rubyAlign w:val="center"/></w:rubyPr>
+                    <w:rt><w:r><w:t>zhōng</w:t></w:r></w:rt>
+                    <w:rubyBase><w:r><w:t>中</w:t></w:r></w:rubyBase>
+                </w:ruby>
+                <w:ruby>
+                    <w:rt><w:r><w:t>wén</w:t></w:r></w:rt>
+                    <w:rubyBase><w:r><w:t>文</w:t></w:r></w:rubyBase>
+                </w:ruby>
+            </w:p></w:body></w:document>"#
+        );
+        let markdown = crate::to_markdown_bytes(&docx(&document, ""), crate::Format::Docx).unwrap();
+        assert_eq!(markdown, "中文\n");
+    }
+
     fn find_image(blocks: &[Block]) -> Option<&Inline> {
         blocks.iter().find_map(|b| match b {
             Block::Paragraph(inlines) => inlines.iter().find(|i| matches!(i, Inline::Image { .. })),
