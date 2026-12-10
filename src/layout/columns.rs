@@ -36,6 +36,22 @@ const MIN_CLUSTER_ROW_FRACTION: f32 = 0.35;
 const MIN_SEGMENT_ROWS: usize = 6;
 /// Clearance (points) treated as "inside the gutter" for the crossing test.
 const GUTTER_CLEARANCE: f32 = 24.0;
+/// Recursive column discovery stops at this depth (up to 2^depth columns).
+const MAX_COLUMN_DEPTH: usize = 3;
+/// A region is split only when each side keeps at least this many runs.
+const MIN_SIDE_RUNS: usize = 4;
+/// Median line length (characters) of a prose column; shorter regions are
+/// forms or tables, whose label/value pairs must not be read column-first.
+const MIN_PROSE_LINE_CHARS: usize = 12;
+/// A column must span at least this fraction of the page height.
+const TALL_FRACTION: f32 = 0.25;
+/// A recursive gutter candidate lies in this band of the region's width.
+const GAP_BAND: (f32, f32) = (0.25, 0.75);
+/// A gutter is wider than typographic spacing: at least this many ems (and
+/// this many points) of clear space. Without it a justified line's inter-run
+/// gap reads as a column boundary.
+const MIN_GUTTER_EMS: f32 = 1.5;
+const MIN_GUTTER_PT: f32 = 8.0;
 
 /// Find the candidate gutter x for a page: a persistent cluster of run-start
 /// x0 values near mid-page. Pure support test — the crossing evidence is
@@ -153,17 +169,192 @@ fn segment(page_rows: &[Row], split: f32) -> Option<Vec<Segment>> {
     segments.iter().any(|s| s.columnar).then_some(segments)
 }
 
+/// Horizontal extent of a region: leftmost run start and rightmost estimated
+/// end.
+fn region_span(rows: &[Row]) -> Option<(f32, f32)> {
+    let (mut left, mut right) = (f32::INFINITY, f32::NEG_INFINITY);
+    for row in rows {
+        for run in &row.runs {
+            left = left.min(run.bbox.0);
+            right = right.max(run.bbox.0 + rows::width_est(run));
+        }
+    }
+    (left.is_finite() && right > left).then_some((left, right))
+}
+
+/// Is this region prose columns rather than a form? Prose columns carry full
+/// sentence lines and span a real part of the page; label/value rows and
+/// table bands do not.
+fn prose_region(rows: &[Row], page_height: f32) -> bool {
+    let mut lengths: Vec<usize> =
+        rows.iter().map(|row| rows::join_runs(&row.runs).trim().chars().count()).collect();
+    lengths.sort_unstable();
+    if lengths.get(lengths.len() / 2).copied().unwrap_or(0) < MIN_PROSE_LINE_CHARS {
+        return false;
+    }
+    let top = rows.iter().map(|row| row.baseline).fold(f32::INFINITY, f32::min);
+    let bottom = rows.iter().map(|row| row.baseline).fold(f32::NEG_INFINITY, f32::max);
+    page_height <= 0.0 || bottom - top >= page_height * TALL_FRACTION
+}
+
+/// Candidate gutter for a sub-region: the widest gap between run edges whose
+/// midpoint lies in the middle half of the region and which almost no run
+/// crosses. This is what finds the second gutter of a three-column page,
+/// where the remaining region's split sits right of the 0.75 band a
+/// page-relative cluster search would use.
+fn gap_candidate(rows: &[Row], span: (f32, f32)) -> Option<f32> {
+    let width = span.1 - span.0;
+    let runs: Vec<&TextRun> = rows.iter().flat_map(|row| &row.runs).collect();
+    if width <= 0.0 || runs.len() < MIN_SIDE_RUNS * 2 {
+        return None;
+    }
+    let mut edges: Vec<f32> = runs
+        .iter()
+        .flat_map(|run| [run.bbox.0, run.bbox.0 + rows::width_est(run)])
+        .collect();
+    edges.sort_by(f32::total_cmp);
+    let mut sizes: Vec<f32> = runs.iter().map(|run| run.font_size).filter(|size| *size > 0.0).collect();
+    sizes.sort_by(f32::total_cmp);
+    let font_size = sizes.get(sizes.len() / 2).copied().unwrap_or(10.0);
+    let min_gap = (font_size * MIN_GUTTER_EMS).max(MIN_GUTTER_PT);
+    let tolerated = ((runs.len() as f32 * 0.10).floor() as usize).max(1);
+    let mut best: Option<(f32, f32)> = None; // (gap, midpoint)
+    for pair in edges.windows(2) {
+        let mid = 0.5 * (pair[0] + pair[1]);
+        if mid < span.0 + GAP_BAND.0 * width || mid > span.0 + GAP_BAND.1 * width {
+            continue;
+        }
+        let crossing = runs
+            .iter()
+            .filter(|run| run.bbox.0 < mid && mid < run.bbox.0 + rows::width_est(run))
+            .count();
+        if crossing > tolerated {
+            continue;
+        }
+        let gap = pair[1] - pair[0];
+        if gap < min_gap {
+            continue;
+        }
+        if best.is_none_or(|(best_gap, _)| gap > best_gap) {
+            best = Some((gap, mid));
+        }
+    }
+    let split = best.map(|(_, mid)| mid)?;
+    let left = runs.iter().filter(|run| run.bbox.0 < split).count();
+    (left >= MIN_SIDE_RUNS && runs.len() - left >= MIN_SIDE_RUNS).then_some(split)
+}
+
+/// Places a region's rows into reading order, recursively: a detected gutter
+/// splits the region into left and right halves (each may split again), and
+/// full-width bands keep their own place in the flow.
+#[allow(clippy::too_many_arguments)]
+fn place_region(
+    rows: &[Row],
+    depth: usize,
+    page: &PageRuns,
+    page_index: usize,
+    page_right: f32,
+    next_column: &mut u8,
+    placed: &mut Vec<(Line, f32)>,
+) {
+    if rows.is_empty() {
+        return;
+    }
+    let Some(span) = region_span(rows) else { return };
+    let split = if depth == 0 {
+        // The page-level search keeps the tuned x0-cluster rule (its crossing
+        // evidence is what keeps tables and forms in one flow); recursion
+        // inside a found column then looks for further gutters with the gap
+        // rule, which reaches a third column the page-relative band misses.
+        detect_candidate(rows, page.width)
+    } else if depth < MAX_COLUMN_DEPTH && prose_region(rows, page.height) {
+        gap_candidate(rows, span)
+    } else {
+        None
+    };
+
+    let segments = split.and_then(|split_x| segment(rows, split_x));
+    match (split, segments) {
+        (Some(split_x), Some(segments)) => {
+            for seg in segments {
+                let seg_rows = &rows[seg.start..seg.end];
+                if !seg.columnar {
+                    let column = *next_column;
+                    *next_column = next_column.wrapping_add(1);
+                    for row in seg_rows {
+                        if let Some(line) = make_line(row.baseline, &row.runs, column, page_index) {
+                            placed.push((line, page_right));
+                        }
+                    }
+                    continue;
+                }
+                let mut left_rows: Vec<Row> = Vec::new();
+                let mut right_rows: Vec<Row> = Vec::new();
+                for row in seg_rows {
+                    let left_runs: Vec<TextRun> =
+                        row.runs.iter().filter(|run| run.bbox.0 < split_x).cloned().collect();
+                    let right_runs: Vec<TextRun> =
+                        row.runs.iter().filter(|run| run.bbox.0 >= split_x).cloned().collect();
+                    if !left_runs.is_empty() {
+                        left_rows.push(Row { baseline: row.baseline, runs: left_runs });
+                    }
+                    if !right_runs.is_empty() {
+                        right_rows.push(Row { baseline: row.baseline, runs: right_runs });
+                    }
+                }
+                let left_runs: usize = left_rows.iter().map(|row| row.runs.len()).sum();
+                let right_runs: usize = right_rows.iter().map(|row| row.runs.len()).sum();
+                if left_runs < MIN_SIDE_RUNS || right_runs < MIN_SIDE_RUNS {
+                    // Not two columns after all: keep the segment together.
+                    let column = *next_column;
+                    *next_column = next_column.wrapping_add(1);
+                    for row in seg_rows {
+                        if let Some(line) = make_line(row.baseline, &row.runs, column, page_index) {
+                            placed.push((line, page_right));
+                        }
+                    }
+                    continue;
+                }
+                place_region(
+                    &left_rows,
+                    depth + 1,
+                    page,
+                    page_index,
+                    page_right,
+                    next_column,
+                    placed,
+                );
+                place_region(
+                    &right_rows,
+                    depth + 1,
+                    page,
+                    page_index,
+                    page_right,
+                    next_column,
+                    placed,
+                );
+            }
+        }
+        _ => {
+            let column = *next_column;
+            *next_column = next_column.wrapping_add(1);
+            for row in rows {
+                if let Some(line) = make_line(row.baseline, &row.runs, column, page_index) {
+                    placed.push((line, page_right));
+                }
+            }
+        }
+    }
+}
+
 /// Turn a page's rows into [`Line`]s in reading order: segments top to
-/// bottom; within a two-column segment, left column before right. Sets every
-/// field except `indent` (quantized later, document-wide pass).
+/// bottom; within a columnar segment, left columns before right, recursively.
+/// Sets every field except `indent` (quantized later, document-wide pass).
 pub fn lines_in_reading_order(
     page_rows: Vec<Row>,
     page: &PageRuns,
     page_index: usize,
 ) -> Vec<Line> {
-    let split = detect_candidate(&page_rows, page.width);
-    let segments = split.and_then(|s| segment(&page_rows, s));
-
     // (line, right edge of its column) in reading order.
     let mut placed: Vec<(Line, f32)> = Vec::new();
     let page_left = page_rows
@@ -172,43 +363,16 @@ pub fn lines_in_reading_order(
         .map(|r| r.bbox.0)
         .fold(f32::INFINITY, f32::min);
     let page_right = (page.width - page_left).max(page_left + 1.0);
-
-    match (split, segments) {
-        (Some(split_x), Some(segments)) => {
-            for seg in segments {
-                let seg_rows = &page_rows[seg.start..seg.end];
-                if seg.columnar {
-                    for column in 0..2u8 {
-                        for row in seg_rows {
-                            let runs: Vec<TextRun> = row
-                                .runs
-                                .iter()
-                                .filter(|r| (r.bbox.0 < split_x) == (column == 0))
-                                .cloned()
-                                .collect();
-                            if let Some(line) = make_line(row.baseline, &runs, column, page_index) {
-                                let right = if column == 0 { split_x } else { page_right };
-                                placed.push((line, right));
-                            }
-                        }
-                    }
-                } else {
-                    for row in seg_rows {
-                        if let Some(line) = make_line(row.baseline, &row.runs, 0, page_index) {
-                            placed.push((line, page_right));
-                        }
-                    }
-                }
-            }
-        }
-        _ => {
-            for row in &page_rows {
-                if let Some(line) = make_line(row.baseline, &row.runs, 0, page_index) {
-                    placed.push((line, page_right));
-                }
-            }
-        }
-    }
+    let mut next_column = 0u8;
+    place_region(
+        &page_rows,
+        0,
+        page,
+        page_index,
+        page_right,
+        &mut next_column,
+        &mut placed,
+    );
 
     // Centered flags need column geometry plus x0 popularity: lines starting
     // at a popular x0 (a shared indent stop) are indented text, not centered
@@ -426,6 +590,47 @@ mod tests {
             !text.contains("narrow left 0 text narrow right 0"),
             "columns must not interleave:\n{text}"
         );
+    }
+
+    #[test]
+    fn three_columns_read_left_to_right() {
+        let mut runs = Vec::new();
+        for i in 0..30 {
+            let y = 700.0 - i as f32 * 11.0;
+            runs.push(run(&format!("column a line {i} of body text"), 50.0, y, 10.0, 0));
+            runs.push(run(&format!("column b line {i} of body text"), 240.0, y, 10.0, 0));
+            runs.push(run(&format!("column c line {i} of body text"), 430.0, y, 10.0, 0));
+        }
+        let layout = reconstruct(&[page(runs)]);
+        let text = full_text(&layout);
+        let a_last = text.find("column a line 29").expect("a present");
+        let b_first = text.find("column b line 0").expect("b present");
+        let b_last = text.find("column b line 29").expect("b present");
+        let c_first = text.find("column c line 0").expect("c present");
+        assert!(a_last < b_first, "a before b:\n{text}");
+        assert!(b_last < c_first, "b before c:\n{text}");
+        let columns: std::collections::BTreeSet<u8> =
+            layout.blocks.iter().flat_map(|b| &b.lines).map(|l| l.column).collect();
+        assert_eq!(columns.len(), 3, "one column id per column: {columns:?}");
+    }
+
+    #[test]
+    fn a_typographic_gap_is_not_a_gutter() {
+        // Runs of one line split at a near-constant x, 14pt apart (just over
+        // one em): justified inter-run spacing, not a column gutter.
+        let mut rows_v = Vec::new();
+        for i in 0..10 {
+            let baseline = 700.0 - i as f32 * 11.0;
+            rows_v.push(Row {
+                baseline,
+                runs: vec![
+                    run("first fragment of the line", 60.0, baseline, 10.0, 0),
+                    run("second fragment here", 199.0, baseline, 10.0, 0),
+                ],
+            });
+        }
+        let span = region_span(&rows_v).expect("span");
+        assert_eq!(gap_candidate(&rows_v, span), None);
     }
 
     #[test]
