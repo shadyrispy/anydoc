@@ -297,7 +297,11 @@ fn read_sheet(
                 continue;
             }
             let text = cell_text(c, shared, styles, date1904);
-            if !text.is_empty() {
+            // A whitespace-only cell (a stray space or NBSP) renders nothing
+            // but would still widen the grid — a cell at XFD800000 turns a
+            // two-column table into an enormous one. Padding around real
+            // text is kept.
+            if !text.trim().is_empty() {
                 out.cells.insert((cr, cc), text);
             }
         }
@@ -823,6 +827,23 @@ mod tests {
 
     fn covered_count(table: &Table) -> usize {
         table.grid.iter().flatten().filter(|s| matches!(s, CellSlot::Covered { .. })).count()
+    }
+
+    #[test]
+    fn whitespace_only_cells_do_not_widen_the_grid() {
+        // Issue #156: a stray single-space/NBSP cell far from the table is
+        // not content, while padding around real text stays intact.
+        let wb = Wb {
+            shared: Some(r#"<si><t xml:space="preserve"> </t></si>"#),
+            ..one_sheet(
+                r#"<sheetData>
+                <row r="1"><c r="A1" t="inlineStr"><is><t>id</t></is></c><c r="B1" t="inlineStr"><is><t xml:space="preserve">  padded  </t></is></c></row>
+                <row r="2"><c r="D2" t="s"><v>0</v></c><c r="E2" t="inlineStr"><is><t>&#160;</t></is></c></row>
+                </sheetData>"#,
+            )
+        };
+        let doc = parse(&wb.build()).unwrap();
+        assert_eq!(texts(first_table(&doc)), vec![vec!["id", "  padded  "]]);
     }
 
     #[test]
