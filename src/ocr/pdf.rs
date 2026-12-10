@@ -19,8 +19,26 @@ pub fn to_markdown(path: &Path, options: &OcrOptions) -> Result<String, OcrError
     to_markdown_bytes(&bytes, options)
 }
 
-/// Converts PDF bytes to Markdown.
+/// Converts PDF bytes to Markdown with the process-wide OCR engine.
 pub fn to_markdown_bytes(bytes: &[u8], options: &OcrOptions) -> Result<String, OcrError> {
+    to_markdown_bytes_with_engine(bytes, options, None)
+}
+
+/// Converts PDF bytes with a caller-provided OCR engine (the shared engine
+/// cache of the server path).
+pub fn to_markdown_bytes_with(
+    engine: &dyn LocalOcr,
+    bytes: &[u8],
+    options: &OcrOptions,
+) -> Result<String, OcrError> {
+    to_markdown_bytes_with_engine(bytes, options, Some(engine))
+}
+
+fn to_markdown_bytes_with_engine(
+    bytes: &[u8],
+    options: &OcrOptions,
+    engine: Option<&dyn LocalOcr>,
+) -> Result<String, OcrError> {
     let extraction = extract_pages_markdown_mem(bytes, None)
         .map_err(|error| OcrError::Engine(format!("pdf-inspector: {error}")))?;
     let page_count = extraction.pages.len() as u32;
@@ -80,7 +98,14 @@ pub fn to_markdown_bytes(bytes: &[u8], options: &OcrOptions) -> Result<String, O
     // Scanned pages: render and recognize, keeping the native lines the
     // recognition did not read (see `merge_native_into_ocr`).
     if !flagged.is_empty() {
-        let engine = crate::ocr::engine::engine_for(options)?;
+        let owned_engine;
+        let engine: &dyn LocalOcr = match engine {
+            Some(engine) => engine,
+            None => {
+                owned_engine = crate::ocr::engine::engine_for(options)?;
+                owned_engine.as_ref()
+            }
+        };
         let pdfium = Pdfium::load().map_err(|error| OcrError::Engine(format!("pdfium: {error}")))?;
         let document = pdfium
             .load_document(bytes.to_vec(), None)

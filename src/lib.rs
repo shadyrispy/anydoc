@@ -9,6 +9,7 @@
 pub mod model;
 
 mod error;
+pub mod flow;
 pub mod formats;
 pub mod layout;
 pub mod ocr;
@@ -123,12 +124,10 @@ pub fn to_markdown_bytes(
     format: impl Into<Option<Format>>,
 ) -> Result<String, ConvertError> {
     let format = resolve_format(bytes, format.into())?;
-    // PDF converts through pdf-inspector and OFD through the shared line
-    // layout; neither passes through the document model.
-    match format {
-        Format::Pdf => return formats::pdf::to_markdown(bytes),
-        Format::Ofd => return formats::ofd::to_markdown(bytes),
-        _ => {}
+    // PDF and OFD convert directly to Markdown through the shared line
+    // pipeline; neither passes through the document model.
+    if matches!(format, Format::Pdf | Format::Ofd) {
+        return flow::to_markdown(bytes, format, None);
     }
     Ok(document_to_markdown(&to_document(bytes, format)?))
 }

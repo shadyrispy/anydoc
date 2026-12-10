@@ -18,6 +18,12 @@ pub fn to_markdown(path: &Path, options: &OcrOptions) -> Result<String, OcrError
     to_markdown_with(engine.as_ref(), &bytes, options)
 }
 
+/// Converts OFD bytes with the process-wide OCR engine.
+pub fn to_markdown_bytes(bytes: &[u8], options: &OcrOptions) -> Result<String, OcrError> {
+    let engine = engine::engine_for(options)?;
+    to_markdown_with(engine.as_ref(), bytes, options)
+}
+
 /// Same as [`to_markdown`] but with a caller-provided engine.
 pub fn to_markdown_with(
     engine: &dyn LocalOcr,

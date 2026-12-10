@@ -306,13 +306,6 @@ fn convert_one(
     ocr_on: bool,
     attachments: Option<&Path>,
 ) -> Result<(), ConvertError> {
-    if is_ofd(input) && ocr_on {
-        let markdown =
-            ocr::ofd::to_markdown(input, options).map_err(|error| {
-                ConvertError::Unsupported(format!("{}: {}", input.display(), error))
-            })?;
-        return write_file(target, &markdown);
-    }
     if is_image(input) {
         if ocr_on {
             let markdown = ocr::image::to_markdown(input, options)
@@ -333,29 +326,10 @@ fn convert_one(
             input.display()
         )));
     };
-    match format {
-        Format::Pdf if ocr_on => match ocr::pdf::to_markdown_bytes(&bytes, options) {
-            Ok(markdown) => return write_file(target, &markdown),
-            Err(error) => {
-                log::warn!("local OCR pipeline failed ({error}); using text-only extraction");
-            }
-        },
-        Format::Pdf => return write_file(target, &formats_pdf_text_only(&bytes)?),
-        // 内容嗅探出的 OFD（改名为 .zip 等）与按扩展名进来的 OFD 同路：
-        // ocr_on 时图片页也要走 qppocr，不能落到纯库解析（图片只出 alt）。
-        Format::Ofd if ocr_on => {
-            let markdown =
-                ocr::ofd::to_markdown(input, options).map_err(|error| {
-                    ConvertError::Unsupported(format!("{}: {}", input.display(), error))
-                })?;
-            return write_file(target, &markdown);
-        }
-        // OFD without OCR still goes through the shared line layout; only its
-        // image pages are dropped, as a PDF's are in text-only mode.
-        Format::Ofd => {
-            return write_file(target, &anydoc::to_markdown_bytes(&bytes, Some(Format::Ofd))?);
-        }
-        _ => {}
+    if matches!(format, Format::Pdf | Format::Ofd) {
+        let markdown =
+            anydoc::flow::to_markdown(&bytes, format, ocr_on.then_some(options))?;
+        return write_file(target, &markdown);
     }
     // Document-model formats: assets are only available here.
     let document = anydoc::to_document(&bytes, format)?;
@@ -414,11 +388,6 @@ pub(crate) fn convert_path(
     options: &OcrOptions,
     ocr_on: bool,
 ) -> Result<String, ConvertError> {
-    if is_ofd(path) && ocr_on {
-        return ocr::ofd::to_markdown(path, options).map_err(|error| {
-            ConvertError::Unsupported(format!("{}: {}", path.display(), error))
-        });
-    }
     if is_image(path) {
         if ocr_on {
             return ocr::image::to_markdown(path, options)
@@ -432,40 +401,15 @@ pub(crate) fn convert_path(
 
     let bytes = std::fs::read(path)?;
     match Format::from_bytes(&bytes).or_else(|| Format::from_path(path)) {
-        Some(Format::Pdf) => {
-            if ocr_on {
-                match ocr::pdf::to_markdown_bytes(&bytes, options) {
-                    Ok(markdown) => return Ok(markdown),
-                    Err(ocr_error) => {
-                        log::warn!(
-                            "local OCR pipeline failed ({ocr_error}); using text-only extraction"
-                        );
-                        // 双失败时保留 OCR 的原始错误（根因），不让纯文字
-                        // 层的次生错误盖住它。
-                        return formats_pdf_text_only(&bytes).map_err(|_| {
-                            ConvertError::Unsupported(format!("{}: {}", path.display(), ocr_error))
-                        });
-                    }
-                }
-            }
-            formats_pdf_text_only(&bytes)
+        Some(format @ (Format::Pdf | Format::Ofd)) => {
+            anydoc::flow::to_markdown(&bytes, format, ocr_on.then_some(options))
         }
-        // 内容嗅探出的 OFD（改名为 .zip 等）与按扩展名进来的 OFD 同路：
-        // ocr_on 时图片页也要走 qppocr，不能落到纯库解析（图片只出 alt）。
-        Some(Format::Ofd) if ocr_on => ocr::ofd::to_markdown(path, options).map_err(|error| {
-            ConvertError::Unsupported(format!("{}: {}", path.display(), error))
-        }),
         Some(format) => anydoc::to_markdown_bytes(&bytes, Some(format)),
         None => Err(ConvertError::Unsupported(format!(
             "unrecognized file content and extension: {}",
             path.display()
         ))),
     }
-}
-
-/// Text-layer-only PDF extraction, shared with the library path.
-fn formats_pdf_text_only(bytes: &[u8]) -> Result<String, ConvertError> {
-    anydoc::formats::pdf::to_markdown_text_only(bytes)
 }
 
 /// Converts a directory recursively, writing one Markdown file per input.
@@ -594,11 +538,6 @@ fn panic_message(payload: &(dyn Any + Send)) -> String {
     }
 }
 
-pub(crate) fn is_ofd(path: &Path) -> bool {
-    path.extension()
-        .and_then(|value| value.to_str())
-        .is_some_and(|value| value.eq_ignore_ascii_case("ofd"))
-}
 
 pub(crate) fn is_image(path: &Path) -> bool {
     matches!(
