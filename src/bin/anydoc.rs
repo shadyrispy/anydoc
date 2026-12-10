@@ -65,6 +65,16 @@ fn parse_format(value: &str) -> Result<String, String> {
 }
 
 fn main() -> ExitCode {
+    // 统一的版本标识：安装脚本用它比较"机器上已有的 anydoc"与介质里的版本。
+    // 构建时可用 ANYDOC_BUILD_ID 注入构建号（默认取 crate 版本）。
+    if std::env::args().skip(1).any(|a| a == "--version" || a == "-V") {
+        println!(
+            "anydoc {} {}",
+            env!("CARGO_PKG_VERSION"),
+            option_env!("ANYDOC_BUILD_ID").unwrap_or("dev")
+        );
+        return ExitCode::SUCCESS;
+    }
     let args = Args::parse();
     let _ = log::set_logger(&LOGGER).map(|()| log::set_max_level(log::LevelFilter::Warn));
     if let Some(dir) = &args.models_dir {
