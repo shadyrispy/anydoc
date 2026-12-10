@@ -43,7 +43,13 @@ impl Drop for TempDir {
 
 /// A quad from its bounding box, corners TL/TR/BR/BL.
 fn line(text: &str, confidence: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> OcrLine {
-    OcrLine { text: text.to_string(), confidence, quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] }
+    OcrLine {
+        text: text.to_string(),
+        confidence,
+        quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+        size: None,
+        source: anydoc::layout::TextSource::Ocr,
+    }
 }
 
 #[test]

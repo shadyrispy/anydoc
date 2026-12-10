@@ -9,6 +9,8 @@ fn line(text: &str, x0: f32, y0: f32, x1: f32, y1: f32) -> OcrLine {
         text: text.to_string(),
         confidence: 0.99,
         quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+        size: None,
+        source: anydoc::layout::TextSource::Ocr,
     }
 }
 

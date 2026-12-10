@@ -69,7 +69,10 @@ pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
             page.lines
                 .iter()
                 .filter(|line| !line.text.trim().is_empty())
-                .filter(|line| !is_folio_in_margin(line, page.height))
+                .filter(|line| {
+                    line.source != crate::layout::TextSource::Ocr
+                        || !is_folio_in_margin(line, page.height)
+                })
                 .map(|line| OcrLine {
                     text: normalize_line(&line.text),
                     confidence: line.confidence,
@@ -216,6 +219,9 @@ fn join_lines(lines: &[&str]) -> String {
         }
         out.push_str(line);
     }
+    // Full-width punctuation restoration is a CJK typography pass, not only
+    // an OCR repair: PDF text layers map full-width brackets to ASCII while
+    // the printed page shows full-width. Both origins go through it.
     restore_cjk_punct(&out)
 }
 
@@ -501,7 +507,10 @@ fn median_line_height(pages: &[Vec<OcrLine>]) -> f32 {
 }
 
 fn normalize_dashes(text: &str) -> String {
-    text.replace(['\u{2014}', '\u{2013}', '\u{2015}'], "-")
+    // En dashes and horizontal bars stand in for a hyphen in some CJK font
+    // encodings; a doubled U+2014 is Chinese punctuation ("——"), so it is
+    // kept as authored.
+    text.replace(['\u{2013}', '\u{2015}'], "-")
 }
 
 /// Full text normalization used by both assembly paths (and the single-image
@@ -509,6 +518,12 @@ fn normalize_dashes(text: &str) -> String {
 pub(crate) fn normalize_line(text: &str) -> String {
     normalize_dashes(&normalize_spaces(text))
 }
+
+// Line cleaning is deliberately the same for both origins: a Chinese PDF's
+// text layer is not typographically faithful either (full-width brackets
+// come back ASCII, inter-character spaces are positional), so extraction and
+// recognition share one repair. Only the margin-folio heuristic is
+// recognition-specific.
 
 #[cfg(test)]
 mod tests {
@@ -610,6 +625,17 @@ mod tests {
         let left = text.find("存根").unwrap();
         let right = text.find("核准证书").unwrap();
         assert!(left < right, "columns not separated: {text}");
+    }
+
+    #[test]
+    fn normalize_dashes_keeps_chinese_em_dashes() {
+        // En dashes and horizontal bars stand in for hyphens in some CJK
+        // font encodings.
+        assert_eq!(normalize_line("2017\u{2015}05\u{2013}18"), "2017-05-18");
+        assert_eq!(normalize_line("GJB 9001C\u{2015}2017"), "GJB 9001C-2017");
+        // A doubled U+2014 is Chinese punctuation, not a hyphen.
+        assert_eq!(normalize_line("——统一要求"), "——统一要求");
+        assert_eq!(normalize_line("策划\u{2014}实施\u{2014}检查"), "策划\u{2014}实施\u{2014}检查");
     }
 
     #[test]

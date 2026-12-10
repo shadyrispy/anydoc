@@ -190,6 +190,8 @@ fn ocr_fills_image_pages_with_local_engine() {
         text: "FAKE OCR LINE".to_string(),
         confidence: 0.99,
         quad: [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
+        size: None,
+        source: anydoc::layout::TextSource::Ocr,
     }]);
     let markdown = anydoc::ocr::ofd::to_markdown_with(&engine, &bytes, &OcrOptions::default())
         .expect("ocr conversion");
