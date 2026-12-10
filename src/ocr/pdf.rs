@@ -477,12 +477,20 @@ fn push_text_line(
     let mut x1 = f32::NEG_INFINITY;
     let mut y0 = f32::INFINITY;
     let mut y1 = f32::NEG_INFINITY;
+    let mut sizes: Vec<f32> = Vec::with_capacity(line.items.len());
     for item in &line.items {
         x0 = x0.min(item.x);
         x1 = x1.max(item.x + item.width);
         y0 = y0.min(item.y);
         y1 = y1.max(item.y + item.height);
+        if item.font_size > 0.0 {
+            sizes.push(item.font_size);
+        }
     }
+    // The line's effective font size: the median of its runs' sizes, so a
+    // superscript does not decide it.
+    sizes.sort_by(f32::total_cmp);
+    let size = sizes.get(sizes.len() / 2).copied();
     // PDF space grows up from the bottom-left; the assembler and the OCR
     // frontends work in pixels from the top-left.
     out.push(crate::ocr::OcrLine {
@@ -494,6 +502,8 @@ fn push_text_line(
             [x1, page_height - y0],
             [x0, page_height - y0],
         ],
+        size,
+        source: crate::layout::TextSource::TextLayer,
     });
 }
 
@@ -634,6 +644,8 @@ mod tests {
             text: text.to_string(),
             confidence: 1.0,
             quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+            size: None,
+            source: crate::layout::TextSource::Ocr,
         }
     }
 

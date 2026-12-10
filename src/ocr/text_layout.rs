@@ -532,6 +532,8 @@ mod tests {
             text: "( 一）接受渔业执法检查时出示；".into(),
             confidence: 0.99,
             quad: [[20.0, 100.0], [200.0, 100.0], [200.0, 112.0], [20.0, 112.0]],
+            size: None,
+            source: crate::layout::TextSource::Ocr,
         };
         let md = to_markdown(&[line], 210.0, 297.0);
         println!(" paren-out={md:?}");
@@ -546,6 +548,8 @@ mod tests {
             text: text.to_string(),
             confidence: 0.99,
             quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+            size: None,
+            source: crate::layout::TextSource::Ocr,
         }
     }
 

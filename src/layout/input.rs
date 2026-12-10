@@ -7,6 +7,18 @@
 
 use serde::Serialize;
 
+/// Where a run's text came from, which decides how it may be cleaned:
+/// text-layer spacing and punctuation are the document's own, while OCR
+/// output is an estimate that needs normalization.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize)]
+pub enum TextSource {
+    /// The document's own text layer (PDF text, OFD text objects).
+    #[default]
+    TextLayer,
+    /// Machine recognition of pixels.
+    Ocr,
+}
+
 /// One run of text as placed on a page: contiguous glyphs sharing position
 /// and style. The atom the layout pipeline works from.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -15,7 +27,7 @@ pub struct TextRun {
     pub text: String,
     /// Page-space bounding box, points, origin bottom-left: (x0, y0, x1, y1).
     pub bbox: (f32, f32, f32, f32),
-    /// Effective (rendered) font size in points.
+    /// Effective (rendered) font size in points, when the frontend knows it.
     pub font_size: f32,
     /// Bold flag. Backend-dependent.
     pub bold: bool,
@@ -25,6 +37,8 @@ pub struct TextRun {
     pub font: Option<String>,
     /// 0-based page index this run belongs to.
     pub page: usize,
+    /// Text origin, which rules out cleanup meant for recognition noise.
+    pub source: TextSource,
 }
 
 /// A page's dimensions plus every run on it, in source (not reading) order.

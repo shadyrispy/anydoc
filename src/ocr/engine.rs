@@ -156,7 +156,13 @@ fn text_lines(lines: Vec<qppocr::TextLine>) -> Vec<OcrLine> {
     lines
         .into_iter()
         .filter(|line| !line.text.trim().is_empty())
-        .map(|line| OcrLine { text: line.text, confidence: line.confidence, quad: line.pts })
+        .map(|line| OcrLine {
+            text: line.text,
+            confidence: line.confidence,
+            quad: line.pts,
+            size: None,
+            source: crate::layout::TextSource::Ocr,
+        })
         .collect()
 }
 

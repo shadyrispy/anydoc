@@ -26,6 +26,12 @@ pub struct OcrLine {
     pub confidence: f32,
     /// Quad in source-image pixels: top-left, top-right, bottom-right, bottom-left.
     pub quad: [[f32; 2]; 4],
+    /// Line height in source pixels when the frontend knows it (text-layer
+    /// font size, OFD line height); `None` for recognition output, where the
+    /// quad is the only measure.
+    pub size: Option<f32>,
+    /// Where this line's text came from.
+    pub source: crate::layout::TextSource,
 }
 
 /// Errors from model resolution, decoding, inference, or layout.

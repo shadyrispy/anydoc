@@ -74,6 +74,8 @@ pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
                     text: normalize_line(&line.text),
                     confidence: line.confidence,
                     quad: line.quad,
+                    size: line.size,
+                    source: line.source,
                 })
                 .collect()
         })
@@ -107,11 +109,12 @@ pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
                 .map(|line| TextRun {
                     text: line.text.clone(),
                     bbox: bbox(line, page.height),
-                    font_size: median_height,
+                    font_size: line.size.unwrap_or(median_height),
                     bold: false,
                     italic: false,
                     font: None,
                     page: index,
+                    source: line.source,
                 })
                 .collect(),
         })
@@ -516,6 +519,8 @@ mod tests {
             text: text.to_string(),
             confidence: 0.99,
             quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+            size: None,
+            source: crate::layout::TextSource::Ocr,
         }
     }
 
@@ -563,6 +568,22 @@ mod tests {
             "cross-page paragraph not rejoined: {all}"
         );
         assert_eq!(out.len(), 3);
+    }
+
+    #[test]
+    fn text_layer_font_size_reaches_the_layout() {
+        // A 18-pt title above 9-pt body text at the same x: the size break
+        // must separate the blocks. Recognition lines carry no size and fall
+        // back to the page median, so this only holds for a text layer.
+        let mut title = line("标题", 60.0, 100.0, 200.0, 118.0);
+        title.size = Some(18.0);
+        title.source = crate::layout::TextSource::TextLayer;
+        let mut body = line("正文内容，紧随标题。", 60.0, 120.0, 300.0, 130.0);
+        body.size = Some(9.0);
+        body.source = crate::layout::TextSource::TextLayer;
+        let out = assemble(&[page(1, vec![title, body])]);
+        let md = &out[0].1;
+        assert!(md.contains("标题\n\n正文内容"), "size break missing: {md:?}");
     }
 
     #[test]

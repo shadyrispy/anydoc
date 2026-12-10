@@ -19,7 +19,7 @@
 //! under the pure backend (docs/DESIGN.md Phase 1). Only one- and two-column
 //! layouts are recognized in v1; that covers the corpus.
 
-use super::input::{PageRuns, TextRun};
+use super::input::{PageRuns, TextRun, TextSource};
 
 use super::rows::{self, Row};
 use super::Line;
@@ -267,6 +267,16 @@ fn make_line(baseline: f32, runs: &[TextRun], column: u8, page_index: usize) -> 
         .filter(|r| r.bold)
         .map(|r| r.text.chars().count())
         .sum();
+    let ocr_chars: usize = runs
+        .iter()
+        .filter(|r| r.source == TextSource::Ocr)
+        .map(|r| r.text.chars().count())
+        .sum();
+    let source = if total_chars > 0 && ocr_chars * 2 > total_chars {
+        TextSource::Ocr
+    } else {
+        TextSource::TextLayer
+    };
     Some(Line {
         text,
         x0,
@@ -275,6 +285,7 @@ fn make_line(baseline: f32, runs: &[TextRun], column: u8, page_index: usize) -> 
         font_size: best.1,
         bold: total_chars > 0 && bold_chars * 2 > total_chars,
         centered: false,
+        source,
         column,
         pages: vec![page_index],
     })

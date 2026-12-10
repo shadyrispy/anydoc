@@ -41,7 +41,7 @@
 use serde::Serialize;
 
 mod input;
-pub use input::{PageRuns, TextRun};
+pub use input::{PageRuns, TextRun, TextSource};
 
 mod columns;
 mod flow;
@@ -69,6 +69,8 @@ pub struct Line {
     /// Whether the line is horizontally centered in its column (estimated
     /// width well short of the column, midpoint near the column midpoint).
     pub centered: bool,
+    /// Text origin of the line's majority: text layer or recognition.
+    pub source: TextSource,
     /// Column index on its page (0 = leftmost; pages are 1–2 columns).
     pub column: u8,
     /// Pages this line touches (0-based; usually one, two when a hyphenated
@@ -165,7 +167,7 @@ pub fn reconstruct_with(pages: &[PageRuns], options: &LayoutOptions) -> Layout {
 
 #[cfg(test)]
 pub(crate) mod testutil {
-    use crate::layout::input::{PageRuns, TextRun};
+    use crate::layout::input::{PageRuns, TextRun, TextSource};
 
     /// A synthetic run: `size`-pt text at (x, baseline) on `page`.
     /// The reported x1 is a plausible width estimate, mimicking a
@@ -184,6 +186,7 @@ pub(crate) mod testutil {
             italic: false,
             font: None,
             page,
+            source: TextSource::TextLayer,
         }
     }
 
