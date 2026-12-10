@@ -53,9 +53,13 @@ pub fn to_markdown_bytes(bytes: &[u8], options: &OcrOptions) -> Result<String, O
         .map_err(|error| OcrError::Engine(format!("pdf-inspector: {error}")))?;
     let mut by_page: BTreeMap<u32, Vec<pdf_inspector::TextItem>> = BTreeMap::new();
     for item in items {
-        if !item.text.trim().is_empty() {
-            by_page.entry(item.page).or_default().push(item);
+        // pdf-inspector emits a page-sized placeholder for each embedded
+        // image ("[Image: FormXob.…]"). It is not text: on a scanned page it
+        // would otherwise join the native lines kept beside the recognition.
+        if item.text.trim().is_empty() || item.text.trim_start().starts_with("[Image:") {
+            continue;
         }
+        by_page.entry(item.page).or_default().push(item);
     }
     for (number, items) in by_page {
         if table_pages.contains(&number) {
@@ -73,7 +77,8 @@ pub fn to_markdown_bytes(bytes: &[u8], options: &OcrOptions) -> Result<String, O
         );
     }
 
-    // Scanned pages: render and recognize, replacing any stray native lines.
+    // Scanned pages: render and recognize, keeping the native lines the
+    // recognition did not read (see `merge_native_into_ocr`).
     if !flagged.is_empty() {
         let engine = crate::ocr::engine::engine_for(options)?;
         let pdfium = Pdfium::load().map_err(|error| OcrError::Engine(format!("pdfium: {error}")))?;
@@ -96,13 +101,20 @@ pub fn to_markdown_bytes(bytes: &[u8], options: &OcrOptions) -> Result<String, O
             let rgb = to_rgb(rendered.pixels(), rendered.stride(), width, height, rendered.format());
             let mut lines = engine.recognize_rgb(width, height, &rgb)?;
             lines.retain(|line| line.confidence >= options.min_confidence);
+            // A scanned page can still carry real native text (a summary block
+            // or header note written by the scanning tool) besides the stray
+            // watermark lines. Keep every native line the recognition did not
+            // already read, mapped into the rendered pixel space, so a page is
+            // never "OCR *or* text layer" (PR #61's richer-reading idea).
+            let native = pages.get(&number).map(|page| page.lines.as_slice()).unwrap_or(&[]);
+            let merged = merge_native_into_ocr(native, lines, (width, height), boxes.get(&number).copied());
             pages.insert(
                 number,
                 assemble::PageLines {
                     number,
                     width: width as f32,
                     height: height as f32,
-                    lines,
+                    lines: merged,
                 },
             );
         }
@@ -342,6 +354,57 @@ fn consecutive_runs(pages: &[assemble::PageLines]) -> Vec<&[assemble::PageLines]
     runs
 }
 
+/// Keeps the native (text-layer) lines of a scanned page that the recognition
+/// missed, alongside the recognized lines.
+///
+/// `native` is in PDF points measured from the page's top edge; `ocr` is in
+/// rendered pixels. A native line that overlaps a recognized line was read by
+/// the OCR already (a watermark usually is) and is dropped as a duplicate; the
+/// rest is rescaled into the pixel space and appended, so a native block the
+/// recognition skipped — small type, a region it misread — survives.
+fn merge_native_into_ocr(
+    native: &[crate::ocr::OcrLine],
+    mut ocr: Vec<crate::ocr::OcrLine>,
+    rendered: (u32, u32),
+    page_points: Option<(f32, f32)>,
+) -> Vec<crate::ocr::OcrLine> {
+    if native.is_empty() {
+        return ocr;
+    }
+    let Some((points_w, points_h)) = page_points.filter(|(w, h)| *w > 0.0 && *h > 0.0) else {
+        return ocr;
+    };
+    let (scale_x, scale_y) = (rendered.0 as f32 / points_w, rendered.1 as f32 / points_h);
+    let bounds = |line: &crate::ocr::OcrLine| {
+        let xs = line.quad.iter().map(|p| p[0]);
+        let ys = line.quad.iter().map(|p| p[1]);
+        (
+            xs.clone().fold(f32::INFINITY, f32::min),
+            ys.clone().fold(f32::INFINITY, f32::min),
+            xs.fold(f32::NEG_INFINITY, f32::max),
+            ys.fold(f32::NEG_INFINITY, f32::max),
+        )
+    };
+    for mut line in native.to_vec() {
+        for point in line.quad.iter_mut() {
+            point[0] *= scale_x;
+            point[1] *= scale_y;
+        }
+        let (x0, y0, x1, y1) = bounds(&line);
+        let area = (x1 - x0).max(1.0) * (y1 - y0).max(1.0);
+        let duplicated = ocr.iter().any(|other| {
+            let (ox0, oy0, ox1, oy1) = bounds(other);
+            let overlap = (x1.min(ox1) - x0.max(ox0)).max(0.0) * (y1.min(oy1) - y0.max(oy0)).max(0.0);
+            overlap >= 0.5 * area
+        });
+        if !duplicated {
+            line.confidence = 1.0;
+            ocr.push(line);
+        }
+    }
+    ocr
+}
+
 /// Text-layer items of one page, grouped into lines with top-left pixel boxes.
 fn text_lines(items: Vec<pdf_inspector::TextItem>, page_height: f32) -> Vec<crate::ocr::OcrLine> {
     let mut out = Vec::new();
@@ -518,5 +581,45 @@ mod tests {
         assert!(!stripped.contains("GJB 9001C"));
         assert!(!stripped.lines().any(|line| line.trim() == "VII"));
         assert!(stripped.contains("正文第一行。"));
+    }
+
+    fn box_line(text: &str, x0: f32, y0: f32, x1: f32, y1: f32) -> crate::ocr::OcrLine {
+        crate::ocr::OcrLine {
+            text: text.to_string(),
+            confidence: 1.0,
+            quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+        }
+    }
+
+    #[test]
+    fn native_block_the_ocr_missed_is_kept_on_a_scanned_page() {
+        // Page is 100×200 points, rendered at 2 px per point (200×400).
+        // The OCR read the image body; the tool-written summary block at the
+        // top of the page is native text the recognition skipped.
+        let ocr = vec![box_line("图像正文第一行", 20.0, 200.0, 180.0, 230.0)];
+        let native = vec![box_line("summary paragraph line 1", 10.0, 20.0, 95.0, 30.0)];
+        let merged = merge_native_into_ocr(&native, ocr, (200, 400), Some((100.0, 200.0)));
+        assert_eq!(merged.len(), 2, "{merged:?}");
+        let kept = merged.iter().find(|l| l.text.starts_with("summary")).expect("native block kept");
+        // Rescaled into pixel space: x × 2, y × 2.
+        assert!((kept.quad[0][0] - 20.0).abs() < 1e-3 && (kept.quad[0][1] - 40.0).abs() < 1e-3);
+    }
+
+    #[test]
+    fn native_watermark_already_read_by_ocr_is_not_duplicated() {
+        // The same line read twice — once from the text layer, once by the
+        // OCR — must appear once.
+        let ocr = vec![box_line("Scanned by Office Copier", 300.0, 760.0, 390.0, 775.0)];
+        let native = vec![box_line("Scanned by Office Copier", 150.0, 380.0, 195.0, 387.0)];
+        let merged = merge_native_into_ocr(&native, ocr, (400, 800), Some((200.0, 400.0)));
+        assert_eq!(merged.len(), 1, "{merged:?}");
+    }
+
+    #[test]
+    fn native_lines_are_dropped_without_a_usable_page_box() {
+        // No MediaBox → no way to map points to pixels; never emit garbage.
+        let ocr = vec![box_line("图像正文", 20.0, 200.0, 180.0, 230.0)];
+        let merged = merge_native_into_ocr(&[box_line("native", 1.0, 1.0, 5.0, 5.0)], ocr, (200, 400), None);
+        assert_eq!(merged.len(), 1);
     }
 }
