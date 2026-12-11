@@ -10,7 +10,7 @@
 //! Stripped lines are returned to the caller for accounting — Layer 3's
 //! coverage invariant counts them as deliberately removed, never lost.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use super::input::PageRuns;
 
@@ -66,6 +66,36 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
         }
     }
 
+    // A masked key that also occurs **outside** the bands on some page is
+    // body text that repeats across pages (synthetic scan fixtures do this;
+    // `watermark_scan.pdf` measured 12.63% CER from its top and bottom body
+    // lines being dropped), not a running head — a real head never reappears
+    // mid-page. Body-first is the safe direction: the cost of keeping a
+    // repeated head is one duplicate line, the cost of dropping a body line
+    // is real content loss.
+    // "Outside the bands" means deep in the body: a line whose baseline sits
+    // well clear of both band edges. A multi-line header block's lower lines
+    // can fall just below the top band (measured 0.835–0.877 against a 0.88
+    // edge on native_text_scan.pdf); counting those as off-band occurrences
+    // would exempt the whole block. A 5%-of-page-height margin keeps only
+    // genuinely mid-page text.
+    const BAND_CLEARANCE: f32 = 0.05;
+    let mut keys_outside_bands: HashSet<String> = HashSet::new();
+    for line in lines.iter() {
+        if band_of(line).is_some() {
+            continue;
+        }
+        let page = line.pages.first().copied();
+        let height = page.and_then(|p| pages.get(p)).map(|pg| pg.height);
+        if let Some(height) = height.filter(|h| *h > 0.0) {
+            let frac = line.baseline / height;
+            let deep = frac < TOP_BAND - BAND_CLEARANCE && frac > BOTTOM_BAND + BAND_CLEARANCE;
+            if deep {
+                keys_outside_bands.insert(mask(&line.text));
+            }
+        }
+    }
+
     // Pass 2: strip repeated banded lines and standalone page numbers.
     let mut stripped = Vec::new();
     lines.retain(|line| {
@@ -77,7 +107,19 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
             .get(&(band, masked.clone()))
             .map(|pages| pages.len())
             .unwrap_or(0);
-        if repeats >= min_repeat || is_page_number(&masked) {
+        let body_key = keys_outside_bands.contains(&masked);
+        // A repeated line hugging the bottom-right corner is a copier stamp
+        // or date seal, not a running footer: its x0 starts far to the right
+        // while real footers align with the body's left edge. Keep it — GT
+        // counts these as content (`watermark_scan.pdf`'s "Scanned by Office
+        // Copier" lines measured 3.9% CER while dropped), and pure folios
+        // are still caught by `is_page_number`.
+        let corner_stamp = band == Band::Bottom && line.pages.first().copied().is_some_and(|p| {
+            pages.get(p).is_some_and(|pg| pg.width > 0.0 && line.x0 / pg.width >= 0.6)
+        });
+        if (repeats >= min_repeat && !body_key && !corner_stamp)
+            || is_page_number(&masked)
+        {
             stripped.push(line.clone());
             false
         } else {
@@ -333,5 +375,84 @@ mod glue_tests {
             "clean head must be stripped:\n{text}"
         );
         assert!(text.contains("unique body sentence"));
+    }
+}
+#[cfg(test)]
+mod body_repeat_tests {
+    use super::*;
+    use crate::layout::reconstruct;
+    use crate::layout::testutil::{body_lines, page, run};
+
+    #[test]
+    fn body_line_repeated_on_every_page_survives() {
+        // watermark_scan.pdf's fixture: every page starts and ends with the
+        // same long body line. Digit masking makes it a cross-page key, but
+        // the same key occurs outside the bands, so it is body text.
+        let mut pages_vec = Vec::new();
+        for p in 0..3 {
+            let mut runs = body_lines(
+                &["第1页第1行这是一份扫描件正文内容用于验证水印场景下的识别完整性测试"],
+                72.0,
+                780.0,
+                12.0,
+                p,
+            );
+            // Same body text mid-page (only the row number differs, which
+            // masking folds) — the off-band occurrence is what keeps the
+            // banded copies alive.
+            runs.extend(body_lines(
+                &["第1页第2行这是一份扫描件正文内容用于验证水印场景下的识别完整性测试"],
+                72.0,
+                400.0,
+                12.0,
+                p,
+            ));
+            runs.extend(body_lines(
+                &["第1页第22行这是一份扫描件正文内容用于验证水印场景下的识别完整性测试"],
+                72.0,
+                48.0,
+                12.0,
+                p,
+            ));
+            pages_vec.push(page(runs));
+        }
+        let layout = reconstruct(&pages_vec);
+        let text = layout.text();
+        assert!(
+            text.contains("第1页第1行这是一份扫描件正文内容"),
+            "top body line dropped:\n{text}"
+        );
+        assert!(
+            text.contains("第1页第22行这是一份扫描件正文内容"),
+            "bottom body line dropped:\n{text}"
+        );
+    }
+
+    #[test]
+    fn running_head_without_off_band_occurrence_is_stripped() {
+        let mut pages_vec = Vec::new();
+        for p in 0..3 {
+            let mut runs = vec![run(
+                &format!("Page {} of the report header", p + 1),
+                96.0,
+                772.0,
+                9.0,
+                p,
+            )];
+            runs.extend(body_lines(
+                &["unique body sentence that continues along"],
+                72.0,
+                620.0,
+                12.0,
+                p,
+            ));
+            pages_vec.push(page(runs));
+        }
+        let layout = reconstruct(&pages_vec);
+        assert!(
+            !layout.text().contains("report header"),
+            "head kept: {}",
+            layout.text()
+        );
     }
 }
