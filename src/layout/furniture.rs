@@ -84,6 +84,49 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
             true
         }
     });
+    // Pass 3: banded lines whose masked text is a stripped furniture key plus
+    // a glued-on fragment. A side-band element sharing a baseline with a
+    // running head (a vertical stamp on the right edge) gets clustered into
+    // the same row, so the row's masked text is the head's key with extra
+    // text inside — without this pass the corrupted key survives as body
+    // text (measured on `native_text_scan.pdf`: a right-edge "申酉" glued
+    // onto every header line kept them from matching the repeated key).
+    // Substring containment, not prefix/suffix: the glue can also land in the
+    // middle (row re-sorting). Guarded by (a) the key itself already
+    // repeating across ≥ min_repeat pages in the same band, and (b) the key
+    // covering most of the line, so body text that merely shares a few words
+    // with a head is never dropped.
+    let mut keys: Vec<(Band, String)> = stripped
+        .iter()
+        .filter_map(|l| band_of(l).map(|b| (b, mask(&l.text))))
+        .filter(|(_, k)| k.len() >= 8)
+        .collect();
+    keys.sort_by_key(|(_, k)| std::cmp::Reverse(k.len()));
+    keys.dedup();
+    if !keys.is_empty() {
+        lines.retain(|line| {
+            let Some(band) = band_of(line) else {
+                return true;
+            };
+            let masked = mask(&line.text);
+            let variant = keys.iter().any(|(kb, key)| {
+                *kb == band
+                    && masked.contains(key)
+                    && masked.len() < key.len() + key.len() / 2
+                    && seen
+                        .get(&(band, key.clone()))
+                        .map(|p| p.len())
+                        .unwrap_or(0)
+                        >= min_repeat
+            });
+            if variant {
+                stripped.push(line.clone());
+                false
+            } else {
+                true
+            }
+        });
+    }
     stripped
 }
 
@@ -244,5 +287,51 @@ mod tests {
         let layout = reconstruct(&[page(runs)]);
         assert!(layout.text().contains("reinstated in its entirety."));
         assert!(layout.furniture.is_empty());
+    }
+}
+#[cfg(test)]
+mod glue_tests {
+    use super::*;
+    use crate::layout::reconstruct;
+    use crate::layout::testutil::{body_lines, page, run};
+
+    #[test]
+    fn side_band_glue_on_running_head_is_stripped() {
+        // Every page's head has a right-edge vertical stamp glued onto the
+        // same row by baseline clustering ("申酉"); the corrupted key must
+        // still be recognized as the repeated running head.
+        let mut pages_vec = Vec::new();
+        for p in 0..3 {
+            let mut runs = vec![
+                run(
+                    &format!("Page {} summary paragraph line {}: this native text block is a header note.", p + 1, 6),
+                    96.0, 772.0, 9.0, p,
+                ),
+                run(
+                    &format!("Page {} summary paragraph line {}: this native text block is a header note. 申酉", p + 1, 2),
+                    97.8, 758.0, 9.0, p,
+                ),
+                run("申酉", 575.0, 745.0, 18.0, p),
+            ];
+            runs.extend(body_lines(
+                &["unique body sentence that continues along"],
+                72.0,
+                620.0,
+                12.0,
+                p,
+            ));
+            pages_vec.push(page(runs));
+        }
+        let layout = reconstruct(&pages_vec);
+        let text = layout.text();
+        assert!(
+            !text.contains("header note. 申酉"),
+            "glued head must be stripped:\n{text}"
+        );
+        assert!(
+            !text.contains("Page 1 summary"),
+            "clean head must be stripped:\n{text}"
+        );
+        assert!(text.contains("unique body sentence"));
     }
 }

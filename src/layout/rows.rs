@@ -8,7 +8,7 @@
 //! a font's width table is missing, which drifts x1 badly in either
 //! direction — see docs/DESIGN.md Phase 1).
 
-use super::input::{PageRuns, TextRun};
+use super::input::{PageRuns, TextRun, TextSource};
 
 /// Baseline tolerance, as a fraction of the larger font size involved.
 const BASELINE_TOL_EMS: f32 = 0.45;
@@ -42,9 +42,32 @@ pub fn assemble(page: &PageRuns, page_index: usize) -> Vec<Row> {
         let mut best: Option<(usize, f32)> = None;
         for (i, row) in rows.iter().enumerate() {
             let d = (row.baseline - y).abs();
-            if d <= baseline_tol(row, run) && best.is_none_or(|(_, bd)| d < bd) {
-                best = Some((i, d));
+            if d > baseline_tol(row, run) || !best.is_none_or(|(_, bd)| d < bd) {
+                continue;
             }
+            // Recognized rows have no font metrics, so a side-band element
+            // that happens to share a baseline with a body/header line joins
+            // that line even when it sits far past its end — a right-edge
+            // vertical stamp glued onto a running head then corrupts the
+            // head's cross-page furniture key (`native_text_scan.pdf`).
+            // Restrict the veto to recognized runs: text-layer pages place
+            // columns as same-baseline runs on purpose (the column pass cuts
+            // them apart), so they keep the looser rule.
+            if run.source != TextSource::TextLayer {
+                let (row_x0, row_x1) = row_span(row);
+                let (run_x0, run_x1) = (run.bbox.0, run.bbox.2);
+                let gap = if run_x0 > row_x1 {
+                    run_x0 - row_x1
+                } else if row_x0 > run_x1 {
+                    row_x0 - run_x1
+                } else {
+                    0.0
+                };
+                if gap > 1.0 * run.font_size.max(row_run_size(row)) {
+                    continue;
+                }
+            }
+            best = Some((i, d));
         }
         match best {
             Some((i, _)) => rows[i].runs.push(run.clone()),
@@ -65,6 +88,21 @@ pub fn assemble(page: &PageRuns, page_index: usize) -> Vec<Row> {
         }
     }
     rows
+}
+
+/// Horizontal span of a row: from the leftmost run start to the rightmost end.
+fn row_span(row: &Row) -> (f32, f32) {
+    let mut x0 = f32::INFINITY;
+    let mut x1 = f32::NEG_INFINITY;
+    for run in &row.runs {
+        x0 = x0.min(run.bbox.0);
+        x1 = x1.max(run.bbox.2);
+    }
+    (x0, x1)
+}
+
+fn row_run_size(row: &Row) -> f32 {
+    row.runs.iter().map(|r| r.font_size).fold(0.0f32, f32::max)
 }
 
 fn baseline_tol(row: &Row, run: &TextRun) -> f32 {
