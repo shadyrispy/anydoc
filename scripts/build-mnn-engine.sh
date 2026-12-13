@@ -19,7 +19,7 @@
 #     scripts/build-mnn-engine.sh --precision fp16 --arch arm64
 #
 # 选项：--precision fp16|fp32（默认 fp16；fp32 用不带 --fp16 的 MNNConvert）
-#       --models-src DIR --pdfium PATH --out DIR --work DIR --build-work DIR --jobs N --arch arm64
+#       --models-src DIR --pdfium PATH --commit SHA --out DIR --work DIR --build-work DIR --jobs N --arch arm64
 #       --skip-mnn-build（复用 $MNN_PREFIX） --skip-convert（复用已有 .mnn）
 set -euo pipefail
 
@@ -32,6 +32,7 @@ MNN_SRC=${MNN_SRC:-}
 MNN_PREFIX=${MNN_PREFIX:-}
 MODELS_SRC=${MODELS_SRC:-}
 PDFIUM=${PDFIUM:-}
+COMMIT=${COMMIT:-}
 JOBS=${JOBS:-4}
 ARCH=arm64
 PRECISION=fp16
@@ -45,6 +46,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --precision) PRECISION=$2; shift 2 ;;
     --pdfium) PDFIUM=$2; shift 2 ;;
+    --commit) COMMIT=$2; shift 2 ;;
     --models-src) MODELS_SRC=$2; shift 2 ;;
     --work) WORK=$2; shift 2 ;;
     --build-work) BUILD_WORK=$2; shift 2 ;;
@@ -129,7 +131,8 @@ MNN_LIB_DIR="$MNN_PREFIX/lib" MNN_INCLUDE_DIR="$MNN_SRC/include" \
   --extra-lib "$MNN_PREFIX/lib/libMNN.so" \
   --bridge-manifest "$REPO_ROOT/mnn-bridge/Cargo.toml" \
   --toolchain "$TOOLCHAIN" \
-  --build-id "0.2.7-mnn-$PRECISION-$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || echo unknown)"
+  ${COMMIT:+--commit "$COMMIT"} \
+  --build-id "0.2.7-mnn-$PRECISION-${COMMIT:-$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || echo unknown)}"
 
 log "完成"
 echo "  目录: $OUT"
