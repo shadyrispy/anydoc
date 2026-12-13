@@ -56,6 +56,7 @@ name = "anydoc-mnn-bridge"
 version = "0.1.0"
 dependencies = [
  "image",
+ "libc",
  "ocr-rs",
  "serde",
  "serde_json",

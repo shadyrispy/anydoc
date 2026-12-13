@@ -170,10 +170,33 @@ impl std::fmt::Display for RunError {
     }
 }
 
+/// Returns the writer for protocol responses.
+///
+/// Some native libraries (MNN) print diagnostics with plain `printf`, which
+/// goes to fd 1 asynchronously. Move fd 1 to stderr for the whole serve
+/// process and keep a duplicate of the original stdout for JSON responses, so
+/// a library print can never corrupt a response line.
+pub(crate) fn response_writer() -> Box<dyn std::io::Write> {
+    #[cfg(unix)]
+    {
+        use std::os::fd::FromRawFd;
+        unsafe {
+            let fd = libc::dup(libc::STDOUT_FILENO);
+            if fd >= 0 && libc::dup2(libc::STDERR_FILENO, libc::STDOUT_FILENO) >= 0 {
+                return Box::new(std::io::BufWriter::new(std::fs::File::from_raw_fd(fd)));
+            }
+            if fd >= 0 {
+                libc::close(fd);
+            }
+        }
+    }
+    Box::new(std::io::stdout())
+}
+
 /// Runs the serve loop until stdin reaches EOF.
 pub(crate) fn run(models_dir: Option<PathBuf>, default_engine: EngineChoice) -> ExitCode {
     let stdin = std::io::stdin();
-    let mut stdout = std::io::stdout();
+    let mut stdout = response_writer();
     for line in stdin.lock().lines() {
         let line = match line {
             Ok(line) => line,

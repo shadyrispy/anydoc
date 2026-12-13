@@ -178,14 +178,22 @@ fn run_stdin(output: Option<&Path>) -> ExitCode {
         eprintln!("anydoc: reading stdin: {error}");
         return ExitCode::from(1);
     }
-    match anydoc::to_markdown_bytes(&bytes, None) {
+    // Markdown goes to stdout unless -o was given. When it does, isolate fd 1
+    // before conversion so OCR libraries that print diagnostics cannot corrupt
+    // the Markdown stream.
+    let mut stdout = (output.is_none()).then(serve::response_writer);
+    let converted = anydoc::to_markdown_bytes(&bytes, None);
+    match converted {
         Ok(markdown) => match output {
             Some(path) => match serve::write_file(path, &markdown) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => report(error),
             },
             None => {
-                print!("{markdown}");
+                let mut writer = stdout.take().expect("stdout writer");
+                if std::io::Write::write_all(&mut writer, markdown.as_bytes()).is_err() {
+                    return ExitCode::from(1);
+                }
                 ExitCode::SUCCESS
             }
         },

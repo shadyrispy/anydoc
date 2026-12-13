@@ -16,6 +16,9 @@ crate-type = ["cdylib"]
 # prebuilt MNN bundled by crates.io is never used (it needs glibc >= 2.32).
 ocr-rs = { version = "=2.4.1", default-features = false, features = ["mnn-dynamic"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "webp", "tiff", "gif"] }
+# Only for dup/dup2 around MNN calls: MNN prints CPU diagnostics to stdout,
+# which would corrupt anydoc's one-JSON-per-line --serve protocol.
+libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 

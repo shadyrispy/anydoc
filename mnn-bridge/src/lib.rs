@@ -220,9 +220,38 @@ fn create_engine(
     };
     // Buffer loading avoids `Interpreter::createFromFile`, the call known to
     // SIGSEGV when it runs outside the main thread.
+    let _stdout = StdoutToStderr::new();
     let engine = OcrEngine::from_bytes(&det_bytes, &rec_bytes, &dict_bytes, Some(config))
         .map_err(|error| format!("create MNN engine: {error}"))?;
     Ok(Handle { engine: Mutex::new(engine) })
+}
+
+/// Temporarily points file descriptor 1 at stderr while MNN runs.
+struct StdoutToStderr {
+    saved: libc::c_int,
+}
+
+impl StdoutToStderr {
+    fn new() -> Self {
+        unsafe {
+            let saved = libc::dup(libc::STDOUT_FILENO);
+            if saved >= 0 {
+                libc::dup2(libc::STDERR_FILENO, libc::STDOUT_FILENO);
+            }
+            Self { saved }
+        }
+    }
+}
+
+impl Drop for StdoutToStderr {
+    fn drop(&mut self) {
+        if self.saved >= 0 {
+            unsafe {
+                libc::dup2(self.saved, libc::STDOUT_FILENO);
+                libc::close(self.saved);
+            }
+        }
+    }
 }
 
 fn env_flag(name: &str, default: bool) -> bool {
@@ -238,6 +267,10 @@ fn env_u32(name: &str, default: u32) -> u32 {
 
 fn recognize(engine: &Mutex<OcrEngine>, image: &DynamicImage) -> Result<Envelope, String> {
     let guard = engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    // MNN prints CPU feature groups to stdout on first use. In `--serve` mode
+    // stdout is the NDJSON protocol channel, so keep those diagnostics on
+    // stderr for the duration of the native calls.
+    let _stdout = StdoutToStderr::new();
     let results = guard.recognize(image).map_err(|error| format!("MNN inference: {error}"))?;
     Ok(Envelope { ok: true, error: None, lines: results.into_iter().map(line_out).collect() })
 }
