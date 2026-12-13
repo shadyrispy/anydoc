@@ -44,6 +44,12 @@ done
   echo "missing profile_ocr/profile_qppocr in $TOOLS" >&2; exit 2; }
 
 mkdir -p "$OUT/stage" "$OUT/threads" "$OUT/regress"
+CPU_FEATURES=$(grep -m1 '^Features' /proc/cpuinfo 2>/dev/null || true)
+echo "CPU: $CPU_FEATURES"
+case "$CPU_FEATURES" in
+  *fp16*|*asimdhp*|*asimddp*)
+    echo "WARNING: CPU advertises FP16/dotprod; this is not an ARMv8.0 baseline device." ;;
+esac
 export LD_LIBRARY_PATH="$ENGINE/lib:${LD_LIBRARY_PATH:-}"
 export PDFIUM_LIB_PATH="$ENGINE/lib/libpdfium.so"
 export ANYDOC_MNN_LIB="$ENGINE/lib/libanydoc_mnn.so"
