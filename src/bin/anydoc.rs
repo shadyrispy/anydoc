@@ -12,8 +12,8 @@ use std::process::ExitCode;
 
 use clap::{CommandFactory, Parser};
 
-use anydoc::ocr::{self, Tier};
 use anydoc::ConvertError;
+use anydoc::ocr::{self, EngineChoice, Tier};
 
 /// Convert documents and images to GitHub-Flavored Markdown.
 #[derive(Debug, Parser)]
@@ -29,6 +29,10 @@ struct Args {
     /// OCR model tier.
     #[arg(long, default_value = "small", value_parser = parse_tier)]
     ocr_tier: Tier,
+
+    /// OCR engine: auto (MNN when available), mnn, or qppocr.
+    #[arg(long = "engine", value_parser = parse_engine)]
+    ocr_engine: Option<EngineChoice>,
 
     /// Worker threads; 0 uses every logical core.
     #[arg(long)]
@@ -56,6 +60,10 @@ fn parse_tier(value: &str) -> Result<Tier, String> {
     Tier::parse(value).ok_or_else(|| format!("unknown tier `{value}` (tiny|small|medium)"))
 }
 
+fn parse_engine(value: &str) -> Result<EngineChoice, String> {
+    EngineChoice::parse(value).ok_or_else(|| format!("unknown engine `{value}` (auto|mnn|qppocr)"))
+}
+
 fn parse_format(value: &str) -> Result<String, String> {
     if value.eq_ignore_ascii_case("md") {
         Ok("md".to_string())
@@ -76,7 +84,8 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let args = Args::parse();
-    let _ = log::set_logger(&LOGGER).map(|()| log::set_max_level(log::LevelFilter::Warn));
+    // Info level so engine selection ("OCR engine: ...") is visible in logs.
+    let _ = log::set_logger(&LOGGER).map(|()| log::set_max_level(log::LevelFilter::Info));
     if let Some(dir) = &args.models_dir {
         unsafe { std::env::set_var("ANYDOC_MODELS", dir) };
     }
@@ -95,8 +104,11 @@ fn main() -> ExitCode {
         }
     }
 
+    // The flag wins; otherwise `ANYDOC_ENGINE`, whose default is `auto`.
+    let engine = args.ocr_engine.unwrap_or_else(|| ocr::OcrOptions::from_env().engine);
+
     if args.serve {
-        return serve::run(args.models_dir.clone());
+        return serve::run(args.models_dir.clone(), engine);
     }
 
     if args.text_only {
@@ -123,6 +135,7 @@ fn main() -> ExitCode {
         input: input.clone(),
         output: args.output.clone().unwrap_or_else(|| PathBuf::from(".")),
         tier: args.ocr_tier,
+        engine,
         // Preserve the existing env fallback when the flag is absent.
         threads: args.threads.unwrap_or_else(|| ocr::OcrOptions::from_env().threads),
         text_only: args.text_only,
@@ -195,7 +208,7 @@ struct StderrLogger;
 
 impl log::Log for StderrLogger {
     fn enabled(&self, metadata: &log::Metadata<'_>) -> bool {
-        metadata.level() <= log::Level::Warn
+        metadata.level() <= log::Level::Info
     }
 
     fn log(&self, record: &log::Record<'_>) {

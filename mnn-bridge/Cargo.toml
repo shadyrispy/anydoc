@@ -1,0 +1,24 @@
+[package]
+name = "anydoc-mnn-bridge"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "C ABI bridge that exposes ocr-rs (MNN) to anydoc's dlopen loader"
+license = "MIT"
+
+[lib]
+name = "anydoc_mnn"
+crate-type = ["cdylib"]
+
+[dependencies]
+# Exact pin: the FFI wrapper and the `.mnn` conversion tooling were validated
+# together. `mnn-dynamic` makes this library link a self-built libMNN.so; the
+# prebuilt MNN bundled by crates.io is never used (it needs glibc >= 2.32).
+ocr-rs = { version = "=2.4.1", default-features = false, features = ["mnn-dynamic"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "webp", "tiff", "gif"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"

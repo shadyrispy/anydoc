@@ -1,7 +1,9 @@
 [workspace]
 members = ["node", "python", "wasm"]
 # cargo-fuzz keeps its own lockfile and nightly-only dependencies.
-exclude = ["fuzz"]
+# mnn-bridge is a Linux cdylib built separately against a self-built libMNN;
+# keeping it out of the workspace keeps default macOS builds MNN-free.
+exclude = ["fuzz", "mnn-bridge"]
 
 [package]
 name = "anydoc"
@@ -21,6 +23,13 @@ include = ["/src", "/examples/convert.rs", "/README.md", "/LICENSE"]
 # `src/bin/serve.rs` is a module of the `anydoc` binary, not its own target.
 autobins = false
 
+[features]
+default = []
+# MNN backend: dlopen `libanydoc_mnn.so`, which itself links a self-built
+# libMNN.so through ocr-rs's `mnn-dynamic` feature. Off by default so macOS
+# development, musl static builds and the V4 (glibc 2.23) line stay MNN-free.
+mnn = ["dep:libloading"]
+
 [dev-dependencies]
 insta = "1"
 sha2 = "0.11"
@@ -35,6 +44,7 @@ cfb = "0.14.0"
 csv = "1.4.0"
 flate2 = "1"
 encoding_rs = "0.8.35"
+libloading = { version = "0.8", optional = true }
 log = "0.4"
 pdf-inspector = "1.14.2"
 quick-xml = "0.41.0"

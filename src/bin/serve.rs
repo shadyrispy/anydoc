@@ -5,13 +5,15 @@
 //!
 //! ```text
 //! {"id":"j1","input":"/abs/path","output":"/abs/path","tier":"small","threads":4,"text_only":false}
-//! {"id":"j1","ok":true,"code":0,"out":"/abs/path.md","message":null,"elapsed_ms":1234,"load_ms":3100}
+//! {"id":"j1","ok":true,"code":0,"out":"/abs/path.md","message":null,"elapsed_ms":1234,"load_ms":3100,"engine":"mnn ocr-rs 2.4.1/small"}
 //! ```
 //!
 //! `elapsed_ms` is the conversion wall time; `load_ms` is present only when
 //! this request also built the cached engine (the first request for a
 //! tier/models-dir/threads combination), so a warm request's `elapsed_ms`
-//! excludes model loading.
+//! excludes model loading. `engine` (additive) names the backend that actually
+//! served the request, including an auto-mode fallback; the optional request
+//! field `engine` is `auto|mnn|qppocr`.
 //!
 //! Requests are handled independently: a failed conversion becomes an
 //! `ok=false` response and never ends the loop, and a panic is caught and
@@ -25,7 +27,7 @@ use std::process::ExitCode;
 
 use serde::{Deserialize, Serialize};
 
-use anydoc::ocr::{self, OcrOptions, Tier};
+use anydoc::ocr::{self, EngineChoice, OcrOptions, Tier};
 use anydoc::{ConvertError, Format};
 
 /// One resolved serve request: protocol fields plus the process-wide model
@@ -37,6 +39,8 @@ pub(crate) struct ServeRequest {
     pub output: PathBuf,
     /// OCR model tier.
     pub tier: Tier,
+    /// OCR backend preference for this request.
+    pub engine: EngineChoice,
     /// Worker threads; `0` means every logical core.
     pub threads: usize,
     /// Never run OCR for this request.
@@ -59,6 +63,9 @@ struct RawRequest {
     output: Option<String>,
     #[serde(default)]
     tier: Option<String>,
+    /// `auto`, `mnn` or `qppocr`; omitted means the serve default.
+    #[serde(default)]
+    engine: Option<String>,
     #[serde(default)]
     threads: Option<usize>,
     #[serde(default)]
@@ -80,10 +87,20 @@ struct Response {
     /// Model load paid by this request; omitted when the engine was already warm.
     #[serde(skip_serializing_if = "Option::is_none")]
     load_ms: Option<u64>,
+    /// Backend that actually served the request (`mnn`, `qppocr`, ...), when
+    /// the conversion built or reused an OCR engine. Additive field.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    engine: Option<String>,
 }
 
 impl Response {
-    fn success(id: Option<String>, out: PathBuf, elapsed_ms: u64, load_ms: Option<u64>) -> Self {
+    fn success(
+        id: Option<String>,
+        out: PathBuf,
+        elapsed_ms: u64,
+        load_ms: Option<u64>,
+        engine: Option<String>,
+    ) -> Self {
         Self {
             id,
             ok: true,
@@ -92,6 +109,7 @@ impl Response {
             message: None,
             elapsed_ms,
             load_ms,
+            engine,
         }
     }
 
@@ -104,6 +122,7 @@ impl Response {
             message: Some(message),
             elapsed_ms: 0,
             load_ms: None,
+            engine: None,
         }
     }
 
@@ -152,7 +171,7 @@ impl std::fmt::Display for RunError {
 }
 
 /// Runs the serve loop until stdin reaches EOF.
-pub(crate) fn run(models_dir: Option<PathBuf>) -> ExitCode {
+pub(crate) fn run(models_dir: Option<PathBuf>, default_engine: EngineChoice) -> ExitCode {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
     for line in stdin.lock().lines() {
@@ -166,7 +185,7 @@ pub(crate) fn run(models_dir: Option<PathBuf>) -> ExitCode {
         if line.trim().is_empty() {
             continue;
         }
-        let response = handle_line(&line, models_dir.as_deref());
+        let response = handle_line(&line, models_dir.as_deref(), default_engine);
         let encoded = match serde_json::to_string(&response) {
             Ok(encoded) => encoded,
             Err(error) => {
@@ -182,7 +201,7 @@ pub(crate) fn run(models_dir: Option<PathBuf>) -> ExitCode {
 }
 
 /// Validates one request line and converts it, isolating panics.
-fn handle_line(line: &str, models_dir: Option<&Path>) -> Response {
+fn handle_line(line: &str, models_dir: Option<&Path>, default_engine: EngineChoice) -> Response {
     let raw: RawRequest = match serde_json::from_str(line) {
         Ok(raw) => raw,
         Err(error) => return Response::failure(None, 2, format!("invalid request JSON: {error}")),
@@ -207,6 +226,19 @@ fn handle_line(line: &str, models_dir: Option<&Path>) -> Response {
             }
         },
     };
+    let engine = match raw.engine.as_deref() {
+        None => default_engine,
+        Some(value) => match EngineChoice::parse(value) {
+            Some(engine) => engine,
+            None => {
+                return Response::failure(
+                    id,
+                    2,
+                    format!("unknown engine `{value}` (auto|mnn|qppocr)"),
+                );
+            }
+        },
+    };
     let attachments = raw.attachments.and_then(|value| {
         let value = value.trim().to_string();
         (!value.is_empty()).then(|| PathBuf::from(value))
@@ -215,6 +247,7 @@ fn handle_line(line: &str, models_dir: Option<&Path>) -> Response {
         input: PathBuf::from(input),
         output: PathBuf::from(output),
         tier,
+        engine,
         threads: raw.threads.unwrap_or(0),
         text_only: raw.text_only.unwrap_or(false),
         models_dir: models_dir.map(Path::to_path_buf),
@@ -227,15 +260,18 @@ fn handle_line(line: &str, models_dir: Option<&Path>) -> Response {
     if !request.text_only && may_use_ocr(&request.input) {
         let load_started = std::time::Instant::now();
         if let Ok(built) = ocr::engine::preload(&options_for(&request))
-            && built {
-                load_ms = Some(load_started.elapsed().as_millis() as u64);
-            }
+            && built
+        {
+            load_ms = Some(load_started.elapsed().as_millis() as u64);
+        }
     }
     let started = std::time::Instant::now();
     let converted = std::panic::catch_unwind(AssertUnwindSafe(|| run_one(&request)));
     let elapsed_ms = started.elapsed().as_millis() as u64;
+    // Report the backend that actually ran, including an auto-mode fallback.
+    let engine = ocr::engine::cached_model(&options_for(&request));
     match converted {
-        Ok(Ok(out)) => Response::success(id, out, elapsed_ms, load_ms),
+        Ok(Ok(out)) => Response::success(id, out, elapsed_ms, load_ms, engine),
         Ok(Err(error)) => {
             Response::failure_timed(id, error.code(), error.to_string(), elapsed_ms, load_ms)
         }
@@ -256,11 +292,8 @@ fn may_use_ocr(input: &Path) -> bool {
     if input.is_dir() {
         return true;
     }
-    let extension = input
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
+    let extension =
+        input.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
     if matches!(
         extension.as_str(),
         "pdf" | "ofd" | "png" | "jpg" | "jpeg" | "bmp" | "gif" | "tif" | "tiff" | "webp"
@@ -327,8 +360,7 @@ fn convert_one(
         )));
     };
     if matches!(format, Format::Pdf | Format::Ofd) {
-        let markdown =
-            anydoc::flow::to_markdown(&bytes, format, ocr_on.then_some(options))?;
+        let markdown = anydoc::flow::to_markdown(&bytes, format, ocr_on.then_some(options))?;
         return write_file(target, &markdown);
     }
     // Document-model formats: assets are only available here.
@@ -374,6 +406,7 @@ fn target_for(request: &ServeRequest, output: &Path) -> PathBuf {
 pub(crate) fn options_for(request: &ServeRequest) -> OcrOptions {
     let mut options = OcrOptions::from_env();
     options.tier = request.tier;
+    options.engine = request.engine;
     options.threads = request.threads;
     if let Some(dir) = &request.models_dir {
         options.models_dir = Some(dir.clone());
@@ -434,7 +467,8 @@ fn run_dir(
         let relative = file.strip_prefix(input).unwrap_or(&file);
         let mut target = out_root.join(relative);
         target.set_extension("md");
-        match convert_path(&file, options, ocr_on).and_then(|markdown| write_file(&target, &markdown))
+        match convert_path(&file, options, ocr_on)
+            .and_then(|markdown| write_file(&target, &markdown))
         {
             Ok(()) => {}
             Err(error) => {
@@ -472,10 +506,7 @@ fn run_image_batch(
     for (index, file) in files.iter().enumerate() {
         let (width, height, lines) = ocr::image::lines_for(engine.as_ref(), file, options)
             .map_err(|error| {
-                RunError::Convert(ConvertError::Unsupported(format!(
-                    "{}: {error}",
-                    file.display()
-                )))
+                RunError::Convert(ConvertError::Unsupported(format!("{}: {error}", file.display())))
             })?;
         pages.push(ocr::assemble::PageLines {
             number: index as u32 + 1,
@@ -495,9 +526,10 @@ fn run_image_batch(
         target.set_extension("md");
         // 与 run_dir 一致：一页写失败不吞掉后面的页，最后统一报第一处错误。
         if let Err(error) = write_file(&target, &markdown)
-            && first_error.is_none() {
-                first_error = Some((target, error));
-            }
+            && first_error.is_none()
+        {
+            first_error = Some((target, error));
+        }
     }
     if let Some((path, error)) = first_error {
         return Err(RunError::Convert(ConvertError::Unsupported(format!(
@@ -538,7 +570,6 @@ fn panic_message(payload: &(dyn Any + Send)) -> String {
     }
 }
 
-
 pub(crate) fn is_image(path: &Path) -> bool {
     matches!(
         path.extension()
@@ -561,7 +592,9 @@ pub(crate) fn collect_files(root: &Path, out: &mut Vec<PathBuf>) {
     // 自然排序：按"数字段当数字"比较，10.jpg 排在 2.jpg 后面。纯字典序会把
     // 非零填充的页图（第三方直接扔进来的 1..10.png）拼成 1,10,2… 的顺序，
     // 跨页拼接/家具检测全错。ocrscan 自己零填充命名，不受影响。
-    entries.sort_by(|a, b| natural_cmp(&a.file_name().to_string_lossy(), &b.file_name().to_string_lossy()));
+    entries.sort_by(|a, b| {
+        natural_cmp(&a.file_name().to_string_lossy(), &b.file_name().to_string_lossy())
+    });
     for entry in entries {
         let path = entry.path();
         let Ok(file_type) = entry.file_type() else {
@@ -595,7 +628,10 @@ fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
             let (nb, rest_b) = split_digits(b);
             // 先按数值、再按长度（0012 vs 12）：两者都等值时退回字符串序，
             // 保证排序全序稳定。
-            let ord = na.cmp(&nb).then(na.to_string().len().cmp(&nb.to_string().len())).then(rest_a.cmp(rest_b));
+            let ord = na
+                .cmp(&nb)
+                .then(na.to_string().len().cmp(&nb.to_string().len()))
+                .then(rest_a.cmp(rest_b));
             if ord != Ordering::Equal {
                 return ord;
             }
@@ -615,10 +651,7 @@ fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// 拆出前导数字段，返回（数值, 余下字节）。
 fn split_digits(bytes: &[u8]) -> (u64, &[u8]) {
-    let end = bytes
-        .iter()
-        .position(|b| !b.is_ascii_digit())
-        .unwrap_or(bytes.len());
+    let end = bytes.iter().position(|b| !b.is_ascii_digit()).unwrap_or(bytes.len());
     let value = std::str::from_utf8(&bytes[..end])
         .ok()
         .and_then(|s| s.parse::<u64>().ok())
@@ -653,10 +686,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "anydoc-collect-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
         ));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         for name in ["page-1.png", "._page-1.png", ".DS_Store", "Thumbs.db", "notes.txt"] {

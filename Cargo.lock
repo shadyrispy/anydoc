@@ -124,6 +124,7 @@ dependencies = [
  "firecrawl-pdfium",
  "flate2",
  "insta",
+ "libloading 0.8.9",
  "log",
  "lopdf 0.45.0",
  "ofdsdk",

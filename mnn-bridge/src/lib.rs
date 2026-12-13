@@ -1,0 +1,302 @@
+//! C ABI bridge between anydoc and [`ocr_rs`].
+//!
+//! anydoc `dlopen`s this cdylib so that a missing `libMNN.so` degrades to the
+//! qppocr backend instead of preventing the process from starting. The crate
+//! contains no OCR logic of its own: it only loads model bytes, calls
+//! `ocr_rs::OcrEngine`, and serializes the result.
+//!
+//! The MNN interpreter is not thread-safe and the known crash is creating it
+//! from a file in a worker thread. Models are therefore loaded with
+//! `OcrEngine::from_bytes` (buffer path, no `createFromFile`) and every call is
+//! serialized behind a mutex.
+
+use std::ffi::{c_char, CStr, CString};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::sync::Mutex;
+
+use image::{DynamicImage, RgbImage};
+use ocr_rs::{
+    Backend, DetOptions, OcrEngine, OcrEngineConfig, OcrResult_, PrecisionMode, RecOptions,
+};
+use serde::Serialize;
+
+/// Bridge-side engine handle.
+struct Handle {
+    engine: Mutex<OcrEngine>,
+}
+
+// MNN handles are raw pointers owned by `OcrEngine`; the mutex serializes all
+// use, and a handle is never accessed from two Ffi calls at once.
+unsafe impl Send for Handle {}
+unsafe impl Sync for Handle {}
+
+/// One recognized line in the JSON envelope.
+#[derive(Serialize)]
+struct LineOut {
+    text: String,
+    confidence: f32,
+    /// Top-left, top-right, bottom-right, bottom-left in source pixels.
+    quad: [[f32; 2]; 4],
+}
+
+/// Success/failure envelope. Keeping both shapes in one string avoids a second
+/// FFI call and an extra allocation protocol.
+#[derive(Serialize)]
+struct Envelope {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    lines: Vec<LineOut>,
+}
+
+impl Envelope {
+    fn failure(message: impl Into<String>) -> Self {
+        Self { ok: false, error: Some(message.into()), lines: Vec::new() }
+    }
+}
+
+/// Creates an engine from three model files.
+///
+/// # Safety
+/// All three pointers must be valid NUL-terminated strings. `error_out` must be
+/// null or point to writable storage for one pointer.
+#[no_mangle]
+pub unsafe extern "C" fn anydoc_mnn_create(
+    det: *const c_char,
+    rec: *const c_char,
+    dict: *const c_char,
+    threads: i32,
+    error_out: *mut *mut c_char,
+) -> *mut std::ffi::c_void {
+    let result = catch_unwind(AssertUnwindSafe(|| create_engine(det, rec, dict, threads)));
+    match result {
+        Ok(Ok(handle)) => Box::into_raw(Box::new(handle)) as *mut std::ffi::c_void,
+        Ok(Err(message)) => {
+            store_error(error_out, &message);
+            std::ptr::null_mut()
+        }
+        Err(payload) => {
+            store_error(error_out, &panic_message(&*payload));
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Recognizes an encoded image (PNG/JPEG/BMP/...). Returns JSON to free with
+/// [`anydoc_mnn_free_string`], or null if allocation failed.
+///
+/// # Safety
+/// `engine` must come from [`anydoc_mnn_create`]; `bytes` must be readable for
+/// `len` bytes.
+#[no_mangle]
+pub unsafe extern "C" fn anydoc_mnn_recognize_encoded(
+    engine: *mut std::ffi::c_void,
+    bytes: *const u8,
+    len: usize,
+) -> *mut c_char {
+    let Some(handle) = (engine as *const Handle).as_ref() else {
+        return into_c_string(Envelope::failure("null MNN engine handle"));
+    };
+    let slice = std::slice::from_raw_parts(bytes, len);
+    into_c_string(run(|| {
+        let image =
+            image::load_from_memory(slice).map_err(|error| format!("decode image: {error}"))?;
+        recognize(&handle.engine, &image)
+    }))
+}
+
+/// Recognizes raw tightly-packed RGB pixels. Same ownership as
+/// [`anydoc_mnn_recognize_encoded`].
+///
+/// # Safety
+/// `engine` must come from [`anydoc_mnn_create`]; `rgb` must hold
+/// `width * height * 3` readable bytes.
+#[no_mangle]
+pub unsafe extern "C" fn anydoc_mnn_recognize_rgb(
+    engine: *mut std::ffi::c_void,
+    width: u32,
+    height: u32,
+    rgb: *const u8,
+    len: usize,
+) -> *mut c_char {
+    let Some(handle) = (engine as *const Handle).as_ref() else {
+        return into_c_string(Envelope::failure("null MNN engine handle"));
+    };
+    let expected = (width as usize).saturating_mul(height as usize).saturating_mul(3);
+    if len < expected {
+        return into_c_string(Envelope::failure(format!(
+            "RGB buffer too short: got {len}, need {expected}"
+        )));
+    }
+    let slice = std::slice::from_raw_parts(rgb, expected);
+    into_c_string(run(|| {
+        let image = RgbImage::from_raw(width, height, slice.to_vec())
+            .ok_or_else(|| "invalid RGB dimensions".to_string())?;
+        recognize(&handle.engine, &DynamicImage::ImageRgb8(image))
+    }))
+}
+
+/// Destroys an engine created by [`anydoc_mnn_create`].
+///
+/// # Safety
+/// `engine` must be null or a handle that has not been destroyed yet.
+#[no_mangle]
+pub unsafe extern "C" fn anydoc_mnn_destroy(engine: *mut std::ffi::c_void) {
+    if !engine.is_null() {
+        drop(Box::from_raw(engine as *mut Handle));
+    }
+}
+
+/// Frees a string returned by this library.
+///
+/// # Safety
+/// `text` must be null or a pointer returned by this library and not freed yet.
+#[no_mangle]
+pub unsafe extern "C" fn anydoc_mnn_free_string(text: *mut c_char) {
+    if !text.is_null() {
+        drop(CString::from_raw(text));
+    }
+}
+
+fn create_engine(
+    det: *const c_char,
+    rec: *const c_char,
+    dict: *const c_char,
+    threads: i32,
+) -> Result<Handle, String> {
+    let det = read_path(det)?;
+    let rec = read_path(rec)?;
+    let dict = read_path(dict)?;
+    let det_bytes = std::fs::read(&det).map_err(|error| format!("read {det}: {error}"))?;
+    let rec_bytes = std::fs::read(&rec).map_err(|error| format!("read {rec}: {error}"))?;
+    let dict_bytes = std::fs::read(&dict).map_err(|error| format!("read {dict}: {error}"))?;
+
+    // Tuning knobs for benchmarking on constrained CPUs; defaults are the
+    // values validated by the regression run.
+    let max_side_len = env_u32("ANYDOC_MNN_MAX_SIDE", 736);
+    let box_border = env_u32("ANYDOC_MNN_BOX_BORDER", 0);
+    let enable_batch = env_flag("ANYDOC_MNN_BATCH", true);
+    let enable_parallel = env_flag("ANYDOC_MNN_PARALLEL", false);
+    let precision_mode = match std::env::var("ANYDOC_MNN_PRECISION").as_deref() {
+        Ok("low") => PrecisionMode::Low,
+        Ok("high") => PrecisionMode::High,
+        _ => PrecisionMode::Normal,
+    };
+    let config = OcrEngineConfig {
+        backend: Backend::CPU,
+        thread_count: threads.max(0),
+        precision_mode,
+        // Match qppocr 0.5.0's detector defaults so the two engines see the
+        // same text regions: 736px limit side, 0.2 pixel threshold, 0.5 box
+        // threshold, 1.6 unclip. `box_border: 0` keeps output quads comparable
+        // (qppocr's unclip already expands them).
+        det_options: DetOptions {
+            max_side_len,
+            box_threshold: 0.5,
+            score_threshold: 0.2,
+            unclip_ratio: 1.6,
+            box_border,
+            merge_boxes: false,
+            ..Default::default()
+        },
+        // qppocr applies no per-character confidence filter; keep every CTC
+        // character and let anydoc's line-level `min_confidence` decide.
+        rec_options: RecOptions {
+            min_score: 0.0,
+            punct_min_score: 0.0,
+            enable_batch,
+            ..Default::default()
+        },
+        // Parallel recognition calls one MNN interpreter from rayon workers;
+        // MNN is not thread-safe, so keep the pipeline serial by default (MNN
+        // itself still uses `thread_count` CPU threads inside each forward).
+        enable_parallel,
+        // qppocr does not drop low-confidence lines; anydoc applies its own
+        // `min_confidence` afterwards. Filtering here would lose lines only in
+        // the MNN path.
+        min_result_confidence: 0.0,
+        ..Default::default()
+    };
+    // Buffer loading avoids `Interpreter::createFromFile`, the call known to
+    // SIGSEGV when it runs outside the main thread.
+    let engine = OcrEngine::from_bytes(&det_bytes, &rec_bytes, &dict_bytes, Some(config))
+        .map_err(|error| format!("create MNN engine: {error}"))?;
+    Ok(Handle { engine: Mutex::new(engine) })
+}
+
+fn env_flag(name: &str, default: bool) -> bool {
+    match std::env::var(name) {
+        Ok(value) => !matches!(value.as_str(), "0" | "false" | "off"),
+        Err(_) => default,
+    }
+}
+
+fn env_u32(name: &str, default: u32) -> u32 {
+    std::env::var(name).ok().and_then(|value| value.parse().ok()).unwrap_or(default)
+}
+
+fn recognize(engine: &Mutex<OcrEngine>, image: &DynamicImage) -> Result<Envelope, String> {
+    let guard = engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let results = guard.recognize(image).map_err(|error| format!("MNN inference: {error}"))?;
+    Ok(Envelope { ok: true, error: None, lines: results.into_iter().map(line_out).collect() })
+}
+
+fn line_out(result: OcrResult_) -> LineOut {
+    let quad = match result.bbox.points {
+        Some(points) => points.map(|point| [point.x, point.y]),
+        None => {
+            let rect = result.bbox.rect;
+            let (x, y, w, h) =
+                (rect.left() as f32, rect.top() as f32, rect.width() as f32, rect.height() as f32);
+            [[x, y], [x + w, y], [x + w, y + h], [x, y + h]]
+        }
+    };
+    LineOut { text: result.text, confidence: result.confidence, quad }
+}
+
+fn run(call: impl FnOnce() -> Result<Envelope, String>) -> Envelope {
+    match catch_unwind(AssertUnwindSafe(call)) {
+        Ok(Ok(envelope)) => envelope,
+        Ok(Err(message)) => Envelope::failure(message),
+        Err(payload) => Envelope::failure(panic_message(&*payload)),
+    }
+}
+
+fn into_c_string(envelope: Envelope) -> *mut c_char {
+    let json = serde_json::to_string(&envelope)
+        .unwrap_or_else(|_| r#"{"ok":false,"error":"encode response"}"#.to_string());
+    match CString::new(json) {
+        Ok(text) => text.into_raw(),
+        Err(_) => std::ptr::null_mut(),
+    }
+}
+
+fn read_path(pointer: *const c_char) -> Result<String, String> {
+    if pointer.is_null() {
+        return Err("null model path".to_string());
+    }
+    unsafe { CStr::from_ptr(pointer) }
+        .to_str()
+        .map(str::to_owned)
+        .map_err(|error| format!("model path is not UTF-8: {error}"))
+}
+
+fn store_error(error_out: *mut *mut c_char, message: &str) {
+    if error_out.is_null() {
+        return;
+    }
+    let text = CString::new(message.replace('\0', " "))
+        .unwrap_or_else(|_| CString::new("MNN bridge error").unwrap());
+    unsafe { *error_out = text.into_raw() };
+}
+
+fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
+    if let Some(message) = payload.downcast_ref::<&str>() {
+        format!("panic: {message}")
+    } else if let Some(message) = payload.downcast_ref::<String>() {
+        format!("panic: {message}")
+    } else {
+        "panic in MNN bridge".to_string()
+    }
+}

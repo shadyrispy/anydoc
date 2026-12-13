@@ -2,11 +2,11 @@
 //! test double used by the layout and CLI tests.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use crate::ocr::models::{self, ModelError, ModelPaths, Tier};
-use crate::ocr::{OcrError, OcrLine, OcrOptions};
+use crate::ocr::{EngineChoice, OcrError, OcrLine, OcrOptions};
 
 /// Recognizes positioned text from an encoded image or raw RGB pixels.
 pub trait LocalOcr: Send + Sync {
@@ -72,11 +72,12 @@ impl LocalOcr for QppOcrEngine {
     }
 }
 
-/// Key for the process-wide engine cache: tier, model directory, threads.
-type EngineKey = (&'static str, PathBuf, usize);
+/// Key for the process-wide engine cache: backend, tier, model directory,
+/// threads.
+type EngineKey = (&'static str, &'static str, PathBuf, usize);
 
 /// Returns the process-wide engine for these options, building it once.
-pub fn engine_for(options: &OcrOptions) -> Result<Arc<QppOcrEngine>, OcrError> {
+pub fn engine_for(options: &OcrOptions) -> Result<Arc<dyn LocalOcr>, OcrError> {
     Ok(get_or_build(options)?.0)
 }
 
@@ -87,31 +88,101 @@ pub fn preload(options: &OcrOptions) -> Result<bool, OcrError> {
     Ok(get_or_build(options)?.1)
 }
 
+/// Identity of the cached engine serving these options, if one was built.
+///
+/// Serve uses this to report which backend actually ran (MNN or the qppocr
+/// fallback) without rebuilding anything.
+pub fn cached_model(options: &OcrOptions) -> Option<String> {
+    let home = match &options.models_dir {
+        Some(dir) => dir.clone(),
+        None => models::default_home()?,
+    };
+    let tier = options.tier.as_str();
+    let engines = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    candidate_kinds(options.engine)
+        .iter()
+        .find_map(|kind| engines.get(&(kind, tier, home.clone(), options.threads)))
+        .map(|engine| engine.model().to_string())
+}
+
 /// Cache lookup plus build; the flag reports whether the engine was just built.
-fn get_or_build(options: &OcrOptions) -> Result<(Arc<QppOcrEngine>, bool), OcrError> {
+fn get_or_build(options: &OcrOptions) -> Result<(Arc<dyn LocalOcr>, bool), OcrError> {
     let home = match &options.models_dir {
         Some(dir) => dir.clone(),
         None => models::default_home().ok_or(ModelError::NoHome)?,
     };
-    let paths = models::paths_for(options.tier, &home)?;
-    let key = (options.tier.as_str(), home, options.threads);
+    let tier = options.tier.as_str();
+    let kinds = candidate_kinds(options.engine);
     let mut engines = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(engine) = engines.get(&key) {
-        return Ok((Arc::clone(engine), false));
+    for kind in kinds {
+        if let Some(engine) = engines.get(&(kind, tier, home.clone(), options.threads)) {
+            return Ok((Arc::clone(engine), false));
+        }
     }
-    let engine = Arc::new(QppOcrEngine::new(options.tier, &paths, options.threads)?);
-    // 每个不同的 (tier, models_dir, threads) 都会缓存一份引擎（每份常驻
-    // 50–190MB）。正常用法只有 1–2 份；超出上界直接清表重建，缓存不增长。
+    let (kind, engine): (&'static str, Arc<dyn LocalOcr>) = match options.engine {
+        EngineChoice::Qppocr => ("qppocr", build_qppocr(options, &home)?),
+        EngineChoice::Mnn => ("mnn", build_mnn(options, &home)?),
+        EngineChoice::Auto => {
+            if cfg!(feature = "mnn") {
+                match build_mnn(options, &home) {
+                    Ok(engine) => ("mnn", engine),
+                    Err(error) => {
+                        // Missing libMNN/.mnn or an MNN init failure must not
+                        // take OCR down: auto is explicitly a preference.
+                        log::warn!("MNN OCR unavailable ({error}); falling back to qppocr");
+                        ("qppocr", build_qppocr(options, &home)?)
+                    }
+                }
+            } else {
+                ("qppocr", build_qppocr(options, &home)?)
+            }
+        }
+    };
+    // 每个不同的 (backend, tier, models_dir, threads) 都会缓存一份引擎（每份
+    // 常驻 50–190MB）。正常用法只有 1–2 份；超出上界直接清表重建，缓存不增长。
     if engines.len() >= 4 {
         engines.clear();
     }
-    engines.insert(key, Arc::clone(&engine));
+    engines.insert((kind, tier, home, options.threads), Arc::clone(&engine));
+    log::info!("OCR engine: {}", engine.model());
     Ok((engine, true))
 }
 
+/// Cache keys to look for, in preference order, for a backend choice.
+fn candidate_kinds(choice: EngineChoice) -> &'static [&'static str] {
+    match choice {
+        EngineChoice::Auto => &["mnn", "qppocr"],
+        EngineChoice::Mnn => &["mnn"],
+        EngineChoice::Qppocr => &["qppocr"],
+    }
+}
+
+/// Builds the pure-Rust engine.
+fn build_qppocr(options: &OcrOptions, home: &Path) -> Result<Arc<dyn LocalOcr>, OcrError> {
+    let paths = models::paths_for(options.tier, home)?;
+    Ok(Arc::new(QppOcrEngine::new(options.tier, &paths, options.threads)?))
+}
+
+/// Builds the MNN engine; on a build without the feature this is an error, and
+/// `Auto` never reaches it.
+fn build_mnn(options: &OcrOptions, home: &Path) -> Result<Arc<dyn LocalOcr>, OcrError> {
+    #[cfg(feature = "mnn")]
+    {
+        let paths = models::mnn_paths_for(options.tier, home)?;
+        Ok(Arc::new(crate::ocr::mnn::MnnOcrEngine::new(options.tier, &paths, options.threads)?))
+    }
+    #[cfg(not(feature = "mnn"))]
+    {
+        let _ = (options, home);
+        Err(OcrError::Engine(
+            "this anydoc build has no MNN support (build with --features mnn)".to_string(),
+        ))
+    }
+}
+
 /// The process-wide cache itself; created on first use.
-fn cache() -> &'static Mutex<HashMap<EngineKey, Arc<QppOcrEngine>>> {
-    static CACHE: OnceLock<Mutex<HashMap<EngineKey, Arc<QppOcrEngine>>>> = OnceLock::new();
+fn cache() -> &'static Mutex<HashMap<EngineKey, Arc<dyn LocalOcr>>> {
+    static CACHE: OnceLock<Mutex<HashMap<EngineKey, Arc<dyn LocalOcr>>>> = OnceLock::new();
     CACHE.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
