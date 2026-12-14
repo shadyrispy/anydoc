@@ -196,9 +196,12 @@ impl OcrOptions {
     /// one per available core capped at 8. `0` is treated as "auto" so a
     /// caller that means "serial" asks for `1`.
     pub fn mnn_engines(&self) -> usize {
+        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).max(1);
         match self.mnn_parallel {
-            Some(n) if n > 0 => n,
-            _ => std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(8),
+            // Clamp like the vendored engine does, so the reported identity
+            // (`…/8eng`) is the number actually built.
+            Some(n) if n > 0 => n.min(cores),
+            _ => cores.min(8),
         }
     }
 }
