@@ -9,9 +9,12 @@ serve 协议 v2：raw RGB 分帧与并发任务池。协议只加不改，旧路
 ### Added
 
 - `hello` 能力握手：返回 `protocol`、`capabilities`（`raw_rgb`、`concurrent`、
-  `ocr_page`、`markdown`）、`max_inflight`、`threads`、帧/内存上限与构建号。
+  `ocr_page`、`markdown`；`features` 为兼容别名）、`max_inflight`、`threads`、
+  `memory_bytes`、`max_frame_bytes` 与构建号。
 - `ocr_page` 请求：请求行后紧跟 `width * height * 3` 字节行优先 RGB（无 padding），
-  响应按 `id` 关联、允许乱序，可直接返回 `text` 或写入 `out` 文件。
+  帧后**不要求**分隔符；响应按 `id` 关联、允许乱序，可直接返回 `text` 或写入
+  `out` 文件。`want:"text"` 为逐行纯文本，`want:"md"` 为 `text_layout` 的
+  Markdown 渲染，两者识别行相同。
 - 并发任务池：默认 4 个在途页（`ANYDOC_SERVE_MAX_INFLIGHT` 可调 1–8），
   有界队列 + 字节预算（`ANYDOC_SERVE_MEMORY_MB`，默认 256 MiB）背压到 stdin。
 - 单页错误隔离：错误帧、超长帧（丢弃后继续）、短帧（报错后停止）、
@@ -23,6 +26,12 @@ serve 协议 v2：raw RGB 分帧与并发任务池。协议只加不改，旧路
 - serve 进程在启动时固定一份 OCR 线程预算（`ANYDOC_THREADS`，默认逻辑核数，
   上限 16），并发页共享该预算，不做“在途数 × 每请求线程数”的相乘。
 - `--version` 的 crate 版本升至 `0.2.8`，输出格式不变。
+
+### Fixed
+
+- 帧分隔符探测不再阻塞：旧实现用 `fill_buf()` 等待可选 `\n`，客户端若只发
+  `W*H*3` 字节且后面没有下一页，本页会永久无响应。现改为先看缓冲、再用
+  `poll(2)` 零超时探测，无分隔符立即处理本页；客户端补 `\n`/`\r\n` 仍兼容。
 
 ### Compatibility
 

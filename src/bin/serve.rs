@@ -38,7 +38,7 @@
 
 use std::any::Any;
 use std::collections::VecDeque;
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{BufRead, BufReader, Read, StdinLock, Write};
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -48,6 +48,9 @@ use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+
+#[cfg(unix)]
+use std::os::unix::io::AsRawFd;
 
 use anydoc::ocr::engine::LocalOcr;
 use anydoc::ocr::{self, OcrError, OcrOptions, Tier};
@@ -538,6 +541,9 @@ fn hello_response(request: &Value, config: &ServeConfig) -> Value {
         "code": 0,
         "protocol": PROTOCOL_VERSION,
         "capabilities": serve_protocol::CAPABILITIES,
+        // Older drafts called this field `features`; keep both spellings so
+        // clients written against either name negotiate the same set.
+        "features": serve_protocol::CAPABILITIES,
         "pixfmt": serve_protocol::PIXFMTS,
         "max_inflight": config.max_inflight,
         "threads": config.threads,
@@ -554,7 +560,7 @@ fn hello_response(request: &Value, config: &ServeConfig) -> Value {
 /// Returns `false` only when the stream can no longer be trusted (truncated
 /// frame, oversized frame past the resync ceiling, or broken stdout).
 #[allow(clippy::too_many_arguments)]
-fn read_page_request<R: BufRead>(
+fn read_page_request<R: FrameStream>(
     reader: &mut R,
     value: Value,
     config: &ServeConfig,
@@ -658,9 +664,76 @@ fn read_page_request<R: BufRead>(
     true
 }
 
+/// Input stream for raw frames: can inspect already-buffered bytes and ask
+/// whether the OS has more data without blocking.
+trait FrameStream: BufRead {
+    /// Bytes already sitting in the buffer; never touches the OS.
+    fn buffered(&self) -> &[u8];
+
+    /// Whether more input is available right now. This is a zero-timeout
+    /// readiness probe, not a read.
+    fn readable(&self) -> bool;
+}
+
+impl FrameStream for BufReader<StdinLock<'_>> {
+    fn buffered(&self) -> &[u8] {
+        self.buffer()
+    }
+
+    fn readable(&self) -> bool {
+        #[cfg(unix)]
+        {
+            stdin_readable(self.get_ref().as_raw_fd())
+        }
+        #[cfg(not(unix))]
+        {
+            false
+        }
+    }
+}
+
+#[cfg(test)]
+impl FrameStream for BufReader<std::io::Cursor<Vec<u8>>> {
+    fn buffered(&self) -> &[u8] {
+        self.buffer()
+    }
+
+    fn readable(&self) -> bool {
+        true
+    }
+}
+
+/// Zero-timeout `poll(2)` on stdin. Returns `false` on any error: a missed
+/// separator only costs an extra empty line, which the request loop skips.
+#[cfg(unix)]
+fn stdin_readable(fd: std::os::unix::io::RawFd) -> bool {
+    let mut descriptor = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
+    loop {
+        let ready = unsafe { libc::poll(&mut descriptor, 1, 0) };
+        if ready > 0 {
+            return true;
+        }
+        if ready == 0 {
+            return false;
+        }
+        if std::io::Error::last_os_error().kind() != std::io::ErrorKind::Interrupted {
+            return false;
+        }
+    }
+}
+
 /// Consumes a single optional line terminator between a frame and the next
 /// NDJSON request. Both `...bytes\n{...}` and `...bytes{...}` are accepted.
-fn skip_frame_separator<R: BufRead>(reader: &mut R) {
+///
+/// The probe must never block: a client may send exactly `W*H*3` bytes and
+/// then wait for this page's response, with no next request and no newline
+/// in flight. If nothing is buffered and stdin is not readable, return and
+/// process the page; a late separator is consumed as an empty line later.
+fn skip_frame_separator<R: FrameStream>(reader: &mut R) {
+    let buffered = !reader.buffered().is_empty();
+    if !buffered && !reader.readable() {
+        return;
+    }
     let skip = match reader.fill_buf() {
         Ok(buffer) if buffer.starts_with(b"\r\n") => Some(2),
         Ok(buffer) if buffer.first() == Some(&b'\n') => Some(1),

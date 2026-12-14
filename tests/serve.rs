@@ -111,10 +111,12 @@ impl Serve {
     }
 
     fn recv(&self) -> Value {
-        let line = self
-            .responses
-            .recv_timeout(Duration::from_secs(180))
-            .expect("timed out waiting for a serve response");
+        self.recv_within(Duration::from_secs(180))
+    }
+
+    fn recv_within(&self, timeout: Duration) -> Value {
+        let line =
+            self.responses.recv_timeout(timeout).expect("timed out waiting for a serve response");
         serde_json::from_str(&line)
             .unwrap_or_else(|error| panic!("invalid response JSON {line:?}: {error}"))
     }
@@ -277,8 +279,7 @@ fn models_dir(files: &[&str]) -> Option<PathBuf> {
 
 /// A committed page capture with recognizable text, decoded to raw RGB.
 fn page_image() -> qppocr::Image {
-    qppocr::decode_bytes(include_bytes!("serve-data/page-text.png"))
-        .expect("decode page fixture")
+    qppocr::decode_bytes(include_bytes!("serve-data/page-text.png")).expect("decode page fixture")
 }
 
 fn page_request(id: &str, image: &qppocr::Image, tier: &str) -> Value {
@@ -308,6 +309,11 @@ fn hello_advertises_protocol_v2() {
             "missing capability {needed}: {hello}"
         );
     }
+    assert_eq!(
+        hello["features"].as_array(),
+        Some(capabilities),
+        "features must stay an alias of capabilities: {hello}"
+    );
     assert!(hello["max_inflight"].as_u64().unwrap() >= 1, "max_inflight: {hello}");
     assert!(hello["threads"].as_u64().unwrap() >= 1, "threads: {hello}");
     assert!(hello["max_frame_bytes"].as_u64().unwrap() >= 3, "max frame: {hello}");
@@ -352,6 +358,54 @@ fn invalid_pixfmt_frame_is_consumed_and_serving_continues() {
     // The frame was consumed, so the next line still parses as a request.
     serve.send(json!({"id": "h1", "op": "hello"}));
     assert_eq!(serve.recv()["ok"].as_bool(), Some(true));
+    assert!(serve.finish().success());
+}
+
+#[test]
+fn frame_without_separator_is_served_without_more_input() {
+    // The client sends exactly W*H*3 bytes and then waits for the response.
+    // Nothing follows on stdin, so a blocking separator probe would deadlock.
+    let mut serve = Serve::spawn();
+    serve.send(json!({"id": "p1", "op": "ocr_page", "width": 1, "height": 1, "pixfmt": "bgr8"}));
+    serve.send_bytes(&[1, 2, 3]);
+    let page = serve.recv_within(Duration::from_secs(10));
+    assert_eq!(page["id"], "p1");
+    assert_eq!(page["ok"].as_bool(), Some(false), "unexpected: {page}");
+    assert_eq!(code(&page), 2);
+
+    // The stream is still aligned: the next request parses without a separator.
+    serve.send(json!({"id": "h1", "op": "hello"}));
+    let hello = serve.recv();
+    assert_eq!(hello["id"], "h1");
+    assert_eq!(hello["ok"].as_bool(), Some(true));
+    assert!(serve.finish().success());
+}
+
+#[test]
+fn frame_with_lf_separator_then_next_request_is_parsed() {
+    let mut serve = Serve::spawn();
+    serve.send(json!({"id": "p2", "op": "ocr_page", "width": 1, "height": 1, "pixfmt": "bgr8"}));
+    // Frame + LF + next request in one write. The reader may answer hello
+    // before the worker answers p2, so collect both by id.
+    serve.send_bytes(b"\x01\x02\x03\n{\"id\":\"h2\",\"op\":\"hello\"}\n");
+
+    let mut saw_page = false;
+    let mut saw_hello = false;
+    for _ in 0..2 {
+        let response = serve.recv();
+        match response["id"].as_str() {
+            Some("p2") => {
+                assert_eq!(code(&response), 2);
+                saw_page = true;
+            }
+            Some("h2") => {
+                assert_eq!(response["ok"].as_bool(), Some(true));
+                saw_hello = true;
+            }
+            other => panic!("unexpected id {other:?}: {response}"),
+        }
+    }
+    assert!(saw_page && saw_hello);
     assert!(serve.finish().success());
 }
 

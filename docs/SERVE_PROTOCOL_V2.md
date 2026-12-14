@@ -51,6 +51,7 @@ v2 在同一个流里新增两种请求：
   "code": 0,
   "protocol": 2,
   "capabilities": ["raw_rgb", "concurrent", "ocr_page", "markdown"],
+  "features": ["raw_rgb", "concurrent", "ocr_page", "markdown"],
   "pixfmt": ["rgb8", "rgb24"],
   "max_inflight": 4,
   "threads": 10,
@@ -65,8 +66,9 @@ v2 在同一个流里新增两种请求：
 | 字段 | 含义 |
 |---|---|
 | `protocol` | 引擎支持的协议版本，当前 `2` |
-| `capabilities` | `raw_rgb`=接受原始像素；`concurrent`=支持多请求在途；`ocr_page`；`markdown`=`want:"md"` |
-| `pixfmt` | 接受的像素格式别名，均表示紧密排列 RGB |
+| `capabilities` | 权威能力列表：`raw_rgb`=接受原始像素；`concurrent`=支持多请求在途；`ocr_page`；`markdown`=`want:"md"` |
+| `features` | `capabilities` 的兼容别名（早期草稿用 `features`），内容始终相同；客户端读任一即可 |
+| `pixfmt` | 接受的像素格式别名（`rgb8`、`rgb24`），均表示紧密排列 RGB |
 | `max_inflight` | 本进程允许的在途 `ocr_page` 上限（也是 worker 数） |
 | `threads` | OCR 引擎实际使用的线程预算（进程级固定，见 §5） |
 | `memory_bytes` | 在途帧的总字节预算 |
@@ -74,8 +76,13 @@ v2 在同一个流里新增两种请求：
 | `build` | 构建号，与 `--version` 第 3 字段同源（`ANYDOC_BUILD_ID`） |
 
 `hello` 不加载模型，开销接近零。客户端可以在首个 OCR 请求前发一次，
-把 `max_inflight`、`threads` 作为自己的限流依据；也可以直接发 `ocr_page`，
-引擎不要求握手先行。
+把 `max_inflight`、`threads`、`memory_bytes`、`max_frame_bytes` 作为自己的
+限流依据；也可以直接发 `ocr_page`，引擎不要求握手先行。
+
+`max_inflight` 和 `threads` 是**服务端上限**：客户端可以在 hello 请求里带
+更小的值并自行遵守，但进程启动后不会再扩容 worker 或重建线程池（见 §5）。
+`memory_bytes` 是帧字节预算，`max_frame_bytes` 是单帧上限，二者都由服务端
+决定并如实回报。
 
 > 旧引擎会把 `op:"hello"` 当作未知请求并返回 `code:2`，客户端据此回退到
 > v1 路径模式即可。
@@ -95,7 +102,10 @@ v2 在同一个流里新增两种请求：
 - 恰好 `width * height * 3` 字节；
 - 行优先（row-major），每像素 `R,G,B` 各 1 字节；
 - 无行 padding（`stride` 必须等于 `width * 3`）；
-- 帧后可以有**一个**可选的 `\n` 或 `\r\n`；没有也能解析。
+- 帧后**不要求**分隔符。引擎读完 `W*H*3` 字节后用 `poll(2)` 零超时非阻塞探测
+  一个可选的 `\n` 或 `\r\n`：有就消费，没有就立即处理本页，**绝不会为了探测
+  分隔符等待下一页或更多输入**。客户端补 `\n`/`\r\n` 的写法同样兼容；即使
+  探测错过了一个晚到的分隔符，下一轮也会把它当作空行跳过。
 
 ```
 {"id":"p1","op":"ocr_page","width":2,"height":1,"pixfmt":"rgb8"}\n
@@ -141,8 +151,16 @@ v2 在同一个流里新增两种请求：
 | `engine` | 引擎/模型标识；失败时为 `"none"` |
 | `threads` | 进程实际线程预算，不是请求里的建议值 |
 
-`want:"text"` 与同图 PNG 走 `ocr::text_layout` 的 `want:"md"` 结果逐行一致；
-`tests/serve.rs::raw_frame_matches_the_png_path` 对同一张图比较两条路径。
+`want` 的两种取值识别结果相同，差别只在渲染：
+
+- `want:"text"`（默认）：按识别顺序把每行文本用 `\n` 连接，末尾保留换行；
+  不做段落/分栏/标题/列表推断，适合客户端自己合并或只取文字。
+- `want:"md"`：把同一批 `OcrLine` 交给 `ocr::text_layout` 渲染成 Markdown
+  （段落合并、栏/标题/列表标记等），与同图 PNG 走 `image::to_markdown` 的
+  结果逐行一致；`tests/serve.rs::raw_frame_matches_the_png_path` 对同一张图
+  比较两条路径。
+
+`output` 给出时，两种 `want` 都写入该文件，响应返回 `out` 而不是 `text`。
 
 ---
 
@@ -207,8 +225,17 @@ I/O），而不是把同一台机器的核数重复分配。
 
 - 带 `input`/`output` 且无 `op` 的请求仍然可用，字段与响应不变；
 - 它们跑在**单独的一条串行通道**上，因此旧客户端仍按请求顺序收到响应；
+- `max_inflight` **只作用于 `ocr_page`**：路径通道固定 1 条，调大
+  `max_inflight` 不会提升路径请求的并发，也不会改变其响应顺序；
 - 路径请求与 `ocr_page` 可以混用，但响应之间可能交错，必须按 `id` 关联；
-- 路径请求不会占用 `ocr_page` 的在途配额。
+- 路径请求不会占用 `ocr_page` 的在途配额，也不受 `memory_bytes` 约束。
+
+`text_only:true`（仅路径请求）的语义：
+
+- 跳过 OCR，完全不加载模型；图片输入因此没有文字层，返回 `code:3`；
+- PDF/OFD 只抽取文字层，扫描页不会补 OCR；
+- Office/CSV/文本等输入本来就不走 OCR，行为不变；
+- 该字段对 `ocr_page` 无效——页请求按定义总是做 OCR。
 
 ### 5.4 关闭
 
