@@ -7,6 +7,8 @@
 pub mod assemble;
 pub mod engine;
 pub mod image;
+#[cfg(feature = "mnn")]
+pub mod mnn;
 pub mod models;
 pub mod ofd;
 pub mod pdf;
@@ -63,11 +65,57 @@ impl From<ModelError> for OcrError {
     }
 }
 
+/// Which local OCR backend to use.
+///
+/// `Auto` prefers MNN when this build supports it and both the bridge library
+/// and the tier's `.mnn` models are present, otherwise it falls back to the
+/// pure-Rust qppocr engine. `Mnn` and `Qppocr` force a backend; forcing MNN on
+/// a build without the `mnn` feature is an error rather than a silent fallback.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum EngineChoice {
+    /// MNN when available, qppocr otherwise.
+    #[default]
+    Auto,
+    /// Force the MNN engine (ocr-rs in `libanydoc_mnn.so`).
+    Mnn,
+    /// Force the pure-Rust qppocr engine.
+    Qppocr,
+}
+
+impl EngineChoice {
+    /// Parses the CLI/env spelling.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "auto" => Some(Self::Auto),
+            "mnn" => Some(Self::Mnn),
+            "qppocr" | "qpp" => Some(Self::Qppocr),
+            _ => None,
+        }
+    }
+
+    /// Stable lowercase spelling used in logs and cache keys.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Mnn => "mnn",
+            Self::Qppocr => "qppocr",
+        }
+    }
+}
+
+impl std::fmt::Display for EngineChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// Runtime OCR settings, resolved once per process.
 #[derive(Debug, Clone)]
 pub struct OcrOptions {
     /// Model tier.
     pub tier: Tier,
+    /// OCR backend preference.
+    pub engine: EngineChoice,
     /// Threads passed to the engine; `0` means all logical cores.
     pub threads: usize,
     /// Model directory override; `None` uses [`models::default_home`].
@@ -82,6 +130,7 @@ impl Default for OcrOptions {
     fn default() -> Self {
         Self {
             tier: Tier::Small,
+            engine: EngineChoice::Auto,
             threads: 0,
             models_dir: None,
             min_confidence: 0.0,
@@ -91,25 +140,35 @@ impl Default for OcrOptions {
 }
 
 impl OcrOptions {
-    /// Reads `ANYDOC_OCR_TIER`, `ANYDOC_MODELS`, `ANYDOC_THREADS`, `ANYDOC_DPI`.
+    /// Reads `ANYDOC_OCR_TIER`, `ANYDOC_ENGINE`, `ANYDOC_MODELS`,
+    /// `ANYDOC_THREADS`, `ANYDOC_DPI`.
     pub fn from_env() -> Self {
         let mut options = Self::default();
         if let Ok(tier) = std::env::var("ANYDOC_OCR_TIER")
-            && let Some(parsed) = Tier::parse(&tier) {
-                options.tier = parsed;
-            }
+            && let Some(parsed) = Tier::parse(&tier)
+        {
+            options.tier = parsed;
+        }
+        if let Ok(engine) = std::env::var("ANYDOC_ENGINE")
+            && let Some(parsed) = EngineChoice::parse(&engine)
+        {
+            options.engine = parsed;
+        }
         if let Ok(dir) = std::env::var("ANYDOC_MODELS")
-            && !dir.is_empty() {
-                options.models_dir = Some(PathBuf::from(dir));
-            }
+            && !dir.is_empty()
+        {
+            options.models_dir = Some(PathBuf::from(dir));
+        }
         if let Ok(threads) = std::env::var("ANYDOC_THREADS")
-            && let Ok(n) = threads.parse() {
-                options.threads = n;
-            }
+            && let Ok(n) = threads.parse()
+        {
+            options.threads = n;
+        }
         if let Ok(dpi) = std::env::var("ANYDOC_DPI")
-            && let Ok(n) = dpi.parse() {
-                options.dpi = n;
-            }
+            && let Ok(n) = dpi.parse()
+        {
+            options.dpi = n;
+        }
         options
     }
 }
@@ -122,5 +181,29 @@ pub fn enabled() -> bool {
             value != "off" && value != "0" && value != "false"
         }
         Err(_) => true,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn engine_choice_parses_cli_spellings() {
+        assert_eq!(EngineChoice::parse("auto"), Some(EngineChoice::Auto));
+        assert_eq!(EngineChoice::parse(" MNN "), Some(EngineChoice::Mnn));
+        assert_eq!(EngineChoice::parse("qppocr"), Some(EngineChoice::Qppocr));
+        assert_eq!(EngineChoice::parse("qpp"), Some(EngineChoice::Qppocr));
+        assert_eq!(EngineChoice::parse("onnx"), None);
+    }
+
+    #[test]
+    fn engine_choice_round_trips_and_defaults_to_auto() {
+        for choice in [EngineChoice::Auto, EngineChoice::Mnn, EngineChoice::Qppocr] {
+            assert_eq!(EngineChoice::parse(choice.as_str()), Some(choice));
+            assert_eq!(choice.to_string(), choice.as_str());
+        }
+        assert_eq!(EngineChoice::default(), EngineChoice::Auto);
+        assert_eq!(OcrOptions::default().engine, EngineChoice::Auto);
     }
 }

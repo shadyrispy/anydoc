@@ -24,6 +24,12 @@
 #   --models DIR   随包分发的模型目录（tiny det/rec/dict；默认 <repo>/../librapture/models）
 #   --build-id ID  ANYDOC_BUILD_ID（默认 0.2.6-glibc-dynamic-<commit7>）
 #   --commit SHA   记录到 engine-commit.txt 的源码提交
+#   --features LIST 传给 cargo 的可选特性（如 mnn；默认无）
+#   --extra-lib PATH 额外随包库（可重复；复制到 lib/，如 libMNN.so、libanydoc_mnn.so）
+#   --bridge-manifest PATH 用同一个 sysroot/链接器构建 MNN 桥接 cdylib（mnn-bridge/Cargo.toml），
+#                  并把产物加入 lib/。需要 MNN_LIB_DIR / MNN_INCLUDE_DIR 指向自编 MNN。
+#   --copy-all-models 把 --models 目录下所有文件复制进 models/（默认只复制 tiny ONNX）
+#   --toolchain NAME rustup 工具链名（默认 1.98.1）
 #   --force        重做 sysroot
 set -euo pipefail
 
@@ -39,6 +45,11 @@ PDFIUM=""
 MODELS="$REPO_ROOT/../librapture/models"
 BUILD_ID=""
 COMMIT=$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || echo unknown)
+FEATURES=""
+EXTRA_LIBS=()
+BRIDGE_MANIFEST=""
+COPY_ALL_MODELS=0
+TOOLCHAIN=${TOOLCHAIN:-1.98.1}
 FORCE=0
 
 usage() { sed -n '/^# 用法:/,/^set -euo/p' "$0" | sed 's/^# \{0,1\}//' | sed '$d'; }
@@ -55,6 +66,11 @@ while [ $# -gt 0 ]; do
     --models) MODELS=$2; shift 2 ;;
     --build-id) BUILD_ID=$2; shift 2 ;;
     --commit) COMMIT=$2; shift 2 ;;
+    --features) FEATURES=$2; shift 2 ;;
+    --extra-lib) EXTRA_LIBS+=("$2"); shift 2 ;;
+    --bridge-manifest) BRIDGE_MANIFEST=$2; shift 2 ;;
+    --copy-all-models) COPY_ALL_MODELS=1; shift ;;
+    --toolchain) TOOLCHAIN=$2; shift 2 ;;
     --force) FORCE=1 ;;
     -h|--help) usage; exit 0 ;;
     *) die "未知参数: $1（--help 查看用法）" ;;
@@ -91,7 +107,8 @@ if [ ! -f "$MARKER" ] || [ "$FORCE" = 1 ]; then
     f="$WORK/debs/$deb"
     [ -s "$f" ] || curl -fL --retry 3 --connect-timeout 15 -o "$f" "$MIRROR/$dir/$deb" \
       || die "下载失败: $deb（离线环境请手工放置到 $WORK/debs/）"
-    tar -xf "$f" --include './data.tar.xz' -O | tar -xJ -C "$SYSROOT"
+    # `dpkg-deb -x` extracts data.tar.* portably; Kylin's tar lacks `--include`.
+    dpkg-deb -x "$f" "$SYSROOT"
   done
   # 坑①：deb 内绝对/相对断链 → 实体副本（macOS 用 rm+cp，Linux 用 cp -f）
   find "$SYSROOT" -type l | while IFS= read -r link; do
@@ -139,16 +156,35 @@ exec "$GCC" \\
   -L$SYSROOT/usr/lib/$TRIPLE \\
   -L$SYSROOT/usr/lib/gcc/$TRIPLE/$GCCDIR \\
   -Wl,--allow-shlib-undefined \\
-  -Wl,-dynamic-linker,$DL "\$@"
+  -Wl,-dynamic-linker,$DL "\$@" \\
+  $SYSROOT/usr/lib/$TRIPLE/libc_nonshared.a
 EOF
 chmod +x "$CC_WRAPPER"
 
 # ---- 3) 构建 ----
+# 可选：MNN 桥接 cdylib 与 anydoc 用同一个 buster sysroot/链接器，运行时靠
+# $ORIGIN 找同目录的 libMNN.so；缺失时 anydoc 的 auto 模式会回退 qppocr。
+if [ -n "$BRIDGE_MANIFEST" ]; then
+  [ -n "${MNN_LIB_DIR:-}" ] && [ -n "${MNN_INCLUDE_DIR:-}" ] \
+    || die "构建桥接库需要 MNN_LIB_DIR 与 MNN_INCLUDE_DIR"
+  log "构建 MNN 桥接库（$BRIDGE_MANIFEST）"
+  BRIDGE_TARGET_DIR="$WORK/cargo-bridge"
+  MNN_LIB_DIR="$MNN_LIB_DIR" MNN_INCLUDE_DIR="$MNN_INCLUDE_DIR" \
+  CARGO_TARGET_DIR="$BRIDGE_TARGET_DIR" \
+  RUSTFLAGS="-C linker=$CC_WRAPPER -C link-arg=-Wl,-rpath,\$ORIGIN" \
+    cargo +"$TOOLCHAIN" build --manifest-path "$BRIDGE_MANIFEST" \
+      --release --target "$GNU_TRIPLE"
+  BRIDGE_SO="$BRIDGE_TARGET_DIR/$GNU_TRIPLE/release/libanydoc_mnn.so"
+  [ -f "$BRIDGE_SO" ] || die "桥接库产物不存在: $BRIDGE_SO"
+  EXTRA_LIBS+=("$BRIDGE_SO")
+fi
+
 log "构建 anydoc（arch=$ARCH, commit $COMMIT, build id $BUILD_ID）"
 cd "$REPO_ROOT"
 RUSTFLAGS="-C linker=$CC_WRAPPER" \
 ANYDOC_BUILD_ID="$BUILD_ID" \
-  cargo +1.98.1 build --release --target "$GNU_TRIPLE" --bin anydoc
+  cargo +"$TOOLCHAIN" build --release --target "$GNU_TRIPLE" \
+    ${FEATURES:+--features "$FEATURES"} --bin anydoc
 
 BIN=${CARGO_TARGET_DIR:-$REPO_ROOT/target}/$GNU_TRIPLE/release/anydoc
 [ -x "$BIN" ] || die "构建产物不存在: $BIN"
@@ -174,10 +210,18 @@ else
   log "警告：未找到 $PDFIUM，交付目录缺 lib/libpdfium.so"
   PDFIUM_SHA="missing"
 fi
+for lib in ${EXTRA_LIBS[@]+"${EXTRA_LIBS[@]}"}; do
+  [ -f "$lib" ] || die "额外库不存在: $lib"
+  install -m 0644 "$lib" "$OUT/lib/$(basename "$lib")"
+done
 if [ -d "$MODELS" ]; then
-  for m in pp-ocrv6_tiny_det.onnx pp-ocrv6_tiny_rec.onnx ppocrv6_tiny_dict.txt; do
-    [ -f "$MODELS/$m" ] && install -m 0644 "$MODELS/$m" "$OUT/models/$m"
-  done
+  if [ "$COPY_ALL_MODELS" = 1 ]; then
+    find "$MODELS" -maxdepth 1 -type f -exec install -m 0644 {} "$OUT/models/" \;
+  else
+    for m in pp-ocrv6_tiny_det.onnx pp-ocrv6_tiny_rec.onnx ppocrv6_tiny_dict.txt; do
+      [ -f "$MODELS/$m" ] && install -m 0644 "$MODELS/$m" "$OUT/models/$m"
+    done
+  fi
 else
   log "警告：模型目录不存在: $MODELS"
 fi

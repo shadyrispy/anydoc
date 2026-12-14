@@ -52,8 +52,7 @@ use serde_json::{Value, json};
 #[cfg(unix)]
 use std::os::unix::io::AsRawFd;
 
-use anydoc::ocr::engine::LocalOcr;
-use anydoc::ocr::{self, OcrError, OcrOptions, Tier};
+use anydoc::ocr::{self, EngineChoice, OcrError, OcrOptions, Tier};
 use anydoc::serve_protocol::{self, PROTOCOL_VERSION, PageRequest, RESYNC_LIMIT_BYTES, Want};
 use anydoc::{ConvertError, Format};
 
@@ -66,6 +65,8 @@ pub(crate) struct ServeRequest {
     pub output: PathBuf,
     /// OCR model tier.
     pub tier: Tier,
+    /// OCR backend preference for this request.
+    pub engine: EngineChoice,
     /// Worker threads; `0` means every logical core.
     pub threads: usize,
     /// Never run OCR for this request.
@@ -88,6 +89,9 @@ struct RawRequest {
     output: Option<String>,
     #[serde(default)]
     tier: Option<String>,
+    /// `auto`, `mnn` or `qppocr`; omitted means the serve default.
+    #[serde(default)]
+    engine: Option<String>,
     #[serde(default)]
     threads: Option<usize>,
     #[serde(default)]
@@ -109,10 +113,20 @@ struct Response {
     /// Model load paid by this request; omitted when the engine was already warm.
     #[serde(skip_serializing_if = "Option::is_none")]
     load_ms: Option<u64>,
+    /// Backend that actually served the request (`mnn`, `qppocr`, ...), when
+    /// the conversion built or reused an OCR engine. Additive field.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    engine: Option<String>,
 }
 
 impl Response {
-    fn success(id: Option<String>, out: PathBuf, elapsed_ms: u64, load_ms: Option<u64>) -> Self {
+    fn success(
+        id: Option<String>,
+        out: PathBuf,
+        elapsed_ms: u64,
+        load_ms: Option<u64>,
+        engine: Option<String>,
+    ) -> Self {
         Self {
             id,
             ok: true,
@@ -121,6 +135,7 @@ impl Response {
             message: None,
             elapsed_ms,
             load_ms,
+            engine,
         }
     }
 
@@ -133,6 +148,7 @@ impl Response {
             message: Some(message),
             elapsed_ms: 0,
             load_ms: None,
+            engine: None,
         }
     }
 
@@ -185,6 +201,8 @@ impl std::fmt::Display for RunError {
 /// instead of multiplying `max_inflight` by each request's `threads`.
 struct ServeConfig {
     models_dir: Option<PathBuf>,
+    /// Backend preference for requests that do not name one.
+    engine: EngineChoice,
     /// Maximum `ocr_page` requests in flight (also the worker count).
     max_inflight: usize,
     /// Thread budget handed to the OCR engine.
@@ -196,7 +214,7 @@ struct ServeConfig {
 }
 
 impl ServeConfig {
-    fn from_env(models_dir: Option<PathBuf>) -> Self {
+    fn from_env(models_dir: Option<PathBuf>, engine: EngineChoice) -> Self {
         let max_inflight = env_usize("ANYDOC_SERVE_MAX_INFLIGHT").unwrap_or(4).clamp(1, 8);
         let cores = std::thread::available_parallelism().map(|count| count.get()).unwrap_or(4);
         let base = OcrOptions::from_env();
@@ -204,12 +222,13 @@ impl ServeConfig {
         let memory_mb = env_usize("ANYDOC_SERVE_MEMORY_MB").unwrap_or(256).clamp(16, 4096);
         let memory_budget = memory_mb * 1024 * 1024;
         let frame_limit = serve_protocol::MAX_FRAME_BYTES.min(memory_budget as u64);
-        Self { models_dir, max_inflight, threads, memory_budget, frame_limit }
+        Self { models_dir, engine, max_inflight, threads, memory_budget, frame_limit }
     }
 
     fn ocr_options(&self, tier: Tier, min_confidence: f32) -> OcrOptions {
         let mut options = OcrOptions::from_env();
         options.tier = tier;
+        options.engine = self.engine;
         options.threads = self.threads;
         options.min_confidence = min_confidence;
         if let Some(dir) = &self.models_dir {
@@ -223,7 +242,30 @@ fn env_usize(name: &str) -> Option<usize> {
     std::env::var(name).ok()?.trim().parse().ok()
 }
 
-type SharedWriter = Arc<Mutex<std::io::BufWriter<std::io::Stdout>>>;
+type SharedWriter = Arc<Mutex<std::io::BufWriter<Box<dyn Write + Send>>>>;
+
+/// Returns the writer for protocol responses.
+///
+/// Some native libraries (MNN) print diagnostics with plain `printf`, which
+/// goes to fd 1 asynchronously. Move fd 1 to stderr for the whole serve
+/// process and keep a duplicate of the original stdout for JSON responses, so
+/// a library print can never corrupt a response line.
+pub(crate) fn response_writer() -> Box<dyn Write + Send> {
+    #[cfg(unix)]
+    {
+        use std::os::fd::FromRawFd;
+        unsafe {
+            let fd = libc::dup(libc::STDOUT_FILENO);
+            if fd >= 0 && libc::dup2(libc::STDERR_FILENO, libc::STDOUT_FILENO) >= 0 {
+                return Box::new(std::fs::File::from_raw_fd(fd));
+            }
+            if fd >= 0 {
+                libc::close(fd);
+            }
+        }
+    }
+    Box::new(std::io::stdout())
+}
 
 /// Serializes and flushes one response line. Returns `false` when stdout is
 /// gone; workers then stop taking new tasks.
@@ -393,7 +435,7 @@ fn spawn_worker(
                     handle_page(&config, request, &pixels, &writer)
                 }
                 Task::Path(raw) => {
-                    let response = handle_raw(raw, config.models_dir.as_deref());
+                    let response = handle_raw(raw, &config);
                     write_json(&writer, &response)
                 }
             };
@@ -405,9 +447,9 @@ fn spawn_worker(
 }
 
 /// Runs the serve loop until stdin reaches EOF.
-pub(crate) fn run(models_dir: Option<PathBuf>) -> ExitCode {
-    let config = Arc::new(ServeConfig::from_env(models_dir));
-    let writer: SharedWriter = Arc::new(Mutex::new(std::io::BufWriter::new(std::io::stdout())));
+pub(crate) fn run(models_dir: Option<PathBuf>, engine: EngineChoice) -> ExitCode {
+    let config = Arc::new(ServeConfig::from_env(models_dir, engine));
+    let writer: SharedWriter = Arc::new(Mutex::new(std::io::BufWriter::new(response_writer())));
     let broken = Arc::new(AtomicBool::new(false));
     let page_queue = TaskQueue::new();
     let path_queue = TaskQueue::new();
@@ -550,6 +592,8 @@ fn hello_response(request: &Value, config: &ServeConfig) -> Value {
         "memory_bytes": config.memory_budget,
         "max_frame_bytes": config.frame_limit,
         "engine": "anydoc",
+        // Backend preference in effect for requests that omit `engine`.
+        "ocr_engine": config.engine.to_string(),
         "build": option_env!("ANYDOC_BUILD_ID").unwrap_or("dev"),
         "elapsed_ms": 0,
     })
@@ -967,7 +1011,7 @@ fn ocr_code(error: &OcrError) -> u8 {
 }
 
 /// Validates one v1 path request line and converts it, isolating panics.
-fn handle_raw(raw: RawRequest, models_dir: Option<&Path>) -> Response {
+fn handle_raw(raw: RawRequest, config: &ServeConfig) -> Response {
     let id = raw.id;
     let Some(input) = non_empty(raw.input) else {
         return Response::failure(id, 2, "missing required field `input`".to_string());
@@ -988,6 +1032,19 @@ fn handle_raw(raw: RawRequest, models_dir: Option<&Path>) -> Response {
             }
         },
     };
+    let engine = match raw.engine.as_deref() {
+        None => config.engine,
+        Some(value) => match EngineChoice::parse(value) {
+            Some(engine) => engine,
+            None => {
+                return Response::failure(
+                    id,
+                    2,
+                    format!("unknown engine `{value}` (auto|mnn|qppocr)"),
+                );
+            }
+        },
+    };
     let attachments = raw.attachments.and_then(|value| {
         let value = value.trim().to_string();
         (!value.is_empty()).then(|| PathBuf::from(value))
@@ -996,9 +1053,10 @@ fn handle_raw(raw: RawRequest, models_dir: Option<&Path>) -> Response {
         input: PathBuf::from(input),
         output: PathBuf::from(output),
         tier,
+        engine,
         threads: raw.threads.unwrap_or(0),
         text_only: raw.text_only.unwrap_or(false),
-        models_dir: models_dir.map(Path::to_path_buf),
+        models_dir: config.models_dir.clone(),
         attachments,
     };
     // Build (or hit) the engine before timing the conversion, so a warm
@@ -1026,8 +1084,14 @@ fn handle_raw(raw: RawRequest, models_dir: Option<&Path>) -> Response {
     let started = std::time::Instant::now();
     let converted = std::panic::catch_unwind(AssertUnwindSafe(|| run_one(&request)));
     let elapsed_ms = started.elapsed().as_millis() as u64;
+    let engine = match &converted {
+        Ok(Ok(_)) if may_use_ocr(&request.input) => {
+            ocr::engine::cached_model(&options_for(&request))
+        }
+        _ => None,
+    };
     match converted {
-        Ok(Ok(out)) => Response::success(id, out, elapsed_ms, load_ms),
+        Ok(Ok(out)) => Response::success(id, out, elapsed_ms, load_ms, engine),
         Ok(Err(error)) => {
             Response::failure_timed(id, error.code(), error.to_string(), elapsed_ms, load_ms)
         }
@@ -1162,6 +1226,7 @@ fn target_for(request: &ServeRequest, output: &Path) -> PathBuf {
 pub(crate) fn options_for(request: &ServeRequest) -> OcrOptions {
     let mut options = OcrOptions::from_env();
     options.tier = request.tier;
+    options.engine = request.engine;
     options.threads = request.threads;
     if let Some(dir) = &request.models_dir {
         options.models_dir = Some(dir.clone());

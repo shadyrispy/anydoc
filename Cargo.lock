@@ -125,6 +125,7 @@ dependencies = [
  "flate2",
  "insta",
  "libc",
+ "libloading 0.8.9",
  "log",
  "lopdf 0.45.0",
  "ofdsdk",
