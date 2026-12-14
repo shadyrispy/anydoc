@@ -7,7 +7,7 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let pdf = args.get(1).expect("usage: dump_assemble <pdf> [dpi=150]");
     let dpi: u32 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(150);
-    let only_page: u32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(1);
+    let _only_page: u32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(1);
     let models = std::env::var("ANYDOC_MODELS").unwrap_or_else(|_| "models".into());
     let options = anydoc::ocr::OcrOptions {
         models_dir: Some(Path::new(&models).to_path_buf()),
