@@ -77,6 +77,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 println!("LINE\t{}\t{}", i, line.text.replace('\n', "\\n"));
             }
         }
+        if std::env::var("BRIDGE_PROBE_POINTS").is_ok() {
+            for (i, line) in lines.iter().enumerate() {
+                if let Some(points) = line.bbox.points {
+                    let spec = points
+                        .iter()
+                        .map(|p| format!("{:.3},{:.3}", p.x, p.y))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    println!("BOX\t{}\t{}", i, spec);
+                }
+            }
+        }
     }
     times.sort_by(|x, y| x.partial_cmp(y).unwrap());
     println!("median {:.1} ms", times[times.len() / 2]);

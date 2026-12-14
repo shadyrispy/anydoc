@@ -148,6 +148,75 @@ impl DetOptions {
     }
 }
 
+/// ppocr `use_vertical_padding` thresholds, matching qppocr's defaults.
+const VERTICAL_PADDING_WIDTH_HEIGHT_RATIO: f64 = 8.0;
+const VERTICAL_PADDING_MIN_HEIGHT: u32 = 30;
+
+/// Pad extremely wide or short strips top/bottom with black so their aspect
+/// ratio stays within what the detector was trained on. Mirrors qppocr's
+/// `vertical_padding` block: the source is scaled first, then padded, and the
+/// padding is removed from boxes afterwards.
+fn pad_vertical(image: &DynamicImage) -> (Option<DynamicImage>, u32) {
+    let (width, height) = image.dimensions();
+    if width == 0 || height == 0 {
+        return (None, 0);
+    }
+    if !(height <= VERTICAL_PADDING_MIN_HEIGHT
+        || width as f64 / height as f64 > VERTICAL_PADDING_WIDTH_HEIGHT_RATIO)
+    {
+        return (None, 0);
+    }
+    let want = (width as f64 / VERTICAL_PADDING_WIDTH_HEIGHT_RATIO)
+        .max(VERTICAL_PADDING_MIN_HEIGHT as f64)
+        * 2.0;
+    let pad = ((want - height as f64).abs() / 2.0) as u32;
+    if pad == 0 {
+        return (None, 0);
+    }
+
+    let source = image.to_rgb8();
+    let mut padded = RgbImage::new(width, height + pad * 2);
+    let stride = width as usize * 3;
+    for row in 0..height as usize {
+        let src = &source.as_raw()[row * stride..(row + 1) * stride];
+        let dst = &mut padded.as_mut()[(row + pad as usize) * stride..][..stride];
+        dst.copy_from_slice(src);
+    }
+    (Some(DynamicImage::ImageRgb8(padded)), pad)
+}
+
+/// Map a box from processed-image coordinates back to the original image,
+/// removing `pad_top` first (qppocr's `to_image`).
+fn remap_text_box(
+    text_box: TextBox,
+    ratio_x: f32,
+    ratio_y: f32,
+    pad_top: u32,
+    width: u32,
+    height: u32,
+) -> TextBox {
+    let Some(points) = text_box.points else {
+        return text_box;
+    };
+    let max_x = width.saturating_sub(1) as f32;
+    let max_y = height.saturating_sub(1) as f32;
+    let points = points.map(|point| {
+        Point::new(
+            (point.x * ratio_x).clamp(0.0, max_x),
+            ((point.y - pad_top as f32) * ratio_y).clamp(0.0, max_y),
+        )
+    });
+    let min_x = points.iter().map(|p| p.x).fold(f32::INFINITY, f32::min);
+    let min_y = points.iter().map(|p| p.y).fold(f32::INFINITY, f32::min);
+    let max_x = points.iter().map(|p| p.x).fold(f32::NEG_INFINITY, f32::max);
+    let max_y = points.iter().map(|p| p.y).fold(f32::NEG_INFINITY, f32::max);
+    let rect = imageproc::rect::Rect::at(min_x.floor() as i32, min_y.floor() as i32).of_size(
+        (max_x - min_x).ceil().max(1.0) as u32,
+        (max_y - min_y).ceil().max(1.0) as u32,
+    );
+    TextBox::with_points(rect, text_box.score, points)
+}
+
 #[derive(Debug, Clone, Copy)]
 struct DetectionGeometry {
     output_width: u32,
@@ -257,7 +326,8 @@ impl DetModel {
     }
 
     pub(crate) fn detect_expanded(&self, image: &DynamicImage) -> OcrResult<Vec<TextBox>> {
-        let boxes = self.detect(image)?;
+        let mut boxes = self.detect(image)?;
+        crate::postprocess::sort_boxes_by_reading_order(&mut boxes);
         let (width, height) = image.dimensions();
 
         Ok(boxes
@@ -276,8 +346,15 @@ impl DetModel {
         let scaled = self.scale_image(image)?;
         let (scaled_width, scaled_height) = scaled.dimensions();
 
+        // ppocr's `use_vertical_padding`: extremely wide or short strips are
+        // padded top/bottom with black after the scale step so the detector
+        // sees a saner aspect ratio. Boxes are mapped back below.
+        let (padded, pad_top) = pad_vertical(&scaled);
+        let processed = padded.as_ref().unwrap_or(&scaled);
+        let (processed_width, processed_height) = processed.dimensions();
+
         // Preprocess
-        let input = preprocess_for_det(&scaled, &self.normalize_params)?;
+        let input = preprocess_for_det(processed, &self.normalize_params)?;
         let _t_pre = _t0.elapsed().as_secs_f64() * 1000.0;
         let _t1 = std::time::Instant::now();
 
@@ -294,12 +371,40 @@ impl DetModel {
         let geometry = DetectionGeometry {
             output_width: out_w,
             output_height: out_h,
-            scaled_width,
-            scaled_height,
-            original_width,
-            original_height,
+            // Post-processing maps back into the processed (possibly padded)
+            // image; the mapping below then removes the padding and applies
+            // the scale to the real image bounds.
+            scaled_width: processed_width,
+            scaled_height: processed_height,
+            original_width: if pad_top > 0 {
+                processed_width
+            } else {
+                original_width
+            },
+            original_height: if pad_top > 0 {
+                processed_height
+            } else {
+                original_height
+            },
         };
-        let boxes = self.postprocess_output(&output, geometry)?;
+        let mut boxes = self.postprocess_output(&output, geometry)?;
+        if pad_top > 0 {
+            let ratio_x = original_width as f32 / scaled_width as f32;
+            let ratio_y = original_height as f32 / scaled_height as f32;
+            boxes = boxes
+                .into_iter()
+                .map(|text_box| {
+                    remap_text_box(
+                        text_box,
+                        ratio_x,
+                        ratio_y,
+                        pad_top,
+                        original_width,
+                        original_height,
+                    )
+                })
+                .collect();
+        }
         if _prof {
             eprintln!(
                 "PROFILE det input={:?} pre={:.2} run={:.2} post={:.2}",
@@ -545,5 +650,49 @@ mod tests {
         assert!(fast.box_threshold >= 0.0 && fast.box_threshold <= 1.0);
         assert!(fast.score_threshold >= 0.0 && fast.score_threshold <= 1.0);
         assert!(fast.nms_threshold >= 0.0 && fast.nms_threshold <= 1.0);
+    }
+
+    #[test]
+    fn test_vertical_padding_only_for_extreme_aspect_ratio() {
+        let normal = DynamicImage::ImageRgb8(RgbImage::new(800, 1200));
+        assert!(pad_vertical(&normal).0.is_none());
+
+        // 1000x20: h <= 30 triggers padding to 2*max(1000/8, 30) = 250.
+        let strip = DynamicImage::ImageRgb8(RgbImage::new(1000, 20));
+        let (padded, pad_top) = pad_vertical(&strip);
+        let padded = padded.expect("short strip must be padded");
+        assert_eq!(pad_top, 115);
+        assert_eq!(padded.dimensions(), (1000, 250));
+
+        // 5000x200: w/h = 25 > 8, want = 2*(5000/8) = 1250.
+        let wide = DynamicImage::ImageRgb8(RgbImage::new(5000, 200));
+        let (padded, pad_top) = pad_vertical(&wide);
+        assert_eq!(padded.expect("wide strip must be padded").dimensions(), (5000, 1250));
+        assert_eq!(pad_top, 525);
+
+        // A 1000x130 image is under the ratio limit and above min height.
+        let barely = DynamicImage::ImageRgb8(RgbImage::new(1000, 130));
+        assert!(pad_vertical(&barely).0.is_none());
+    }
+
+    #[test]
+    fn test_remap_text_box_removes_padding_and_scale() {
+        let rect = imageproc::rect::Rect::at(10, 120).of_size(100, 20);
+        let text_box = TextBox::with_points(
+            rect,
+            0.9,
+            [
+                Point::new(10.0, 120.0),
+                Point::new(110.0, 120.0),
+                Point::new(110.0, 140.0),
+                Point::new(10.0, 140.0),
+            ],
+        );
+        let mapped = remap_text_box(text_box, 1.0, 1.0, 100, 500, 300);
+        let points = mapped.points.unwrap();
+        assert_eq!(points[0], Point::new(10.0, 20.0));
+        assert_eq!(points[2], Point::new(110.0, 40.0));
+        assert_eq!(mapped.rect.top(), 20);
+        assert_eq!(mapped.rect.height(), 20);
     }
 }

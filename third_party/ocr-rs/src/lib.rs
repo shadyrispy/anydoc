@@ -113,6 +113,7 @@
 //! - **PP-OCRv5 FP16**: Efficient version, faster inference, lower memory usage
 
 // Core modules
+pub mod crop;
 pub mod det;
 pub mod engine;
 pub mod error;

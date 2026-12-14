@@ -1018,13 +1018,38 @@ fn merge_spatial_result(results: &mut Vec<OcrResult_>, candidate: OcrResult_) {
 }
 
 fn sort_results_by_reading_order(results: &mut [OcrResult_]) {
+    // Mirrors qppocr's `sort_reading_order`: sort by the top-left corner's y
+    // (the x-sorted corner order makes pts[0] the left-upper one), then pull
+    // each box left while it shares a line (|dy| < 10) with its neighbour.
+    // Using the rect's top instead scrambles 90°-rotated columns, whose
+    // bounding boxes have different tops even on the same visual line.
+    let anchor = |r: &OcrResult_| {
+        r.bbox
+            .points
+            .map(|p| (p[0].x, p[0].y))
+            .unwrap_or((r.bbox.rect.left() as f32, r.bbox.rect.top() as f32))
+    };
     results.sort_by(|a, b| {
-        a.bbox
-            .rect
-            .top()
-            .cmp(&b.bbox.rect.top())
-            .then_with(|| a.bbox.rect.left().cmp(&b.bbox.rect.left()))
+        let (ax, ay) = anchor(a);
+        let (bx, by) = anchor(b);
+        ay.partial_cmp(&by)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(ax.partial_cmp(&bx).unwrap_or(std::cmp::Ordering::Equal))
     });
+    let n = results.len();
+    for i in 0..n.saturating_sub(1) {
+        let mut j = i + 1;
+        while j > 0 {
+            j -= 1;
+            let (ax, ay) = anchor(&results[j + 1]);
+            let (bx, by) = anchor(&results[j]);
+            if (ay - by).abs() < 10.0 && ax < bx {
+                results.swap(j, j + 1);
+            } else {
+                break;
+            }
+        }
+    }
 }
 
 /// Builder for OCR engine

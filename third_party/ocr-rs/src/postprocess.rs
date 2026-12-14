@@ -397,30 +397,15 @@ fn scale_and_order_points(
 }
 
 fn order_points(points: [Point<f32>; 4]) -> [Point<f32>; 4] {
-    let mut top_left = points[0];
-    let mut top_right = points[0];
-    let mut bottom_right = points[0];
-    let mut bottom_left = points[0];
-
-    for point in points {
-        let sum = point.x + point.y;
-        let diff = point.x - point.y;
-
-        if sum < top_left.x + top_left.y {
-            top_left = point;
-        }
-        if sum > bottom_right.x + bottom_right.y {
-            bottom_right = point;
-        }
-        if diff > top_right.x - top_right.y {
-            top_right = point;
-        }
-        if diff < bottom_left.x - bottom_left.y {
-            bottom_left = point;
-        }
-    }
-
-    [top_left, top_right, bottom_right, bottom_left]
+    // Same ordering as qppocr's `order_box_tl_tr_br_bl`: sort by x, then pick
+    // the top/bottom member of each x-pair. The old sum/difference heuristic
+    // mislabels 45°-rotated quads (two corners share a sum), which then makes
+    // the recognition crop interpolate across the wrong diagonal.
+    let mut p = points;
+    p.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+    let (i1, i4) = if p[1].y > p[0].y { (0, 1) } else { (1, 0) };
+    let (i2, i3) = if p[3].y > p[2].y { (2, 3) } else { (3, 2) };
+    [p[i1], p[i2], p[i3], p[i4]]
 }
 
 fn rect_from_ordered_points(
@@ -720,17 +705,38 @@ fn merge_rects(a: &Rect, b: &Rect) -> Rect {
     Rect::at(x1, y1).of_size((x2 - x1) as u32, (y2 - y1) as u32)
 }
 
-/// Sort bounding boxes by reading order (top to bottom, left to right)
+/// Sort bounding boxes by reading order, matching qppocr's
+/// `sort_reading_order`: top-left corner's y first, then x, followed by a
+/// stable left-pull for neighbours on the same visual line (|dy| < 10).
+///
+/// The corner-based key matters for 90°-rotated columns: their bounding-box
+/// tops differ by tens of pixels, while the left-upper corners share a line.
 pub fn sort_boxes_by_reading_order(boxes: &mut [TextBox]) {
+    let anchor = |b: &TextBox| match b.points {
+        Some(points) => (points[0].x, points[0].y),
+        None => (b.rect.left() as f32, b.rect.top() as f32),
+    };
     boxes.sort_by(|a, b| {
-        // First sort by y coordinate (row)
-        let y_cmp = a.rect.top().cmp(&b.rect.top());
-        if y_cmp != std::cmp::Ordering::Equal {
-            return y_cmp;
-        }
-        // Same row, sort by x coordinate
-        a.rect.left().cmp(&b.rect.left())
+        let (ax, ay) = anchor(a);
+        let (bx, by) = anchor(b);
+        ay.partial_cmp(&by)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(ax.partial_cmp(&bx).unwrap_or(std::cmp::Ordering::Equal))
     });
+    let n = boxes.len();
+    for i in 0..n.saturating_sub(1) {
+        let mut j = i + 1;
+        while j > 0 {
+            j -= 1;
+            let (ax, ay) = anchor(&boxes[j + 1]);
+            let (bx, by) = anchor(&boxes[j]);
+            if (ay - by).abs() < 10.0 && ax < bx {
+                boxes.swap(j, j + 1);
+            } else {
+                break;
+            }
+        }
+    }
 }
 
 /// Group bounding boxes by line
@@ -966,6 +972,28 @@ fn merge_into_text_lines(boxes: &[TextBox], gap_threshold: i32) -> Vec<TextBox> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_order_points_matches_qppocr_on_rotated_quad() {
+        // 45°-rotated square. The sum/difference heuristic cannot separate
+        // these corners; qppocr's x-sort orders them from the leftmost corner
+        // clockwise, which is what this must reproduce.
+        let ordered = order_points([
+            Point::new(50.0, 100.0),
+            Point::new(100.0, 50.0),
+            Point::new(0.0, 50.0),
+            Point::new(50.0, 0.0),
+        ]);
+        assert_eq!(
+            ordered,
+            [
+                Point::new(0.0, 50.0),
+                Point::new(50.0, 0.0),
+                Point::new(100.0, 50.0),
+                Point::new(50.0, 100.0),
+            ]
+        );
+    }
 
     #[test]
     fn test_textbox_new() {

@@ -148,6 +148,13 @@ optional = true
 [dev-dependencies.criterion]
 version = "0.5"
 
+# Reference implementation for the crop/pack parity probe
+# (`cargo run --example crop_compare`). Only compiled for dev builds.
+[dev-dependencies.qppocr-core]
+version = "=0.5.0"
+default-features = false
+features = ["parallel"]
+
 [build-dependencies.bindgen]
 version = "0.69"
 
@@ -171,3 +178,12 @@ path = "examples/stage_probe.rs"
 [[example]]
 name = "row_parallel_probe"
 path = "examples/row_parallel_probe.rs"
+
+[[example]]
+name = "crop_compare"
+path = "examples/crop_compare.rs"
+
+# Standalone workspace: the crate is vendored inside anydoc for the MNN
+# bridge and is excluded from anydoc's workspace, so building its examples
+# directly (cargo run --example bridge_probe) needs its own workspace root.
+[workspace]
