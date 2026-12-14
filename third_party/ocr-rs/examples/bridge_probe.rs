@@ -1,6 +1,8 @@
 // Mirrors anydoc's mnn-bridge create_engine config: det max_side 736,
-// box 0.5 / score 0.2 / unclip 1.6 / border 0 / no merge, rec min_score 0,
-// batch on, parallel off, precision Normal, threads from argv.
+// box 0.5 / score 0.2 / unclip 1.6 / border 0 / same-line merge / tall-box
+// split, rec min_score 0, batch on, parallel off, precision Normal, threads
+// from argv. Env overrides: ANYDOC_MNN_MAX_SIDE, _BOX, _SCORE, _UNCLIP,
+// _MIN_AREA, _MERGE, _SPLIT.
 use ocr_rs::{Backend, DetOptions, OcrEngine, OcrEngineConfig, PrecisionMode, RecOptions};
 use std::time::Instant;
 
@@ -33,17 +35,30 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let iters: usize = a.get(8).map(|s| s.parse().unwrap()).unwrap_or(3);
     let parallel_engines: usize = a.get(9).map(|s| s.parse().unwrap()).unwrap_or(0);
 
+    let env = |name: &str| std::env::var(name).ok();
+    let env_f = |name: &str, default: f32| {
+        env(name)
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(default)
+    };
+    let env_b = |name: &str, default: bool| {
+        env(name)
+            .map(|v| v != "0")
+            .unwrap_or(default)
+    };
     let config = OcrEngineConfig {
         backend: Backend::CPU,
         thread_count: threads.max(0),
         precision_mode: PrecisionMode::Normal,
         det_options: DetOptions {
-            max_side_len: 736,
-            box_threshold: 0.5,
-            score_threshold: 0.2,
-            unclip_ratio: 1.6,
+            max_side_len: env_f("ANYDOC_MNN_MAX_SIDE", 736.0) as u32,
+            box_threshold: env_f("ANYDOC_MNN_BOX", 0.5),
+            score_threshold: env_f("ANYDOC_MNN_SCORE", 0.2),
+            unclip_ratio: env_f("ANYDOC_MNN_UNCLIP", 1.6),
+            min_area: env_f("ANYDOC_MNN_MIN_AREA", 16.0) as u32,
             box_border: 0,
-            merge_boxes: false,
+            merge_boxes: env_b("ANYDOC_MNN_MERGE", false),
+            split_tall_boxes: env_b("ANYDOC_MNN_SPLIT", false),
             ..Default::default()
         },
         rec_options: RecOptions {

@@ -195,17 +195,25 @@ fn create_engine(
         backend: Backend::CPU,
         thread_count: threads.max(0),
         precision_mode,
-        // Match qppocr 0.5.0's detector defaults so the two engines see the
-        // same text regions: 736px limit side, 0.2 pixel threshold, 0.5 box
-        // threshold, 1.6 unclip. `box_border: 0` keeps output quads comparable
-        // (qppocr's unclip already expands them).
+        // Follow qppocr 0.5.0's detector behaviour: 0.2 pixel threshold, 0.5
+        // box score (mean DB probability inside the pre-unclip box, as qppocr
+        // `box_score_fast`), 1.6 unclip, same-line fragment merge (gap ≤ 0.5
+        // line height). `box_border: 0` keeps output quads comparable
+        // (qppocr's unclip already expands them). `split_tall_boxes` cuts
+        // table columns that came out as one tall box into rows.
+        //
+        // `max_side_len` stays 736 (long side). qppocr's 736 is a *short-side*
+        // floor capped at 960 on the long side; the 960 variant was measured
+        // on the 15-page set and lost on clean pages (single-character
+        // regressions) and hard-page concatenation, so 736 is kept.
         det_options: DetOptions {
             max_side_len,
             box_threshold: 0.5,
             score_threshold: 0.2,
             unclip_ratio: 1.6,
             box_border,
-            merge_boxes: false,
+            merge_boxes: env_flag("ANYDOC_MNN_MERGE", true),
+            split_tall_boxes: env_flag("ANYDOC_MNN_SPLIT", true),
             ..Default::default()
         },
         // qppocr applies no per-character confidence filter; keep every CTC

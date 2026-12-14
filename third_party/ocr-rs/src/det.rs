@@ -5,12 +5,16 @@
 use image::{DynamicImage, GenericImageView, Rgb, RgbImage};
 use imageproc::geometric_transformations::{warp_into, Interpolation, Projection};
 use imageproc::point::Point;
+use imageproc::rect::Rect;
 use ndarray::ArrayD;
 use std::path::Path;
 
 use crate::error::{OcrError, OcrResult};
 use crate::mnn::{InferenceConfig, InferenceEngine};
-use crate::postprocess::{extract_boxes_with_unclip, TextBox};
+use crate::postprocess::{
+    extract_boxes_with_unclip_scored, merge_same_line_boxes, sort_boxes_by_reading_order,
+    TextBox,
+};
 use crate::preprocess::{preprocess_for_det, resize_to_max_side, NormalizeParams};
 
 /// Detection precision mode
@@ -36,9 +40,13 @@ pub struct DetOptions {
     pub min_area: u32,
     /// Bounding box border expansion
     pub box_border: u32,
-    /// Whether to merge adjacent text boxes
+    /// Merge fragments of the same horizontal line (qppocr `merge_same_line`)
     pub merge_boxes: bool,
-    /// Merge distance threshold
+    /// Same-line merge gap, as a fraction of the smaller line height (0.5 = qppocr)
+    pub merge_line_gap: f32,
+    /// Split tall boxes that contain several stacked text lines
+    pub split_tall_boxes: bool,
+    /// Legacy AABB merge distance (kept for API compatibility)
     pub merge_threshold: i32,
     /// Precision mode
     pub precision_mode: DetPrecisionMode,
@@ -62,6 +70,8 @@ impl Default for DetOptions {
             min_area: 16,
             box_border: 5,
             merge_boxes: false,
+            merge_line_gap: 0.5,
+            split_tall_boxes: false,
             merge_threshold: 10,
             precision_mode: DetPrecisionMode::Fast,
             multi_scales: vec![0.5, 1.0, 1.5],
@@ -326,8 +336,10 @@ impl DetModel {
     }
 
     pub(crate) fn detect_expanded(&self, image: &DynamicImage) -> OcrResult<Vec<TextBox>> {
-        let mut boxes = self.detect(image)?;
-        crate::postprocess::sort_boxes_by_reading_order(&mut boxes);
+        // `detect` already returns reading order; re-sorting here would
+        // interleave the segments of a split tall box with neighbouring
+        // columns and destroy table reading order.
+        let boxes = self.detect(image)?;
         let (width, height) = image.dimensions();
 
         Ok(boxes
@@ -447,9 +459,10 @@ impl DetModel {
             })
             .collect();
 
-        // Extract bounding boxes (with unclip expansion)
-        // DB algorithm needs to expand detected contours because model output segmentation mask is usually smaller than actual text region
-        let boxes = extract_boxes_with_unclip(
+        // Extract bounding boxes (with unclip expansion). Boxes are scored
+        // against the raw probability map before unclip (qppocr
+        // `box_score_fast`) so `box_threshold` filters weak contour noise.
+        let mut boxes = extract_boxes_with_unclip_scored(
             &binary_mask,
             geometry.output_width,
             geometry.output_height,
@@ -457,12 +470,434 @@ impl DetModel {
             geometry.scaled_height,
             geometry.original_width,
             geometry.original_height,
+            output.as_slice().unwrap_or(&[]),
             self.options.min_area,
             self.options.unclip_ratio,
+            self.options.box_threshold,
         );
+
+        if self.options.merge_boxes {
+            boxes = merge_same_line_boxes(boxes, self.options.merge_line_gap);
+        }
+        // Sort first, then split, so the segments of a column stay together in
+        // reading order (a table is emitted column by column, like pdftotext).
+        sort_boxes_by_reading_order(&mut boxes);
+        if self.options.split_tall_boxes {
+            boxes = split_tall_multi_row_boxes(
+                boxes,
+                output.as_slice().unwrap_or(&[]),
+                geometry,
+                self.options.score_threshold,
+            );
+        }
 
         Ok(boxes)
     }
+}
+
+/// Split tall, line-shaped boxes that contain several stacked text lines.
+///
+/// A table column whose row gaps are below the DB threshold can come out of
+/// the detector as one tall box. The recognition crop then rotates the whole
+/// column as if it were a single sideways line and the text is lost. For
+/// axis-aligned boxes that are at least two page line-heights tall *and* at
+/// least one and a half line-heights wide (a stack of horizontal lines, not a
+/// single rotated line), cut them at the row valleys of the DB map.
+///
+/// Table columns share one row grid but a single column's projection can be
+/// too weak to cut (tall glyphs almost touch). Columns that overlap vertically
+/// are therefore clustered and cut on the **union** profile; the resulting
+/// cut rows apply to every column of the table. The page line height is the
+/// median height of horizontal boxes in the same detection pass; boxes that do
+/// not clear the gates (rotated single lines, narrow vertical text) stay as is.
+///
+/// Boxes whose centre falls inside a split column are absorbed: they are
+/// fragments of the same cells (typically the column header detected twice)
+/// and would otherwise duplicate lines.
+fn split_tall_multi_row_boxes(
+    boxes: Vec<TextBox>,
+    pred: &[f32],
+    geometry: DetectionGeometry,
+    score_threshold: f32,
+) -> Vec<TextBox> {
+    if pred.len() < (geometry.output_width * geometry.output_height) as usize {
+        return boxes;
+    }
+    let mut heights: Vec<f32> = boxes
+        .iter()
+        .filter_map(axis_aligned_dims)
+        .filter(|&(w, h)| w >= 1.5 * h && h >= 6.0)
+        .map(|(_, h)| h)
+        .collect();
+    if heights.len() < 5 {
+        return boxes;
+    }
+    heights.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+    let line_height = heights[heights.len() / 2];
+    if line_height <= 0.0 {
+        return boxes;
+    }
+
+    let sx = geometry.scaled_width as f32 / geometry.original_width as f32;
+    let sy = geometry.scaled_height as f32 / geometry.original_height as f32;
+    let inv_sx = geometry.original_width as f32 / geometry.scaled_width as f32;
+    let inv_sy = geometry.original_height as f32 / geometry.scaled_height as f32;
+    let out_w = geometry.output_width as usize;
+    let out_h = geometry.output_height as usize;
+    let valid_w = geometry.scaled_width as f32;
+    let valid_h = geometry.scaled_height as f32;
+    let strong = score_threshold.max(0.5);
+    let min_segment = (0.5 * line_height * sy).max(3.0) as usize;
+
+    let rect_in_map = |b: &TextBox| -> Option<(usize, usize, usize, usize)> {
+        let x0 = b.rect.left().max(0) as f32;
+        let y0 = b.rect.top().max(0) as f32;
+        let x1 = (b.rect.left() + b.rect.width() as i32).max(0) as f32;
+        let y1 = (b.rect.top() + b.rect.height() as i32).max(0) as f32;
+        let mx0 = (x0 * sx).clamp(0.0, valid_w - 1.0) as usize;
+        let mx1 = (x1 * sx).clamp(1.0, valid_w).min(out_w as f32) as usize;
+        let my0 = (y0 * sy).clamp(0.0, valid_h - 1.0) as usize;
+        let my1 = (y1 * sy).clamp(1.0, valid_h).min(out_h as f32) as usize;
+        (mx1 > mx0 + 2 && my1 > my0 + 4).then_some((mx0, mx1, my0, my1))
+    };
+
+    let mut candidates: Vec<usize> = Vec::new();
+    for (i, b) in boxes.iter().enumerate() {
+        if let Some((w, h)) = axis_aligned_dims(b) {
+            if h >= 2.0 * line_height && w >= 1.5 * line_height && rect_in_map(b).is_some() {
+                candidates.push(i);
+            }
+        }
+    }
+    if candidates.is_empty() {
+        return boxes;
+    }
+
+    // Cluster columns that share a vertical span (same table).
+    let mut clusters: Vec<Vec<usize>> = Vec::new();
+    for &i in &candidates {
+        let (_, _, iy0, iy1) = rect_in_map(&boxes[i]).unwrap();
+        let mut joined = false;
+        for cluster in clusters.iter_mut() {
+            let any_overlap = cluster.iter().any(|&j| {
+                let (_, _, my0, my1) = rect_in_map(&boxes[j]).unwrap();
+                let overlap = my1.min(iy1).saturating_sub(my0.max(iy0));
+                overlap * 2 >= (my1 - my0).min(iy1 - iy0)
+            });
+            if any_overlap {
+                cluster.push(i);
+                joined = true;
+                break;
+            }
+        }
+        if !joined {
+            clusters.push(vec![i]);
+        }
+    }
+
+    struct Column {
+        idx: usize,
+        x0: f32,
+        y0: f32,
+        x1: f32,
+        y1: f32,
+    }
+
+    let mut replacements: Vec<Option<Vec<TextBox>>> = (0..boxes.len()).map(|_| None).collect();
+    let mut cluster_output: Vec<Option<Vec<TextBox>>> = (0..boxes.len()).map(|_| None).collect();
+    let mut drop = vec![false; boxes.len()];
+
+    for cluster in &clusters {
+        // A column is the tall box plus the cell fragments above/below it
+        // within the same x band (typically the header and the last rows,
+        // which the DB mask split off). Extend the span to cover them so the
+        // split emits the whole column, and drop the fragments.
+        let mut columns: Vec<Column> = Vec::new();
+        let mut taken = vec![false; boxes.len()];
+        for &i in cluster {
+            let r = boxes[i].rect;
+            let mut col = Column {
+                idx: i,
+                x0: r.left() as f32,
+                y0: r.top() as f32,
+                x1: (r.left() + r.width() as i32) as f32,
+                y1: (r.top() + r.height() as i32) as f32,
+            };
+            let own_area = (col.x1 - col.x0) * (col.y1 - col.y0);
+            loop {
+                let mut changed = false;
+                for j in 0..boxes.len() {
+                    if j == i || taken[j] || candidates.contains(&j) {
+                        continue;
+                    }
+                    let rj = boxes[j].rect;
+                    if (rj.width() * rj.height()) as f32 > 0.7 * own_area {
+                        continue;
+                    }
+                    let cx = rj.left() as f32 + rj.width() as f32 * 0.5;
+                    if cx < col.x0 || cx > col.x1 {
+                        continue;
+                    }
+                    let (jy0, jy1) = (
+                        rj.top() as f32,
+                        (rj.top() + rj.height() as i32) as f32,
+                    );
+                    if jy1 < col.y0 - 0.6 * line_height || jy0 > col.y1 + 0.6 * line_height {
+                        continue;
+                    }
+                    col.x0 = col.x0.min(rj.left() as f32);
+                    col.x1 = col.x1.max((rj.left() + rj.width() as i32) as f32);
+                    col.y0 = col.y0.min(jy0);
+                    col.y1 = col.y1.max(jy1);
+                    taken[j] = true;
+                    changed = true;
+                }
+                if !changed {
+                    break;
+                }
+            }
+            columns.push(col);
+        }
+        if columns.is_empty() {
+            continue;
+        }
+
+        let map_span = |c: &Column| -> Option<(usize, usize, usize, usize)> {
+            let mx0 = (c.x0 * sx).clamp(0.0, valid_w - 1.0) as usize;
+            let mx1 = (c.x1 * sx).clamp(1.0, valid_w).min(out_w as f32) as usize;
+            let my0 = (c.y0 * sy).clamp(0.0, valid_h - 1.0) as usize;
+            let my1 = (c.y1 * sy).clamp(1.0, valid_h).min(out_h as f32) as usize;
+            (mx1 > mx0 + 2 && my1 > my0 + 4).then_some((mx0, mx1, my0, my1))
+        };
+        let spans: Vec<Option<(usize, usize, usize, usize)>> =
+            columns.iter().map(map_span).collect();
+        let valid_spans: Vec<&(usize, usize, usize, usize)> = spans.iter().flatten().collect();
+        if valid_spans.is_empty() {
+            continue;
+        }
+        let cy0 = valid_spans.iter().map(|s| s.2).min().unwrap();
+        let cy1 = valid_spans.iter().map(|s| s.3).max().unwrap();
+        let rows = cy1 - cy0;
+        if rows < 2 * min_segment {
+            continue;
+        }
+        let mut ink = vec![0u32; rows];
+        for &&(mx0, mx1, my0, my1) in &valid_spans {
+            for y in my0..my1 {
+                let base = y * out_w;
+                ink[y - cy0] += (mx0..mx1).filter(|&x| pred[base + x] > strong).count() as u32;
+            }
+        }
+        let row_cuts = find_row_cuts(&ink, min_segment);
+        if row_cuts.is_empty() {
+            continue;
+        }
+        let cuts: Vec<usize> = row_cuts.iter().map(|&cut| cy0 + cut).collect();
+
+        let mut split_columns: Vec<(f32, usize, Vec<TextBox>)> = Vec::new();
+        for (column, span) in columns.iter().zip(spans.iter()) {
+            let Some(&(mx0, mx1, my0, my1)) = span.as_ref() else {
+                continue;
+            };
+            let mut bounds: Vec<usize> = vec![my0];
+            for &cut in &cuts {
+                if cut >= my0 + min_segment && cut + min_segment <= my1 {
+                    bounds.push(cut);
+                }
+            }
+            bounds.push(my1);
+            if bounds.len() < 3 {
+                continue;
+            }
+            let mut segments: Vec<(usize, usize)> = Vec::new();
+            let mut previous = bounds[0];
+            for &bound in bounds.iter().skip(1) {
+                if bound.saturating_sub(previous) >= min_segment {
+                    segments.push((previous, bound));
+                    previous = bound;
+                }
+            }
+            if my1.saturating_sub(previous) >= min_segment {
+                segments.push((previous, my1));
+            } else if let Some(last) = segments.last_mut() {
+                last.1 = my1;
+            }
+            if segments.len() < 2 {
+                continue;
+            }
+            let mut split = Vec::with_capacity(segments.len());
+            for (top, bottom) in segments {
+                let seg_y0 = (top as f32 * inv_sy).clamp(0.0, valid_h);
+                let seg_y1 = (bottom as f32 * inv_sy).clamp(0.0, valid_h);
+                let seg_x0 = mx0 as f32 * inv_sx;
+                let seg_x1 = mx1 as f32 * inv_sx;
+                if seg_y1 - seg_y0 < 2.0 || seg_x1 - seg_x0 < 2.0 {
+                    continue;
+                }
+                let points = [
+                    Point::new(seg_x0, seg_y0),
+                    Point::new(seg_x1, seg_y0),
+                    Point::new(seg_x1, seg_y1),
+                    Point::new(seg_x0, seg_y1),
+                ];
+                let rect = Rect::at(seg_x0.round() as i32, seg_y0.round() as i32).of_size(
+                    (seg_x1 - seg_x0).round().max(1.0) as u32,
+                    (seg_y1 - seg_y0).round().max(1.0) as u32,
+                );
+                split.push(TextBox::with_points(rect, boxes[column.idx].score, points));
+            }
+            if split.len() >= 2 {
+                split_columns.push((column.x0, column.idx, split));
+            }
+        }
+        if split_columns.is_empty() {
+            continue;
+        }
+        // Emit the table's columns left to right, as one block at the first
+        // column's reading-order slot (pdftotext reads a table column-wise).
+        split_columns.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let anchor = split_columns.iter().map(|c| c.1).min().unwrap();
+        let mut block = Vec::new();
+        for (_, idx, split) in split_columns {
+            block.extend(split);
+            replacements[idx] = Some(Vec::new());
+            if idx != anchor {
+                drop[idx] = true;
+            }
+        }
+        cluster_output[anchor] = Some(block);
+        for (j, is_taken) in taken.iter().enumerate() {
+            if *is_taken {
+                drop[j] = true;
+            }
+        }
+    }
+
+    let mut out = Vec::with_capacity(boxes.len());
+    for (i, b) in boxes.iter().enumerate() {
+        if drop[i] {
+            continue;
+        }
+        if let Some(block) = cluster_output[i].take() {
+            out.extend(block);
+        } else if let Some(segments) = replacements[i].take() {
+            out.extend(segments);
+        } else {
+            out.push(b.clone());
+        }
+    }
+    out
+}
+
+/// Cut offsets (relative to the profile start) between text rows.
+///
+/// A row is a gap when its ink is at or below the Otsu threshold of the
+/// profile; each gap run is cut at its darkest row. Cuts closer than
+/// `min_segment` rows are suppressed so a one-row dip cannot produce a
+/// sliver box.
+fn find_row_cuts(ink: &[u32], min_segment: usize) -> Vec<usize> {
+    let Some(gap_level) = otsu_gap_threshold(ink) else {
+        return Vec::new();
+    };
+    let mut cuts = Vec::new();
+    let mut row = 0;
+    while row < ink.len() {
+        if ink[row] <= gap_level {
+            let start = row;
+            while row < ink.len() && ink[row] <= gap_level {
+                row += 1;
+            }
+            let cut = (start..row).min_by_key(|&k| ink[k]).unwrap_or(start);
+            if cuts
+                .last()
+                .is_none_or(|&c| cut.saturating_sub(c) >= min_segment)
+            {
+                cuts.push(cut);
+            }
+        } else {
+            row += 1;
+        }
+    }
+    cuts
+}
+
+/// Otsu threshold separating gap rows from text rows in a row-ink profile.
+///
+/// Returns `None` when the profile is not bimodal enough (text rows must carry
+/// at least twice the mean ink of the rows below the threshold). That guard
+/// keeps a densely packed column with no real row gaps from being cut through
+/// the glyphs.
+fn otsu_gap_threshold(ink: &[u32]) -> Option<u32> {
+    let max = *ink.iter().max()?;
+    if max == 0 {
+        return None;
+    }
+    let mut hist = vec![0u32; max as usize + 1];
+    for &v in ink {
+        hist[v as usize] += 1;
+    }
+    let total: u64 = ink.iter().map(|&v| v as u64).sum();
+    let n = ink.len() as u64;
+    let (mut weight_below, mut sum_below) = (0u64, 0u64);
+    let (mut best_var, mut best_thr) = (0f64, 0u32);
+    for (level, &count) in hist.iter().enumerate() {
+        weight_below += count as u64;
+        if weight_below == 0 {
+            continue;
+        }
+        let weight_above = n - weight_below;
+        if weight_above == 0 {
+            break;
+        }
+        sum_below += level as u64 * count as u64;
+        let mean_below = sum_below as f64 / weight_below as f64;
+        let mean_above = (total - sum_below) as f64 / weight_above as f64;
+        let var = weight_below as f64 * weight_above as f64
+            * (mean_below - mean_above).powi(2);
+        if var > best_var {
+            best_var = var;
+            best_thr = level as u32;
+        }
+    }
+    let (mut below_sum, mut below_n, mut above_sum, mut above_n) = (0u64, 0u64, 0u64, 0u64);
+    for &v in ink {
+        if v <= best_thr {
+            below_sum += v as u64;
+            below_n += 1;
+        } else {
+            above_sum += v as u64;
+            above_n += 1;
+        }
+    }
+    if below_n == 0 || above_n == 0 {
+        return None;
+    }
+    let below_mean = below_sum as f64 / below_n as f64;
+    let above_mean = above_sum as f64 / above_n as f64;
+    if above_mean >= 2.0 * below_mean.max(1.0) {
+        Some(best_thr)
+    } else {
+        None
+    }
+}
+
+/// Width/height of an (almost) axis-aligned box, from its corner points.
+fn axis_aligned_dims(b: &TextBox) -> Option<(f32, f32)> {
+    let points = b.points?;
+    let w = ((points[1].x - points[0].x) + (points[2].x - points[3].x)) * 0.5;
+    let h = ((points[3].y - points[0].y) + (points[2].y - points[1].y)) * 0.5;
+    if w <= 0.0 || h <= 0.0 {
+        return None;
+    }
+    let skew = (points[1].y - points[0].y)
+        .abs()
+        .max((points[2].y - points[3].y).abs())
+        .max((points[3].x - points[0].x).abs())
+        .max((points[2].x - points[1].x).abs());
+    if skew > 0.12 * h.max(w) {
+        return None;
+    }
+    Some((w, h))
 }
 
 fn crop_text_region(
@@ -673,6 +1108,106 @@ mod tests {
         // A 1000x130 image is under the ratio limit and above min height.
         let barely = DynamicImage::ImageRgb8(RgbImage::new(1000, 130));
         assert!(pad_vertical(&barely).0.is_none());
+    }
+
+    #[test]
+    fn test_find_row_cuts_splits_stacked_lines() {
+        // Nine text bands (a header plus eight table rows) separated by two
+        // blank rows each, as a downscaled DB map shows them.
+        let mut ink = Vec::new();
+        for _ in 0..9 {
+            ink.extend([18u32; 10]);
+            ink.extend([0u32; 2]);
+        }
+        let cuts = find_row_cuts(&ink, 3);
+        assert_eq!(cuts.len(), 9);
+        assert_eq!(cuts[0], 10);
+        assert_eq!(cuts[1], 22);
+    }
+
+    #[test]
+    fn test_find_row_cuts_keeps_single_vertical_line() {
+        // A rotated single text line: one dense band, no interior blank rows.
+        let ink = vec![20u32; 60];
+        assert!(find_row_cuts(&ink, 3).is_empty());
+    }
+
+    #[test]
+    fn test_find_row_cuts_rejects_unimodal_profile() {
+        // Tall glyphs that almost touch: only shallow valleys, no row gap.
+        let ink: Vec<u32> = (0..60).map(|i| if i % 2 == 0 { 20 } else { 17 }).collect();
+        assert!(find_row_cuts(&ink, 3).is_empty());
+    }
+
+    #[test]
+    fn test_axis_aligned_dims_rejects_rotated_box() {
+        let rect = Rect::at(0, 0).of_size(40, 120);
+        let axis = TextBox::with_points(
+            rect,
+            1.0,
+            [
+                Point::new(10.0, 10.0),
+                Point::new(50.0, 10.0),
+                Point::new(50.0, 130.0),
+                Point::new(10.0, 130.0),
+            ],
+        );
+        assert_eq!(axis_aligned_dims(&axis), Some((40.0, 120.0)));
+        let rotated = TextBox::with_points(
+            rect,
+            1.0,
+            [
+                Point::new(10.0, 10.0),
+                Point::new(50.0, 30.0),
+                Point::new(30.0, 150.0),
+                Point::new(-10.0, 130.0),
+            ],
+        );
+        assert!(axis_aligned_dims(&rotated).is_none());
+    }
+
+    #[test]
+    fn test_merge_same_line_joins_fragments() {
+        let a = horizontal_box(0, 100, 100, 20);
+        let b = horizontal_box(105, 100, 100, 20);
+        let merged = crate::postprocess::merge_same_line_boxes(vec![a, b], 0.5);
+        assert_eq!(merged.len(), 1);
+        assert!(merged[0].rect.width() >= 205);
+    }
+
+    #[test]
+    fn test_merge_same_line_keeps_distant_boxes() {
+        let a = horizontal_box(0, 100, 100, 20);
+        let b = horizontal_box(140, 100, 100, 20);
+        let merged = crate::postprocess::merge_same_line_boxes(vec![a, b], 0.5);
+        assert_eq!(merged.len(), 2);
+    }
+
+    #[test]
+    fn test_merge_same_line_ignores_vertical_boxes() {
+        // Two stacked vertical text lines must not be merged laterally.
+        let a = vertical_box(0, 0, 20, 100);
+        let b = vertical_box(30, 0, 20, 100);
+        let merged = crate::postprocess::merge_same_line_boxes(vec![a, b], 0.5);
+        assert_eq!(merged.len(), 2);
+    }
+
+    fn horizontal_box(x: i32, y: i32, w: i32, h: i32) -> TextBox {
+        let rect = Rect::at(x, y).of_size(w as u32, h as u32);
+        TextBox::with_points(
+            rect,
+            0.9,
+            [
+                Point::new(x as f32, y as f32),
+                Point::new((x + w) as f32, y as f32),
+                Point::new((x + w) as f32, (y + h) as f32),
+                Point::new(x as f32, (y + h) as f32),
+            ],
+        )
+    }
+
+    fn vertical_box(x: i32, y: i32, w: i32, h: i32) -> TextBox {
+        horizontal_box(x, y, w, h)
     }
 
     #[test]

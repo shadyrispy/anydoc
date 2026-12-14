@@ -148,6 +148,44 @@ pub fn extract_boxes_with_unclip(
     min_area: u32,
     unclip_ratio: f32,
 ) -> Vec<TextBox> {
+    extract_boxes_with_unclip_scored(
+        mask,
+        mask_width,
+        mask_height,
+        valid_width,
+        valid_height,
+        original_width,
+        original_height,
+        &[],
+        min_area,
+        unclip_ratio,
+        0.0,
+    )
+}
+
+/// Like [`extract_boxes_with_unclip`], but scores each contour against the DB
+/// probability map and drops boxes below `box_threshold`.
+///
+/// The score is the mean probability inside the *pre-unclip* rotated box,
+/// ported from qppocr's `box_score_fast` (ppocr semantics). Scoring the
+/// unclip-expanded box would dilute it with background. `pred` is the raw
+/// detection output in `mask_width × mask_height` layout; pass an empty slice
+/// to disable scoring (every box keeps score 1.0, as before).
+#[allow(clippy::too_many_arguments)]
+pub fn extract_boxes_with_unclip_scored(
+    mask: &[u8],
+    mask_width: u32,
+    mask_height: u32,
+    valid_width: u32,
+    valid_height: u32,
+    original_width: u32,
+    original_height: u32,
+    pred: &[f32],
+    min_area: u32,
+    unclip_ratio: f32,
+    box_threshold: f32,
+) -> Vec<TextBox> {
+    let scoring = box_threshold > 0.0 && pred.len() >= (mask_width * mask_height) as usize;
     // Create grayscale image
     let gray_image = GrayImage::from_raw(mask_width, mask_height, mask.to_vec())
         .unwrap_or_else(|| GrayImage::new(mask_width, mask_height));
@@ -185,6 +223,21 @@ pub fn extract_boxes_with_unclip(
             continue;
         }
 
+        let score = if scoring {
+            let corners = rotated_box.raw_corners();
+            box_score_fast(
+                pred,
+                mask_height as i32,
+                mask_width as i32,
+                &corners,
+            )
+        } else {
+            1.0
+        };
+        if score < box_threshold {
+            continue;
+        }
+
         let expanded_points = rotated_box
             .expand(unclip_ratio)
             .clamped_points(valid_width, valid_height);
@@ -199,7 +252,7 @@ pub fn extract_boxes_with_unclip(
         if let Some(rect) =
             rect_from_ordered_points(&scaled_points, original_width, original_height)
         {
-            boxes.push(TextBox::with_points(rect, 1.0, scaled_points));
+            boxes.push(TextBox::with_points(rect, score, scaled_points));
         }
     }
 
@@ -250,28 +303,88 @@ impl RotatedBox {
     }
 
     fn clamped_points(&self, valid_width: u32, valid_height: u32) -> [Point<f32>; 4] {
-        let cos = self.angle.cos();
-        let sin = self.angle.sin();
-        let half_w = self.width * 0.5;
-        let half_h = self.height * 0.5;
-        let corners = [
-            (-half_w, -half_h),
-            (half_w, -half_h),
-            (half_w, half_h),
-            (-half_w, half_h),
-        ];
         let max_x = valid_width.saturating_sub(1) as f32;
         let max_y = valid_height.saturating_sub(1) as f32;
 
-        let points = corners.map(|(x, y)| {
-            Point::new(
-                (self.center.x + x * cos - y * sin).clamp(0.0, max_x),
-                (self.center.y + x * sin + y * cos).clamp(0.0, max_y),
-            )
+        let points = self.raw_corners().map(|point| {
+            Point::new(point.x.clamp(0.0, max_x), point.y.clamp(0.0, max_y))
         });
 
         order_points(points)
     }
+
+    /// Four corners in mask coordinates, not clamped and not re-ordered.
+    fn raw_corners(&self) -> [Point<f32>; 4] {
+        let cos = self.angle.cos();
+        let sin = self.angle.sin();
+        let half_w = self.width * 0.5;
+        let half_h = self.height * 0.5;
+        [
+            (-half_w, -half_h),
+            (half_w, -half_h),
+            (half_w, half_h),
+            (-half_w, half_h),
+        ]
+        .map(|(x, y)| {
+            Point::new(
+                self.center.x + x * cos - y * sin,
+                self.center.y + x * sin + y * cos,
+            )
+        })
+    }
+}
+
+/// Mean DB probability inside a rotated rectangle (ppocr `box_score_fast`).
+///
+/// Scanline polygon fill, matching cv2.fillPoly coverage; sums in f64.
+fn box_score_fast(pred: &[f32], hh: i32, ww: i32, bpts: &[Point<f32>; 4]) -> f32 {
+    if hh <= 0 || ww <= 0 {
+        return 0.0;
+    }
+    let mut xmin = bpts.iter().map(|p| p.x).fold(f32::MAX, f32::min).floor() as i32;
+    let mut xmax = bpts.iter().map(|p| p.x).fold(f32::MIN, f32::max).ceil() as i32;
+    let mut ymin = bpts.iter().map(|p| p.y).fold(f32::MAX, f32::min).floor() as i32;
+    let mut ymax = bpts.iter().map(|p| p.y).fold(f32::MIN, f32::max).ceil() as i32;
+    xmin = xmin.clamp(0, ww - 1);
+    xmax = xmax.clamp(0, ww - 1);
+    ymin = ymin.clamp(0, hh - 1);
+    ymax = ymax.clamp(0, hh - 1);
+
+    let mut sum = 0f64;
+    let mut count = 0i64;
+    for y in ymin..=ymax {
+        let sy = y as f32 + 0.5;
+        let mut xsect = [0f32; 8];
+        let mut nx = 0;
+        for i in 0..4 {
+            let a = &bpts[i];
+            let b = &bpts[(i + 1) % 4];
+            if (a.y <= sy && b.y > sy) || (b.y <= sy && a.y > sy) {
+                let t = (sy - a.y) / (b.y - a.y);
+                xsect[nx] = a.x + t * (b.x - a.x);
+                nx += 1;
+            }
+        }
+        let xs = &mut xsect[..nx];
+        xs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let mut i = 0;
+        while i + 1 < nx {
+            let xa = (xs[i] - 0.5).ceil() as i32;
+            let xb = (xs[i + 1] - 0.5).floor() as i32;
+            for x in xa..=xb {
+                if x < xmin || x > xmax {
+                    continue;
+                }
+                sum += pred[(y as usize) * (ww as usize) + x as usize] as f64;
+                count += 1;
+            }
+            i += 2;
+        }
+    }
+    if count == 0 {
+        return 0.0;
+    }
+    (sum / count as f64) as f32
 }
 
 fn minimum_area_rect(points: &[Point<f32>]) -> Option<RotatedBox> {
@@ -739,6 +852,137 @@ pub fn sort_boxes_by_reading_order(boxes: &mut [TextBox]) {
     }
 }
 
+/// Merge fragments that belong to the same horizontal text line.
+///
+/// Ported from qppocr's `merge_same_line` (`gap_ratio` 0.5): two boxes merge
+/// when their line frames share a baseline (perpendicular offset ≤ half the
+/// smaller line height), their heights differ by ≤ 1.6×, both are wider than
+/// tall, and the along-line gap is ≤ `gap_ratio × min(line height)`. `boxes`
+/// need not be sorted; this sorts a working copy in reading order first.
+///
+/// Without this, a line broken by a seal, a stamp or a table rule is emitted
+/// as two boxes and recognised as two lines.
+pub fn merge_same_line_boxes(mut boxes: Vec<TextBox>, gap_ratio: f32) -> Vec<TextBox> {
+    if gap_ratio <= 0.0 || boxes.len() < 2 {
+        return boxes;
+    }
+    sort_boxes_by_reading_order(&mut boxes);
+    let mut i = 0;
+    while i < boxes.len() {
+        while i + 1 < boxes.len() && same_line_mergeable(&boxes[i], &boxes[i + 1], gap_ratio) {
+            let b = boxes.remove(i + 1);
+            merge_line_pair(&mut boxes[i], &b);
+        }
+        i += 1;
+    }
+    boxes
+}
+
+struct LineFrame {
+    cx: f32,
+    cy: f32,
+    dx: f32,
+    dy: f32,
+    nx: f32,
+    ny: f32,
+    hl: f32,
+    hh: f32,
+}
+
+fn text_box_corners(b: &TextBox) -> [Point<f32>; 4] {
+    b.points.unwrap_or_else(|| {
+        let (x0, y0) = (b.rect.left() as f32, b.rect.top() as f32);
+        let (x1, y1) = (
+            x0 + b.rect.width() as f32,
+            y0 + b.rect.height() as f32,
+        );
+        [
+            Point::new(x0, y0),
+            Point::new(x1, y0),
+            Point::new(x1, y1),
+            Point::new(x0, y1),
+        ]
+    })
+}
+
+fn line_frame(p: &[Point<f32>; 4]) -> LineFrame {
+    let lx = (p[0].x + p[3].x) * 0.5;
+    let ly = (p[0].y + p[3].y) * 0.5;
+    let rx = (p[1].x + p[2].x) * 0.5;
+    let ry = (p[1].y + p[2].y) * 0.5;
+    let mut dx = rx - lx;
+    let mut dy = ry - ly;
+    let len = (dx * dx + dy * dy).sqrt();
+    if len > 1e-6 {
+        dx /= len;
+        dy /= len;
+    } else {
+        dx = 1.0;
+        dy = 0.0;
+    }
+    let l0 = ((p[3].x - p[0].x).powi(2) + (p[3].y - p[0].y).powi(2)).sqrt();
+    let l1 = ((p[2].x - p[1].x).powi(2) + (p[2].y - p[1].y).powi(2)).sqrt();
+    LineFrame {
+        cx: (lx + rx) * 0.5,
+        cy: (ly + ry) * 0.5,
+        dx,
+        dy,
+        nx: -dy,
+        ny: dx,
+        hl: len * 0.5,
+        hh: (l0 + l1) * 0.25,
+    }
+}
+
+fn same_line_mergeable(a: &TextBox, b: &TextBox, gap_ratio: f32) -> bool {
+    let (fa, fb) = (line_frame(&text_box_corners(a)), line_frame(&text_box_corners(b)));
+    let (hmin, hmax) = (fa.hh.min(fb.hh), fa.hh.max(fb.hh));
+    if hmin <= 0.0 || fa.hl <= 0.0 || fb.hl <= 0.0 {
+        return false;
+    }
+    // Only horizontal lines: a box taller than it is wide is not a line fragment.
+    if fa.hl < fa.hh || fb.hl < fb.hh {
+        return false;
+    }
+    if hmax > 1.6 * hmin {
+        return false;
+    }
+    let (px, py) = (fb.cx - fa.cx, fb.cy - fa.cy);
+    let perp = (px * fa.nx + py * fa.ny).abs();
+    if perp > 0.5 * hmin {
+        return false;
+    }
+    let along = px * fa.dx + py * fa.dy;
+    let gap = (along.abs() - (fa.hl + fb.hl)).max(0.0);
+    gap <= gap_ratio * hmin
+}
+
+/// Merge `b` into `a`: min-area rect of the 8 corners' hull. The DB score of
+/// the union is the weaker of the two (a fragment does not become certain
+/// just because a neighbour exists).
+fn merge_line_pair(a: &mut TextBox, b: &TextBox) {
+    let mut pts: Vec<Point<f32>> = Vec::with_capacity(8);
+    for point in text_box_corners(a).iter().chain(text_box_corners(b).iter()) {
+        pts.push(*point);
+    }
+    let hull = convex_hull(&pts);
+    let Some(rect) = minimum_area_rect(&hull) else {
+        return;
+    };
+    let points = order_points(rect.raw_corners());
+    let max_x = points.iter().map(|p| p.x).fold(f32::MIN, f32::max);
+    let max_y = points.iter().map(|p| p.y).fold(f32::MIN, f32::max);
+    if let Some(bbox) = rect_from_ordered_points(
+        &points,
+        max_x.ceil().max(1.0) as u32,
+        max_y.ceil().max(1.0) as u32,
+    ) {
+        a.rect = bbox;
+        a.points = Some(points);
+        a.score = a.score.min(b.score);
+    }
+}
+
 /// Group bounding boxes by line
 ///
 /// Group boxes with close y coordinates into the same line
@@ -972,6 +1216,62 @@ fn merge_into_text_lines(boxes: &[TextBox], gap_threshold: i32) -> Vec<TextBox> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_box_score_fast_averages_inside_polygon() {
+        // 10x10 map, left half 1.0, right half 0.0.
+        let mut pred = vec![1.0f32; 100];
+        for y in 0..10 {
+            for x in 5..10 {
+                pred[y * 10 + x] = 0.0;
+            }
+        }
+        let ones = [
+            Point::new(0.0, 0.0),
+            Point::new(5.0, 0.0),
+            Point::new(5.0, 10.0),
+            Point::new(0.0, 10.0),
+        ];
+        assert!((box_score_fast(&pred, 10, 10, &ones) - 1.0).abs() < 1e-6);
+        let zeros = [
+            Point::new(5.0, 0.0),
+            Point::new(10.0, 0.0),
+            Point::new(10.0, 10.0),
+            Point::new(5.0, 10.0),
+        ];
+        assert!(box_score_fast(&pred, 10, 10, &zeros) < 1e-6);
+        let half = [
+            Point::new(2.0, 0.0),
+            Point::new(8.0, 0.0),
+            Point::new(8.0, 10.0),
+            Point::new(2.0, 10.0),
+        ];
+        let score = box_score_fast(&pred, 10, 10, &half);
+        assert!(score > 0.4 && score < 0.7, "score={score}");
+    }
+
+    #[test]
+    fn test_extract_scored_drops_low_score_box() {
+        // 20x20 mask with one 6x6 solid square: score 1.0 passes, an
+        // impossible 0.99 threshold would drop it.
+        let (w, h) = (20u32, 20u32);
+        let mut mask = vec![0u8; (w * h) as usize];
+        let mut pred = vec![0f32; (w * h) as usize];
+        for y in 6..12 {
+            for x in 6..12 {
+                mask[(y * w + x) as usize] = 255;
+                pred[(y * w + x) as usize] = 1.0;
+            }
+        }
+        let kept = extract_boxes_with_unclip_scored(
+            &mask, w, h, w, h, w, h, &pred, 4, 1.5, 0.5,
+        );
+        assert_eq!(kept.len(), 1);
+        let dropped = extract_boxes_with_unclip_scored(
+            &mask, w, h, w, h, w, h, &pred, 4, 1.5, 1.01,
+        );
+        assert!(dropped.is_empty());
+    }
 
     #[test]
     fn test_order_points_matches_qppocr_on_rotated_quad() {

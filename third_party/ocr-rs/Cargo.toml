@@ -183,6 +183,14 @@ path = "examples/row_parallel_probe.rs"
 name = "crop_compare"
 path = "examples/crop_compare.rs"
 
+[[example]]
+name = "det_probe"
+path = "examples/det_probe.rs"
+
+[[example]]
+name = "det_map"
+path = "examples/det_map.rs"
+
 # Standalone workspace: the crate is vendored inside anydoc for the MNN
 # bridge and is excluded from anydoc's workspace, so building its examples
 # directly (cargo run --example bridge_probe) needs its own workspace root.
