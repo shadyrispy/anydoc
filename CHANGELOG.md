@@ -2,6 +2,38 @@
 
 本仓库自上游 v0.2.5 fork 后自行递增版本；格式参照 Keep a Changelog。
 
+## 0.2.10 — 2026-12-15
+
+OCR 识别预处理与 MNN 检测框后处理对齐 qppocr：识别按检测四边形在原始分辨率
+裁剪并按需转正竖条，检测端拆分多行表格列、合并被分割的同行片段。CLI 与
+`--serve` 协议不变，`--engine` 默认为 `auto` 的行为不变。
+
+### Added
+
+- ocr-rs 移植 qppocr 的 crop/orient：每个检测四边形按 8×8 目标→源单应、
+  `BORDER_REPLICATE` 双线性采样在原始分辨率裁剪，`h/w ≥ 1.5` 的竖条顺时针
+  转正，再按 `ceil(w/h*48)` 宽与 qppocr 的 pad 阈值装入 48px 画布。此前高窄条
+  被压成几像素宽，90° 表格列与旋转块无法识别。
+- 检测后处理与 qppocr 对齐：`order_box_tl_tr_br_bl`（按 x 排序）替代和差启发，
+  正确标注 45° 四边形；`sort_reading_order` 以左上角为键并把同行框左对齐，
+  修正旋转列阅读顺序；极宽/极扁条带增加页级纵向 padding。
+- MNN det 框拆分与合并：在每个轮廓于 unclip 前的 DB 概率图上按 qppocr
+  `box_score_fast` 打分并真正应用 `box_threshold`；用 qppocr `merge_same_line`
+  规则（间隙 ≤ 0.5 行高）合并被印章等切断的同行片段；对高、宽、轴对齐的多行框
+  按列群联合墨迹投影的行谷（Otsu + 双峰守卫）拆分，吸收重复的表头/表尾碎片，
+  按列从左到右输出以保持表格列序阅读。单行旋转块/窄竖排不受影响（拆分门限
+  要求高 ≥ 2× 页面行高且宽 ≥ 1.5× 行高）。det 输入尺度保持 736。
+- 新增诊断示例 `det_probe`、`det_map`、`crop_compare`（后者对本 crate 与
+  qppocr-core 参考裁剪逐像素对比）。
+
+### Changed
+
+- 公平复测（15 页真值集，同一管线）：synth-3 行 CER 0.9660 → 0.0146，
+  synth-4 0.2645 → 0.1032，hard 拼接均值 0.3457 → 0.1435；clean/rotated/
+  torture 页逐字节不变，总耗时 2627.8 → 2616.5 ms 基本持平；crop_compare
+  0 像素差异。
+- 引擎版本升至 `0.2.10`。
+
 ## 0.2.9 — 2026-12-14
 
 MNN 成为默认 OCR 引擎（ocr-rs 行间并行），qppocr 保底；修复目录模式跨页
