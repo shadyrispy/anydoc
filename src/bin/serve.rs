@@ -1,12 +1,29 @@
 //! `--serve` mode: a persistent worker that keeps the OCR engines loaded.
 //!
-//! The protocol is one JSON request per stdin line and one JSON response per
+//! Protocol v1 is one JSON request per stdin line and one JSON response per
 //! stdout line (flushed immediately):
 //!
 //! ```text
 //! {"id":"j1","input":"/abs/path","output":"/abs/path","tier":"small","threads":4,"text_only":false}
 //! {"id":"j1","ok":true,"code":0,"out":"/abs/path.md","message":null,"elapsed_ms":1234,"load_ms":3100}
 //! ```
+//!
+//! Protocol v2 keeps those requests and adds a `hello` handshake and an
+//! `ocr_page` request whose line is followed by exactly `width * height * 3`
+//! raw RGB bytes:
+//!
+//! ```text
+//! {"id":"h1","op":"hello","protocol":2}
+//! {"id":"h1","ok":true,"code":0,"protocol":2,"capabilities":["raw_rgb","concurrent"],...}
+//! {"id":"p1","op":"ocr_page","width":1654,"height":2339,"pixfmt":"rgb8","tier":"small"}
+//! <1654*2339*3 bytes of row-major RGB>
+//! {"id":"p1","ok":true,"code":0,"text":"...","elapsed_ms":1270,"engine":"..."}
+//! ```
+//!
+//! Responses are correlated by `id` and may arrive out of order: `ocr_page`
+//! requests run on a bounded worker pool. Path requests keep v1 behaviour and
+//! run one at a time on a dedicated lane, so old clients still see their
+//! responses in request order.
 //!
 //! `elapsed_ms` is the conversion wall time; `load_ms` is present only when
 //! this request also built the cached engine (the first request for a
@@ -15,17 +32,26 @@
 //!
 //! Requests are handled independently: a failed conversion becomes an
 //! `ok=false` response and never ends the loop, and a panic is caught and
-//! reported as a conversion failure. EOF on stdin ends the loop normally.
+//! reported as a conversion failure. A malformed or oversized frame is
+//! reported and skipped; only a truncated frame or stdin I/O error ends the
+//! loop, after the queued work drains. EOF on stdin ends the loop normally.
 
 use std::any::Any;
-use std::io::{BufRead, Write};
+use std::collections::VecDeque;
+use std::io::{BufRead, BufReader, Read, Write};
 use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Condvar, Mutex};
+use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
-use anydoc::ocr::{self, OcrOptions, Tier};
+use anydoc::ocr::engine::LocalOcr;
+use anydoc::ocr::{self, OcrError, OcrOptions, Tier};
+use anydoc::serve_protocol::{self, PROTOCOL_VERSION, PageRequest, RESYNC_LIMIT_BYTES, Want};
 use anydoc::{ConvertError, Format};
 
 /// One resolved serve request: protocol fields plus the process-wide model
@@ -151,42 +177,724 @@ impl std::fmt::Display for RunError {
     }
 }
 
+/// Process-wide limits, resolved before any model load. qppocr's thread pool
+/// is process-wide and fixed at first use, so serve picks one thread budget
+/// instead of multiplying `max_inflight` by each request's `threads`.
+struct ServeConfig {
+    models_dir: Option<PathBuf>,
+    /// Maximum `ocr_page` requests in flight (also the worker count).
+    max_inflight: usize,
+    /// Thread budget handed to the OCR engine.
+    threads: usize,
+    /// Total bytes allowed in queued or running frames.
+    memory_budget: usize,
+    /// Largest accepted frame; the smaller of `MAX_FRAME_BYTES` and memory.
+    frame_limit: u64,
+}
+
+impl ServeConfig {
+    fn from_env(models_dir: Option<PathBuf>) -> Self {
+        let max_inflight = env_usize("ANYDOC_SERVE_MAX_INFLIGHT").unwrap_or(4).clamp(1, 8);
+        let cores = std::thread::available_parallelism().map(|count| count.get()).unwrap_or(4);
+        let base = OcrOptions::from_env();
+        let threads = if base.threads > 0 { base.threads } else { cores }.clamp(1, 16);
+        let memory_mb = env_usize("ANYDOC_SERVE_MEMORY_MB").unwrap_or(256).clamp(16, 4096);
+        let memory_budget = memory_mb * 1024 * 1024;
+        let frame_limit = serve_protocol::MAX_FRAME_BYTES.min(memory_budget as u64);
+        Self { models_dir, max_inflight, threads, memory_budget, frame_limit }
+    }
+
+    fn ocr_options(&self, tier: Tier, min_confidence: f32) -> OcrOptions {
+        let mut options = OcrOptions::from_env();
+        options.tier = tier;
+        options.threads = self.threads;
+        options.min_confidence = min_confidence;
+        if let Some(dir) = &self.models_dir {
+            options.models_dir = Some(dir.clone());
+        }
+        options
+    }
+}
+
+fn env_usize(name: &str) -> Option<usize> {
+    std::env::var(name).ok()?.trim().parse().ok()
+}
+
+type SharedWriter = Arc<Mutex<std::io::BufWriter<std::io::Stdout>>>;
+
+/// Serializes and flushes one response line. Returns `false` when stdout is
+/// gone; workers then stop taking new tasks.
+fn write_json<T: Serialize>(writer: &SharedWriter, value: &T) -> bool {
+    let encoded = match serde_json::to_string(value) {
+        Ok(encoded) => encoded,
+        Err(error) => {
+            eprintln!("anydoc: encoding response: {error}");
+            return false;
+        }
+    };
+    let mut out = match writer.lock() {
+        Ok(out) => out,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    writeln!(*out, "{encoded}").and_then(|()| out.flush()).is_ok()
+}
+
+/// Bounded in-flight gate for `ocr_page` requests.
+struct Semaphore {
+    available: Mutex<usize>,
+    condvar: Condvar,
+}
+
+impl Semaphore {
+    fn new(permits: usize) -> Arc<Self> {
+        Arc::new(Self { available: Mutex::new(permits), condvar: Condvar::new() })
+    }
+
+    fn acquire(self: &Arc<Self>) -> Permit {
+        let mut available = self.available.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        while *available == 0 {
+            available =
+                self.condvar.wait(available).unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+        *available -= 1;
+        drop(available);
+        Permit { semaphore: Arc::clone(self) }
+    }
+}
+
+/// Releases one permit when dropped (normally by the finished task).
+struct Permit {
+    semaphore: Arc<Semaphore>,
+}
+
+impl Drop for Permit {
+    fn drop(&mut self) {
+        let mut available =
+            self.semaphore.available.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        *available += 1;
+        self.semaphore.condvar.notify_one();
+    }
+}
+
+/// Caps the total bytes held by queued/running frames. The reader acquires
+/// before allocating, so a slow engine pushes back on the client instead of
+/// growing memory without bound.
+struct ByteBudget {
+    capacity: usize,
+    used: Mutex<usize>,
+    condvar: Condvar,
+}
+
+impl ByteBudget {
+    fn new(capacity: usize) -> Arc<Self> {
+        Arc::new(Self { capacity, used: Mutex::new(0), condvar: Condvar::new() })
+    }
+
+    fn acquire(self: &Arc<Self>, bytes: usize) -> BudgetGuard {
+        let mut used = self.used.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        while *used + bytes > self.capacity {
+            used = self.condvar.wait(used).unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+        *used += bytes;
+        drop(used);
+        BudgetGuard { budget: Arc::clone(self), bytes }
+    }
+}
+
+/// Releases its bytes back to the budget when the task finishes.
+struct BudgetGuard {
+    budget: Arc<ByteBudget>,
+    bytes: usize,
+}
+
+impl Drop for BudgetGuard {
+    fn drop(&mut self) {
+        let mut used = self.budget.used.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        *used = used.saturating_sub(self.bytes);
+        self.budget.condvar.notify_all();
+    }
+}
+
+/// Work handed from the reader thread to a worker.
+enum Task {
+    Page { request: PageRequest, pixels: Vec<u8>, _permit: Permit, _budget: BudgetGuard },
+    Path(RawRequest),
+}
+
+/// A FIFO with a close flag. Workers drain what is queued after `close`, so
+/// responses for requests already accepted are never dropped.
+struct TaskQueue {
+    state: Mutex<QueueState>,
+    condvar: Condvar,
+}
+
+struct QueueState {
+    tasks: VecDeque<Task>,
+    closed: bool,
+}
+
+impl TaskQueue {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            state: Mutex::new(QueueState { tasks: VecDeque::new(), closed: false }),
+            condvar: Condvar::new(),
+        })
+    }
+
+    fn push(&self, task: Task) {
+        let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        if state.closed {
+            return;
+        }
+        state.tasks.push_back(task);
+        drop(state);
+        self.condvar.notify_one();
+    }
+
+    fn pop(&self) -> Option<Task> {
+        let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        loop {
+            if let Some(task) = state.tasks.pop_front() {
+                return Some(task);
+            }
+            if state.closed {
+                return None;
+            }
+            state = self.condvar.wait(state).unwrap_or_else(|poisoned| poisoned.into_inner());
+        }
+    }
+
+    fn close(&self) {
+        let mut state = self.state.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        state.closed = true;
+        drop(state);
+        self.condvar.notify_all();
+    }
+}
+
+fn spawn_worker(
+    config: Arc<ServeConfig>,
+    queue: Arc<TaskQueue>,
+    writer: SharedWriter,
+    broken: Arc<AtomicBool>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        while let Some(task) = queue.pop() {
+            // After stdout breaks there is nobody to answer; drop the work so
+            // its permit and memory budget are released promptly.
+            if broken.load(Ordering::Relaxed) {
+                continue;
+            }
+            let ok = match task {
+                Task::Page { request, pixels, _permit, _budget } => {
+                    handle_page(&config, request, &pixels, &writer)
+                }
+                Task::Path(raw) => {
+                    let response = handle_raw(raw, config.models_dir.as_deref());
+                    write_json(&writer, &response)
+                }
+            };
+            if !ok {
+                broken.store(true, Ordering::Relaxed);
+            }
+        }
+    })
+}
+
 /// Runs the serve loop until stdin reaches EOF.
 pub(crate) fn run(models_dir: Option<PathBuf>) -> ExitCode {
+    let config = Arc::new(ServeConfig::from_env(models_dir));
+    let writer: SharedWriter = Arc::new(Mutex::new(std::io::BufWriter::new(std::io::stdout())));
+    let broken = Arc::new(AtomicBool::new(false));
+    let page_queue = TaskQueue::new();
+    let path_queue = TaskQueue::new();
+    let permits = Semaphore::new(config.max_inflight);
+    let budget = ByteBudget::new(config.memory_budget);
+
+    let mut workers = Vec::with_capacity(config.max_inflight + 1);
+    for _ in 0..config.max_inflight {
+        workers.push(spawn_worker(
+            Arc::clone(&config),
+            Arc::clone(&page_queue),
+            Arc::clone(&writer),
+            Arc::clone(&broken),
+        ));
+    }
+    // Path requests keep their v1 ordering by running on one lane.
+    workers.push(spawn_worker(
+        Arc::clone(&config),
+        Arc::clone(&path_queue),
+        Arc::clone(&writer),
+        Arc::clone(&broken),
+    ));
+
     let stdin = std::io::stdin();
-    let mut stdout = std::io::stdout();
-    for line in stdin.lock().lines() {
-        let line = match line {
-            Ok(line) => line,
+    let mut reader = BufReader::new(stdin.lock());
+    let mut line = String::new();
+    loop {
+        line.clear();
+        match reader.read_line(&mut line) {
+            Ok(0) => break,
+            Ok(_) => {}
             Err(error) => {
                 eprintln!("anydoc: reading stdin: {error}");
-                return ExitCode::from(1);
+                break;
             }
-        };
-        if line.trim().is_empty() {
+        }
+        if broken.load(Ordering::Relaxed) {
+            break;
+        }
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
             continue;
         }
-        let response = handle_line(&line, models_dir.as_deref());
-        let encoded = match serde_json::to_string(&response) {
-            Ok(encoded) => encoded,
+        let value: Value = match serde_json::from_str(trimmed) {
+            Ok(value) => value,
             Err(error) => {
-                eprintln!("anydoc: encoding response: {error}");
-                return ExitCode::from(1);
+                let response = json!({
+                    "id": null,
+                    "ok": false,
+                    "code": 2,
+                    "message": format!("invalid request JSON: {error}"),
+                    "elapsed_ms": 0,
+                });
+                if !write_json(&writer, &response) {
+                    break;
+                }
+                continue;
             }
         };
-        if writeln!(stdout, "{encoded}").and_then(|()| stdout.flush()).is_err() {
-            return ExitCode::from(1);
+        match value.get("op").and_then(Value::as_str) {
+            Some("hello") => {
+                let response = hello_response(&value, &config);
+                if !write_json(&writer, &response) {
+                    break;
+                }
+            }
+            Some("ocr_page") => {
+                if !read_page_request(
+                    &mut reader,
+                    value,
+                    &config,
+                    &writer,
+                    &permits,
+                    &budget,
+                    &page_queue,
+                    &broken,
+                ) {
+                    break;
+                }
+            }
+            Some(other) => {
+                let response = json!({
+                    "id": value.get("id").cloned().unwrap_or(Value::Null),
+                    "ok": false,
+                    "code": 2,
+                    "message": format!(
+                        "unknown op `{other}` (hello|ocr_page, or omit op for a path request)"
+                    ),
+                    "elapsed_ms": 0,
+                });
+                if !write_json(&writer, &response) {
+                    break;
+                }
+            }
+            None => match serde_json::from_value::<RawRequest>(value) {
+                Ok(raw) => path_queue.push(Task::Path(raw)),
+                Err(error) => {
+                    let response = json!({
+                        "id": null,
+                        "ok": false,
+                        "code": 2,
+                        "message": format!("invalid request JSON: {error}"),
+                        "elapsed_ms": 0,
+                    });
+                    if !write_json(&writer, &response) {
+                        break;
+                    }
+                }
+            },
         }
+    }
+
+    page_queue.close();
+    path_queue.close();
+    for worker in workers {
+        let _ = worker.join();
+    }
+    if let Ok(mut out) = writer.lock() {
+        let _ = out.flush();
     }
     ExitCode::SUCCESS
 }
 
-/// Validates one request line and converts it, isolating panics.
-fn handle_line(line: &str, models_dir: Option<&Path>) -> Response {
-    let raw: RawRequest = match serde_json::from_str(line) {
-        Ok(raw) => raw,
-        Err(error) => return Response::failure(None, 2, format!("invalid request JSON: {error}")),
+/// Builds the `hello` reply. `max_inflight` and `threads` are process limits:
+/// a client may ask for less and is expected to self-limit, but the server
+/// cannot add workers mid-process.
+fn hello_response(request: &Value, config: &ServeConfig) -> Value {
+    json!({
+        "id": request.get("id").cloned().unwrap_or(Value::Null),
+        "ok": true,
+        "code": 0,
+        "protocol": PROTOCOL_VERSION,
+        "capabilities": serve_protocol::CAPABILITIES,
+        "pixfmt": serve_protocol::PIXFMTS,
+        "max_inflight": config.max_inflight,
+        "threads": config.threads,
+        "memory_bytes": config.memory_budget,
+        "max_frame_bytes": config.frame_limit,
+        "engine": "anydoc",
+        "build": option_env!("ANYDOC_BUILD_ID").unwrap_or("dev"),
+        "elapsed_ms": 0,
+    })
+}
+
+/// Reads the frame that follows an `ocr_page` line and queues the task.
+///
+/// Returns `false` only when the stream can no longer be trusted (truncated
+/// frame, oversized frame past the resync ceiling, or broken stdout).
+#[allow(clippy::too_many_arguments)]
+fn read_page_request<R: BufRead>(
+    reader: &mut R,
+    value: Value,
+    config: &ServeConfig,
+    writer: &SharedWriter,
+    permits: &Arc<Semaphore>,
+    budget: &Arc<ByteBudget>,
+    queue: &Arc<TaskQueue>,
+    broken: &AtomicBool,
+) -> bool {
+    let request: PageRequest = match serde_json::from_value(value) {
+        Ok(request) => request,
+        Err(error) => {
+            let response = PageResponse::failure(
+                None,
+                2,
+                format!("invalid ocr_page request: {error}"),
+                0,
+                None,
+                "none".to_string(),
+                config.threads,
+            );
+            return write_json(writer, &response);
+        }
     };
+    let id = request.id.clone();
+    let Some(frame_bytes) = request.frame_bytes() else {
+        let response = PageResponse::failure(
+            id,
+            2,
+            format!(
+                "invalid frame size {}x{} (both dimensions must be non-zero)",
+                request.width, request.height
+            ),
+            0,
+            None,
+            "none".to_string(),
+            config.threads,
+        );
+        return write_json(writer, &response);
+    };
+    if frame_bytes > config.frame_limit {
+        let message = format!(
+            "frame of {frame_bytes} bytes ({}x{} rgb8) exceeds the {} byte limit",
+            request.width, request.height, config.frame_limit
+        );
+        if frame_bytes > RESYNC_LIMIT_BYTES {
+            let response = PageResponse::failure(
+                id,
+                2,
+                format!("{message}; too large to resynchronize, stopping"),
+                0,
+                None,
+                "none".to_string(),
+                config.threads,
+            );
+            write_json(writer, &response);
+            return false;
+        }
+        if let Err(error) = discard_frame(reader, frame_bytes) {
+            let response = PageResponse::failure(
+                id,
+                1,
+                format!("short frame while discarding {frame_bytes} bytes: {error}"),
+                0,
+                None,
+                "none".to_string(),
+                config.threads,
+            );
+            write_json(writer, &response);
+            return false;
+        }
+        skip_frame_separator(reader);
+        let response =
+            PageResponse::failure(id, 2, message, 0, None, "none".to_string(), config.threads);
+        return write_json(writer, &response);
+    }
+
+    let permit = permits.acquire();
+    let guard = budget.acquire(frame_bytes as usize);
+    let mut pixels = vec![0u8; frame_bytes as usize];
+    if let Err(error) = reader.read_exact(&mut pixels) {
+        drop(guard);
+        drop(permit);
+        let response = PageResponse::failure(
+            id,
+            1,
+            format!("truncated frame: expected {frame_bytes} bytes: {error}"),
+            0,
+            None,
+            "none".to_string(),
+            config.threads,
+        );
+        write_json(writer, &response);
+        return false;
+    }
+    skip_frame_separator(reader);
+    if broken.load(Ordering::Relaxed) {
+        return false;
+    }
+    queue.push(Task::Page { request, pixels, _permit: permit, _budget: guard });
+    true
+}
+
+/// Consumes a single optional line terminator between a frame and the next
+/// NDJSON request. Both `...bytes\n{...}` and `...bytes{...}` are accepted.
+fn skip_frame_separator<R: BufRead>(reader: &mut R) {
+    let skip = match reader.fill_buf() {
+        Ok(buffer) if buffer.starts_with(b"\r\n") => Some(2),
+        Ok(buffer) if buffer.first() == Some(&b'\n') => Some(1),
+        _ => None,
+    };
+    if let Some(bytes) = skip {
+        reader.consume(bytes);
+    }
+}
+
+/// Reads and drops `bytes` of frame data so the next request line parses.
+fn discard_frame<R: Read>(reader: &mut R, bytes: u64) -> std::io::Result<()> {
+    let mut scratch = [0u8; 64 * 1024];
+    let mut left = bytes;
+    while left > 0 {
+        let chunk = left.min(scratch.len() as u64) as usize;
+        reader.read_exact(&mut scratch[..chunk])?;
+        left -= chunk as u64;
+    }
+    Ok(())
+}
+
+/// One `ocr_page` response.
+#[derive(Debug, Serialize)]
+struct PageResponse {
+    id: Option<String>,
+    ok: bool,
+    code: u8,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    out: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+    elapsed_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    load_ms: Option<u64>,
+    engine: String,
+    /// Thread budget actually in effect (not the request's advisory value).
+    threads: usize,
+}
+
+impl PageResponse {
+    fn failure(
+        id: Option<String>,
+        code: u8,
+        message: String,
+        elapsed_ms: u64,
+        load_ms: Option<u64>,
+        engine: String,
+        threads: usize,
+    ) -> Self {
+        Self {
+            id,
+            ok: false,
+            code,
+            text: None,
+            out: None,
+            message: Some(message),
+            elapsed_ms,
+            load_ms,
+            engine,
+            threads,
+        }
+    }
+}
+
+struct PageOutcome {
+    text: Option<String>,
+    out: Option<String>,
+    load_ms: Option<u64>,
+    engine: String,
+}
+
+struct PageFailure {
+    code: u8,
+    message: String,
+    load_ms: Option<u64>,
+    engine: String,
+}
+
+/// Runs one raw page and isolates panics from the worker loop.
+fn handle_page(
+    config: &ServeConfig,
+    request: PageRequest,
+    pixels: &[u8],
+    writer: &SharedWriter,
+) -> bool {
+    let id = request.id.clone();
+    let threads = config.threads;
+    let started = Instant::now();
+    let params = match request.params() {
+        Ok(params) => params,
+        Err(message) => {
+            let response = PageResponse::failure(
+                id,
+                2,
+                message,
+                started.elapsed().as_millis() as u64,
+                None,
+                "none".to_string(),
+                threads,
+            );
+            return write_json(writer, &response);
+        }
+    };
+    let outcome = std::panic::catch_unwind(AssertUnwindSafe(|| {
+        recognize_page(config, &request, &params, pixels)
+    }));
+    let elapsed_ms = started.elapsed().as_millis() as u64;
+    let response = match outcome {
+        Ok(Ok(page)) => PageResponse {
+            id,
+            ok: true,
+            code: 0,
+            text: page.text,
+            out: page.out,
+            message: None,
+            elapsed_ms,
+            load_ms: page.load_ms,
+            engine: page.engine,
+            threads,
+        },
+        Ok(Err(failure)) => PageResponse::failure(
+            id,
+            failure.code,
+            failure.message,
+            elapsed_ms,
+            failure.load_ms,
+            failure.engine,
+            threads,
+        ),
+        Err(payload) => PageResponse::failure(
+            id,
+            1,
+            format!("panic: {}", panic_message(&*payload)),
+            elapsed_ms,
+            None,
+            "none".to_string(),
+            threads,
+        ),
+    };
+    write_json(writer, &response)
+}
+
+fn recognize_page(
+    config: &ServeConfig,
+    request: &PageRequest,
+    params: &serve_protocol::PageParams,
+    pixels: &[u8],
+) -> Result<PageOutcome, PageFailure> {
+    let options = config.ocr_options(params.tier, params.min_confidence);
+    let load_started = Instant::now();
+    let mut load_ms = None;
+    match ocr::engine::preload(&options) {
+        Ok(true) => load_ms = Some(load_started.elapsed().as_millis() as u64),
+        Ok(false) => {}
+        Err(error) => {
+            return Err(PageFailure {
+                code: ocr_code(&error),
+                message: error.to_string(),
+                load_ms: None,
+                engine: "none".to_string(),
+            });
+        }
+    }
+    let engine = match ocr::engine::engine_for(&options) {
+        Ok(engine) => engine,
+        Err(error) => {
+            return Err(PageFailure {
+                code: ocr_code(&error),
+                message: error.to_string(),
+                load_ms,
+                engine: "none".to_string(),
+            });
+        }
+    };
+    let identity = engine.model().to_string();
+    let mut lines =
+        engine.recognize_rgb(request.width, request.height, pixels).map_err(|error| {
+            PageFailure {
+                code: ocr_code(&error),
+                message: error.to_string(),
+                load_ms,
+                engine: identity.clone(),
+            }
+        })?;
+    if params.min_confidence > 0.0 {
+        lines.retain(|line| line.confidence >= params.min_confidence);
+    }
+    let rendered = match params.want {
+        Want::Text => render_plain_text(&lines),
+        Want::Markdown => {
+            ocr::text_layout::to_markdown(&lines, request.width as f32, request.height as f32)
+        }
+    };
+    match &params.output {
+        Some(path) => {
+            write_file(path, &rendered).map_err(|error| PageFailure {
+                code: error_code(&error),
+                message: error.to_string(),
+                load_ms,
+                engine: identity.clone(),
+            })?;
+            Ok(PageOutcome {
+                text: None,
+                out: Some(path.display().to_string()),
+                load_ms,
+                engine: identity,
+            })
+        }
+        None => Ok(PageOutcome { text: Some(rendered), out: None, load_ms, engine: identity }),
+    }
+}
+
+/// Plain-text rendering: one recognized line per output line.
+fn render_plain_text(lines: &[ocr::OcrLine]) -> String {
+    let mut text = String::new();
+    for line in lines {
+        text.push_str(line.text.trim_end());
+        text.push('\n');
+    }
+    text
+}
+
+fn ocr_code(error: &OcrError) -> u8 {
+    match error {
+        OcrError::Models(_) => 3,
+        _ => 1,
+    }
+}
+
+/// Validates one v1 path request line and converts it, isolating panics.
+fn handle_raw(raw: RawRequest, models_dir: Option<&Path>) -> Response {
     let id = raw.id;
     let Some(input) = non_empty(raw.input) else {
         return Response::failure(id, 2, "missing required field `input`".to_string());
@@ -223,14 +931,25 @@ fn handle_line(line: &str, models_dir: Option<&Path>) -> Response {
     // Build (or hit) the engine before timing the conversion, so a warm
     // request reports inference only and the first request reports its load.
     // Office/CSV inputs never OCR, so they must not pay a model load.
-    let mut load_ms = None;
-    if !request.text_only && may_use_ocr(&request.input) {
+    let load_ms = match std::panic::catch_unwind(AssertUnwindSafe(|| {
+        if request.text_only || !may_use_ocr(&request.input) {
+            return None;
+        }
         let load_started = std::time::Instant::now();
-        if let Ok(built) = ocr::engine::preload(&options_for(&request))
-            && built {
-                load_ms = Some(load_started.elapsed().as_millis() as u64);
-            }
-    }
+        let built = ocr::engine::preload(&options_for(&request)).unwrap_or(false);
+        built.then(|| load_started.elapsed().as_millis() as u64)
+    })) {
+        Ok(load_ms) => load_ms,
+        Err(payload) => {
+            return Response::failure_timed(
+                id,
+                1,
+                format!("panic: {}", panic_message(&*payload)),
+                0,
+                None,
+            );
+        }
+    };
     let started = std::time::Instant::now();
     let converted = std::panic::catch_unwind(AssertUnwindSafe(|| run_one(&request)));
     let elapsed_ms = started.elapsed().as_millis() as u64;
@@ -256,11 +975,8 @@ fn may_use_ocr(input: &Path) -> bool {
     if input.is_dir() {
         return true;
     }
-    let extension = input
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or_default()
-        .to_ascii_lowercase();
+    let extension =
+        input.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
     if matches!(
         extension.as_str(),
         "pdf" | "ofd" | "png" | "jpg" | "jpeg" | "bmp" | "gif" | "tif" | "tiff" | "webp"
@@ -327,8 +1043,7 @@ fn convert_one(
         )));
     };
     if matches!(format, Format::Pdf | Format::Ofd) {
-        let markdown =
-            anydoc::flow::to_markdown(&bytes, format, ocr_on.then_some(options))?;
+        let markdown = anydoc::flow::to_markdown(&bytes, format, ocr_on.then_some(options))?;
         return write_file(target, &markdown);
     }
     // Document-model formats: assets are only available here.
@@ -434,7 +1149,8 @@ fn run_dir(
         let relative = file.strip_prefix(input).unwrap_or(&file);
         let mut target = out_root.join(relative);
         target.set_extension("md");
-        match convert_path(&file, options, ocr_on).and_then(|markdown| write_file(&target, &markdown))
+        match convert_path(&file, options, ocr_on)
+            .and_then(|markdown| write_file(&target, &markdown))
         {
             Ok(()) => {}
             Err(error) => {
@@ -472,10 +1188,7 @@ fn run_image_batch(
     for (index, file) in files.iter().enumerate() {
         let (width, height, lines) = ocr::image::lines_for(engine.as_ref(), file, options)
             .map_err(|error| {
-                RunError::Convert(ConvertError::Unsupported(format!(
-                    "{}: {error}",
-                    file.display()
-                )))
+                RunError::Convert(ConvertError::Unsupported(format!("{}: {error}", file.display())))
             })?;
         pages.push(ocr::assemble::PageLines {
             number: index as u32 + 1,
@@ -495,9 +1208,10 @@ fn run_image_batch(
         target.set_extension("md");
         // 与 run_dir 一致：一页写失败不吞掉后面的页，最后统一报第一处错误。
         if let Err(error) = write_file(&target, &markdown)
-            && first_error.is_none() {
-                first_error = Some((target, error));
-            }
+            && first_error.is_none()
+        {
+            first_error = Some((target, error));
+        }
     }
     if let Some((path, error)) = first_error {
         return Err(RunError::Convert(ConvertError::Unsupported(format!(
@@ -538,7 +1252,6 @@ fn panic_message(payload: &(dyn Any + Send)) -> String {
     }
 }
 
-
 pub(crate) fn is_image(path: &Path) -> bool {
     matches!(
         path.extension()
@@ -561,7 +1274,9 @@ pub(crate) fn collect_files(root: &Path, out: &mut Vec<PathBuf>) {
     // 自然排序：按"数字段当数字"比较，10.jpg 排在 2.jpg 后面。纯字典序会把
     // 非零填充的页图（第三方直接扔进来的 1..10.png）拼成 1,10,2… 的顺序，
     // 跨页拼接/家具检测全错。ocrscan 自己零填充命名，不受影响。
-    entries.sort_by(|a, b| natural_cmp(&a.file_name().to_string_lossy(), &b.file_name().to_string_lossy()));
+    entries.sort_by(|a, b| {
+        natural_cmp(&a.file_name().to_string_lossy(), &b.file_name().to_string_lossy())
+    });
     for entry in entries {
         let path = entry.path();
         let Ok(file_type) = entry.file_type() else {
@@ -595,7 +1310,10 @@ fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
             let (nb, rest_b) = split_digits(b);
             // 先按数值、再按长度（0012 vs 12）：两者都等值时退回字符串序，
             // 保证排序全序稳定。
-            let ord = na.cmp(&nb).then(na.to_string().len().cmp(&nb.to_string().len())).then(rest_a.cmp(rest_b));
+            let ord = na
+                .cmp(&nb)
+                .then(na.to_string().len().cmp(&nb.to_string().len()))
+                .then(rest_a.cmp(rest_b));
             if ord != Ordering::Equal {
                 return ord;
             }
@@ -615,10 +1333,7 @@ fn natural_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 
 /// 拆出前导数字段，返回（数值, 余下字节）。
 fn split_digits(bytes: &[u8]) -> (u64, &[u8]) {
-    let end = bytes
-        .iter()
-        .position(|b| !b.is_ascii_digit())
-        .unwrap_or(bytes.len());
+    let end = bytes.iter().position(|b| !b.is_ascii_digit()).unwrap_or(bytes.len());
     let value = std::str::from_utf8(&bytes[..end])
         .ok()
         .and_then(|s| s.parse::<u64>().ok())
@@ -653,10 +1368,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!(
             "anydoc-collect-{}-{}",
             std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
         ));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         for name in ["page-1.png", "._page-1.png", ".DS_Store", "Thumbs.db", "notes.txt"] {
@@ -673,5 +1385,36 @@ mod tests {
         names.sort();
         assert_eq!(names, vec!["page-1.png", "sub/page-2.png"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn discard_frame_consumes_exactly_the_declared_bytes() {
+        let mut cursor = std::io::Cursor::new(vec![7u8; 1024 * 1024 + 5]);
+        discard_frame(&mut cursor, 1024 * 1024).unwrap();
+        assert_eq!(cursor.position(), 1024 * 1024);
+        let mut rest = Vec::new();
+        cursor.read_to_end(&mut rest).unwrap();
+        assert_eq!(rest.len(), 5, "discard must not eat the next request");
+    }
+
+    #[test]
+    fn discard_frame_reports_truncation() {
+        let mut cursor = std::io::Cursor::new(vec![0u8; 10]);
+        assert!(discard_frame(&mut cursor, 11).is_err());
+    }
+
+    #[test]
+    fn frame_separator_accepts_lf_crlf_or_none() {
+        for (input, expected) in [
+            (&b"\n{\"id\":1}"[..], "{\"id\":1}"),
+            (&b"\r\n{\"id\":1}"[..], "{\"id\":1}"),
+            (&b"{\"id\":1}"[..], "{\"id\":1}"),
+        ] {
+            let mut reader = std::io::BufReader::new(std::io::Cursor::new(input.to_vec()));
+            skip_frame_separator(&mut reader);
+            let mut rest = String::new();
+            reader.read_to_string(&mut rest).unwrap();
+            assert_eq!(rest, expected, "input {input:?}");
+        }
     }
 }

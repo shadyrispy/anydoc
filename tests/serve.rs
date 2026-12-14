@@ -4,8 +4,8 @@
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{self, Receiver};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -26,8 +26,8 @@ impl TempDir {
     fn new(name: &str) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir()
-            .join(format!("anydoc-serve-{}-{name}-{id}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("anydoc-serve-{}-{name}-{id}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         Self(dir)
     }
@@ -53,13 +53,21 @@ struct Serve {
 
 impl Serve {
     fn spawn() -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_anydoc"))
+        Self::spawn_with(&[], &[])
+    }
+
+    fn spawn_with(envs: &[(&str, &str)], args: &[&str]) -> Self {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_anydoc"));
+        command
             .arg("--serve")
+            .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit())
-            .spawn()
-            .expect("spawn anydoc --serve");
+            .stderr(Stdio::inherit());
+        for (name, value) in envs {
+            command.env(name, value);
+        }
+        let mut child = command.spawn().expect("spawn anydoc --serve");
         let stdin = child.stdin.take().expect("serve stdin");
         let stdout = child.stdout.take().expect("serve stdout");
         let (sender, responses) = mpsc::channel();
@@ -82,10 +90,30 @@ impl Serve {
         stdin.flush().expect("flush request");
     }
 
+    /// Sends an `ocr_page` request line followed by its raw frame and one
+    /// newline, as protocol v2 clients do.
+    fn send_frame(&mut self, request: Value, frame: &[u8]) {
+        let stdin = self.stdin.as_mut().expect("serve stdin open");
+        writeln!(stdin, "{request}").expect("write request");
+        stdin.write_all(frame).expect("write frame");
+        stdin.write_all(b"\n").expect("write frame terminator");
+        stdin.flush().expect("flush frame");
+    }
+
+    fn send_bytes(&mut self, bytes: &[u8]) {
+        let stdin = self.stdin.as_mut().expect("serve stdin open");
+        stdin.write_all(bytes).expect("write bytes");
+        stdin.flush().expect("flush bytes");
+    }
+
+    fn close_stdin(&mut self) {
+        drop(self.stdin.take());
+    }
+
     fn recv(&self) -> Value {
         let line = self
             .responses
-            .recv_timeout(Duration::from_secs(20))
+            .recv_timeout(Duration::from_secs(180))
             .expect("timed out waiting for a serve response");
         serde_json::from_str(&line)
             .unwrap_or_else(|error| panic!("invalid response JSON {line:?}: {error}"))
@@ -210,10 +238,7 @@ fn text_only_flag_is_per_request() {
     assert_eq!(first["id"], "t1");
     assert_eq!(first["ok"].as_bool(), Some(false), "unexpected response: {first}");
     let first_code = code(&first);
-    assert!(
-        first_code == 1 || first_code == 3,
-        "unexpected code {first_code}: {first}"
-    );
+    assert!(first_code == 1 || first_code == 3, "unexpected code {first_code}: {first}");
     assert!(message(&first).to_lowercase().contains("ocr"), "unexpected message: {first}");
     assert!(!image_out.exists(), "text-only image must not write output");
 
@@ -232,5 +257,266 @@ fn text_only_flag_is_per_request() {
     assert_eq!(second["ok"].as_bool(), Some(true), "unexpected response: {second}");
     assert_eq!(code(&second), 0);
 
+    assert!(serve.finish().success());
+}
+// ---------------------------------------------------------------------------
+// Protocol v2: hello handshake, raw RGB frames, and the concurrent page pool.
+// ---------------------------------------------------------------------------
+
+const SMALL_MODELS: &[&str] =
+    &["pp-ocrv6_small_det.onnx", "pp-ocrv6_small_rec.onnx", "ppocrv6_dict.txt"];
+const TINY_MODELS: &[&str] =
+    &["pp-ocrv6_tiny_det.onnx", "pp-ocrv6_tiny_rec.onnx", "ppocrv6_tiny_dict.txt"];
+
+/// The model directory from `ANYDOC_MODELS` when it holds every file a tier
+/// needs. Tests that need real inference skip (rather than fail) otherwise.
+fn models_dir(files: &[&str]) -> Option<PathBuf> {
+    let dir = std::env::var_os("ANYDOC_MODELS").map(PathBuf::from)?;
+    files.iter().all(|name| dir.join(name).is_file()).then_some(dir)
+}
+
+/// A committed page capture with recognizable text, decoded to raw RGB.
+fn page_image() -> qppocr::Image {
+    qppocr::decode_bytes(include_bytes!("serve-data/page-text.png"))
+        .expect("decode page fixture")
+}
+
+fn page_request(id: &str, image: &qppocr::Image, tier: &str) -> Value {
+    json!({
+        "id": id,
+        "op": "ocr_page",
+        "width": image.w as u32,
+        "height": image.h as u32,
+        "pixfmt": "rgb8",
+        "tier": tier,
+    })
+}
+
+#[test]
+fn hello_advertises_protocol_v2() {
+    let mut serve = Serve::spawn();
+    serve.send(json!({"id": "h1", "op": "hello", "protocol": 2}));
+    let hello = serve.recv();
+    assert_eq!(hello["id"], "h1");
+    assert_eq!(hello["ok"].as_bool(), Some(true), "unexpected hello: {hello}");
+    assert_eq!(code(&hello), 0);
+    assert_eq!(hello["protocol"].as_u64(), Some(2));
+    let capabilities = hello["capabilities"].as_array().expect("capabilities array");
+    for needed in ["raw_rgb", "concurrent", "ocr_page"] {
+        assert!(
+            capabilities.iter().any(|value| value.as_str() == Some(needed)),
+            "missing capability {needed}: {hello}"
+        );
+    }
+    assert!(hello["max_inflight"].as_u64().unwrap() >= 1, "max_inflight: {hello}");
+    assert!(hello["threads"].as_u64().unwrap() >= 1, "threads: {hello}");
+    assert!(hello["max_frame_bytes"].as_u64().unwrap() >= 3, "max frame: {hello}");
+    assert_eq!(hello["build"].as_str(), Some(option_env!("ANYDOC_BUILD_ID").unwrap_or("dev")));
+    assert!(serve.finish().success());
+}
+
+#[test]
+fn malformed_lines_and_unknown_ops_keep_the_loop_alive() {
+    let mut serve = Serve::spawn();
+    serve.send_bytes(b"{not json}\n");
+    let bad_json = serve.recv();
+    assert_eq!(bad_json["ok"].as_bool(), Some(false));
+    assert_eq!(code(&bad_json), 2);
+    assert!(message(&bad_json).contains("invalid request JSON"));
+
+    serve.send(json!({"id": "u1", "op": "wat"}));
+    let unknown = serve.recv();
+    assert_eq!(unknown["id"], "u1");
+    assert_eq!(code(&unknown), 2);
+    assert!(message(&unknown).contains("unknown op"));
+
+    serve.send(json!({"id": "h2", "op": "hello"}));
+    assert_eq!(serve.recv()["ok"].as_bool(), Some(true));
+    assert!(serve.finish().success());
+}
+
+#[test]
+fn invalid_pixfmt_frame_is_consumed_and_serving_continues() {
+    let mut serve = Serve::spawn();
+    let frame = vec![0u8; 4 * 4 * 3];
+    serve.send_frame(
+        json!({"id": "e1", "op": "ocr_page", "width": 4, "height": 4, "pixfmt": "bgr8"}),
+        &frame,
+    );
+    let error = serve.recv();
+    assert_eq!(error["id"], "e1");
+    assert_eq!(error["ok"].as_bool(), Some(false), "unexpected: {error}");
+    assert_eq!(code(&error), 2);
+    assert!(message(&error).contains("unsupported pixfmt"), "unexpected: {error}");
+
+    // The frame was consumed, so the next line still parses as a request.
+    serve.send(json!({"id": "h1", "op": "hello"}));
+    assert_eq!(serve.recv()["ok"].as_bool(), Some(true));
+    assert!(serve.finish().success());
+}
+
+#[test]
+fn oversized_frame_is_discarded_and_serving_continues() {
+    // 16 MiB budget makes the 4000x1400 frame (16.8 MB) oversized but still
+    // cheap enough to discard in a test.
+    let mut serve = Serve::spawn_with(&[("ANYDOC_SERVE_MEMORY_MB", "16")], &[]);
+    let (width, height) = (4000u32, 1400u32);
+    let bytes = width as usize * height as usize * 3;
+    assert!(bytes > 16 * 1024 * 1024);
+    serve.send(json!({"id": "big", "op": "ocr_page", "width": width, "height": height}));
+    serve.send_bytes(&vec![0u8; bytes]);
+    serve.send_bytes(b"\n");
+    let error = serve.recv();
+    assert_eq!(error["id"], "big");
+    assert_eq!(error["ok"].as_bool(), Some(false));
+    assert_eq!(code(&error), 2);
+    assert!(message(&error).contains("exceeds"), "unexpected: {error}");
+
+    serve.send(json!({"id": "h1", "op": "hello"}));
+    let hello = serve.recv();
+    assert_eq!(hello["ok"].as_bool(), Some(true), "unexpected: {hello}");
+    assert_eq!(hello["max_frame_bytes"].as_u64(), Some(16 * 1024 * 1024));
+    assert!(serve.finish().success());
+}
+
+#[test]
+fn truncated_frame_reports_an_error() {
+    let mut serve = Serve::spawn();
+    serve.send(json!({"id": "short", "op": "ocr_page", "width": 4, "height": 4}));
+    serve.send_bytes(&[1, 2, 3]);
+    serve.close_stdin();
+    let error = serve.recv();
+    assert_eq!(error["id"], "short");
+    assert_eq!(error["ok"].as_bool(), Some(false));
+    assert_eq!(code(&error), 1);
+    assert!(message(&error).contains("truncated frame"), "unexpected: {error}");
+    assert!(serve.finish().success());
+}
+
+#[test]
+fn raw_frame_matches_the_png_path() {
+    let Some(models) = models_dir(SMALL_MODELS) else {
+        eprintln!("skipping raw-vs-png: ANYDOC_MODELS does not provide the small tier");
+        return;
+    };
+    let models = models.to_str().expect("utf-8 models path").to_string();
+    let image = page_image();
+    let dir = TempDir::new("raw-vs-png");
+    let png = dir.join("page.png");
+    std::fs::write(&png, include_bytes!("serve-data/page-text.png")).unwrap();
+    let out = dir.join("page.md");
+
+    let mut serve = Serve::spawn_with(&[], &["--models-dir", &models]);
+    let mut request = page_request("raw", &image, "small");
+    request["want"] = json!("md");
+    serve.send_frame(request, &image.data);
+    let raw = serve.recv();
+    assert_eq!(raw["ok"].as_bool(), Some(true), "unexpected raw response: {raw}");
+    assert_eq!(code(&raw), 0);
+    let raw_text = raw["text"].as_str().expect("text field").to_string();
+    assert!(!raw_text.trim().is_empty(), "fixture produced no text: {raw}");
+
+    serve.send(json!({
+        "id": "png",
+        "input": png,
+        "output": out,
+        "tier": "small",
+    }));
+    let png_response = serve.recv();
+    assert_eq!(png_response["ok"].as_bool(), Some(true), "unexpected: {png_response}");
+    let png_text = std::fs::read_to_string(&out).unwrap();
+    assert_eq!(raw_text, png_text, "raw frame and PNG paths disagree");
+    assert!(serve.finish().success());
+}
+
+#[test]
+fn four_pages_in_flight_are_correlated_and_arrive_out_of_order() {
+    let Some(models) = models_dir(TINY_MODELS) else {
+        eprintln!("skipping concurrency: ANYDOC_MODELS does not provide the tiny tier");
+        return;
+    };
+    let models = models.to_str().expect("utf-8 models path").to_string();
+    let image = page_image();
+    let mut serve =
+        Serve::spawn_with(&[("ANYDOC_SERVE_MAX_INFLIGHT", "4")], &["--models-dir", &models]);
+
+    // Warm the engine so the batch below measures inference only.
+    serve.send_frame(page_request("warm", &image, "tiny"), &image.data);
+    let warm = serve.recv();
+    assert_eq!(warm["ok"].as_bool(), Some(true), "warmup failed: {warm}");
+    let expected = warm["text"].as_str().expect("text field").to_string();
+
+    // One real page plus three 1x1 frames: the tiny frames should finish first.
+    serve.send_frame(page_request("big", &image, "tiny"), &image.data);
+    for index in 0..3 {
+        serve.send_frame(
+            json!({
+                "id": format!("tiny-{index}"),
+                "op": "ocr_page",
+                "width": 1,
+                "height": 1,
+                "pixfmt": "rgb8",
+                "tier": "tiny",
+            }),
+            &[0, 0, 0],
+        );
+    }
+
+    let mut ids = Vec::new();
+    let mut first_id = String::new();
+    let mut big_text = None;
+    for _ in 0..4 {
+        let response = serve.recv();
+        assert_eq!(response["ok"].as_bool(), Some(true), "unexpected: {response}");
+        let id = response["id"].as_str().expect("id").to_string();
+        if first_id.is_empty() {
+            first_id = id.clone();
+        }
+        if id == "big" {
+            big_text = Some(response["text"].as_str().expect("text").to_string());
+        }
+        ids.push(id);
+    }
+    ids.sort();
+    assert_eq!(ids, ["big", "tiny-0", "tiny-1", "tiny-2"]);
+    assert_eq!(big_text.as_deref(), Some(expected.as_str()), "concurrent page text changed");
+    assert!(first_id.starts_with("tiny-"), "expected out-of-order responses, got {first_id} first");
+    assert!(serve.finish().success());
+}
+
+#[cfg(unix)]
+#[test]
+fn model_errors_are_per_request() {
+    let Some(models) = models_dir(SMALL_MODELS) else {
+        eprintln!("skipping model-error test: ANYDOC_MODELS does not provide the small tier");
+        return;
+    };
+    let partial = TempDir::new("partial-models");
+    for name in SMALL_MODELS {
+        std::os::unix::fs::symlink(models.join(name), partial.join(name)).unwrap();
+    }
+    let partial_arg = partial.0.to_str().unwrap().to_string();
+    let mut serve = Serve::spawn_with(&[], &["--models-dir", &partial_arg]);
+
+    // tiny models are absent, so this page fails without ending the process.
+    serve.send_frame(
+        json!({"id": "bad", "op": "ocr_page", "width": 1, "height": 1, "tier": "tiny"}),
+        &[10, 20, 30],
+    );
+    let bad = serve.recv();
+    assert_eq!(bad["id"], "bad");
+    assert_eq!(bad["ok"].as_bool(), Some(false), "unexpected: {bad}");
+    assert_eq!(code(&bad), 3, "model errors are code 3: {bad}");
+    assert_eq!(bad["engine"].as_str(), Some("none"));
+
+    // The small tier is present and must still serve.
+    serve.send_frame(
+        json!({"id": "good", "op": "ocr_page", "width": 1, "height": 1, "tier": "small"}),
+        &[255, 255, 255],
+    );
+    let good = serve.recv();
+    assert_eq!(good["ok"].as_bool(), Some(true), "unexpected: {good}");
+    assert_eq!(good["id"], "good");
+    assert_ne!(good["engine"].as_str(), Some("none"));
     assert!(serve.finish().success());
 }

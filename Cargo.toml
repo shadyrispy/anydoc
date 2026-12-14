@@ -5,11 +5,12 @@ exclude = ["fuzz"]
 
 [package]
 name = "anydoc"
-version = "0.2.7"
+version = "0.2.8"
 edition = "2024"
 # Edition 2024 needs 1.85; zip raises it to 1.88.
-# 版本策略：上游 v0.2.5 之后 fork 自行递增（0.2.7 = 水印样本 furniture 修复），
-# deb 打包用 `0.2.6+fork` 标注血缘。
+# 版本策略：上游 v0.2.5 之后 fork 自行递增
+#（0.2.8 = serve 协议 v2：raw RGB 分帧 + 并发任务池），
+# deb 打包用 `0.2.8+fork` 标注血缘。
 rust-version = "1.89"
 description = "Convert documents (doc, docx, odt, rtf, epub, pdf, presentations, spreadsheets, csv) to GitHub-Flavored Markdown"
 license = "MIT"

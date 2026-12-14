@@ -15,6 +15,7 @@ pub mod layout;
 pub mod ocr;
 mod package;
 mod render;
+pub mod serve_protocol;
 mod shared;
 
 pub use error::ConvertError;
