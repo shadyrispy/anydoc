@@ -69,6 +69,10 @@ pub(crate) struct ServeRequest {
     pub engine: EngineChoice,
     /// Worker threads; `0` means every logical core.
     pub threads: usize,
+    /// MNN engine count override; `None` uses the env/auto default.
+    pub mnn_parallel: Option<usize>,
+    /// Keep repeated heads/footers instead of stripping them.
+    pub keep_furniture: bool,
     /// Never run OCR for this request.
     pub text_only: bool,
     /// Model directory override; `None` uses the default lookup.
@@ -94,6 +98,12 @@ struct RawRequest {
     engine: Option<String>,
     #[serde(default)]
     threads: Option<usize>,
+    /// Independent MNN recognition engines; omitted means the serve default.
+    #[serde(default)]
+    mnn_engines: Option<usize>,
+    /// Keep repeated heads/footers instead of stripping them.
+    #[serde(default)]
+    keep_furniture: Option<bool>,
     #[serde(default)]
     text_only: Option<bool>,
     #[serde(default)]
@@ -207,6 +217,8 @@ struct ServeConfig {
     max_inflight: usize,
     /// Thread budget handed to the OCR engine.
     threads: usize,
+    /// MNN engine count from the environment; `None` means auto.
+    mnn_parallel: Option<usize>,
     /// Total bytes allowed in queued or running frames.
     memory_budget: usize,
     /// Largest accepted frame; the smaller of `MAX_FRAME_BYTES` and memory.
@@ -222,7 +234,8 @@ impl ServeConfig {
         let memory_mb = env_usize("ANYDOC_SERVE_MEMORY_MB").unwrap_or(256).clamp(16, 4096);
         let memory_budget = memory_mb * 1024 * 1024;
         let frame_limit = serve_protocol::MAX_FRAME_BYTES.min(memory_budget as u64);
-        Self { models_dir, engine, max_inflight, threads, memory_budget, frame_limit }
+        let mnn_parallel = OcrOptions::from_env().mnn_parallel;
+        Self { models_dir, engine, max_inflight, threads, mnn_parallel, memory_budget, frame_limit }
     }
 
     fn ocr_options(&self, tier: Tier, min_confidence: f32) -> OcrOptions {
@@ -230,6 +243,7 @@ impl ServeConfig {
         options.tier = tier;
         options.engine = self.engine;
         options.threads = self.threads;
+        options.mnn_parallel = self.mnn_parallel;
         options.min_confidence = min_confidence;
         if let Some(dir) = &self.models_dir {
             options.models_dir = Some(dir.clone());
@@ -1055,6 +1069,8 @@ fn handle_raw(raw: RawRequest, config: &ServeConfig) -> Response {
         tier,
         engine,
         threads: raw.threads.unwrap_or(0),
+        mnn_parallel: raw.mnn_engines.or(config.mnn_parallel),
+        keep_furniture: raw.keep_furniture.unwrap_or(false),
         text_only: raw.text_only.unwrap_or(false),
         models_dir: config.models_dir.clone(),
         attachments,
@@ -1228,6 +1244,8 @@ pub(crate) fn options_for(request: &ServeRequest) -> OcrOptions {
     options.tier = request.tier;
     options.engine = request.engine;
     options.threads = request.threads;
+    options.mnn_parallel = request.mnn_parallel;
+    options.strip_furniture = !request.keep_furniture;
     if let Some(dir) = &request.models_dir {
         options.models_dir = Some(dir.clone());
     }
@@ -1335,7 +1353,7 @@ fn run_image_batch(
             lines,
         });
     }
-    let assembled = ocr::assemble::assemble(&pages);
+    let assembled = ocr::assemble::assemble_with(&pages, options.strip_furniture);
     let mut first_error: Option<(PathBuf, ConvertError)> = None;
     for (number, markdown) in assembled {
         let Some(file) = files.get(number as usize - 1) else {

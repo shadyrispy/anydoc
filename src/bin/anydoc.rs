@@ -38,9 +38,18 @@ struct Args {
     #[arg(long)]
     threads: Option<usize>,
 
+    /// Independent MNN recognition engines; 0/default = one per core (max 8).
+    #[arg(long = "mnn-engines")]
+    mnn_engines: Option<usize>,
+
     /// Output format (only `md` today).
     #[arg(long, default_value = "md", value_parser = parse_format)]
     format: String,
+
+    /// Keep repeated running heads/footers and page numbers instead of
+    /// stripping them from multi-page image batches.
+    #[arg(long)]
+    keep_furniture: bool,
 
     /// Never run OCR; PDFs with image-only pages then fail with exit code 3.
     #[arg(long)]
@@ -138,6 +147,8 @@ fn main() -> ExitCode {
         engine,
         // Preserve the existing env fallback when the flag is absent.
         threads: args.threads.unwrap_or_else(|| ocr::OcrOptions::from_env().threads),
+        mnn_parallel: args.mnn_engines.or_else(|| ocr::OcrOptions::from_env().mnn_parallel),
+        keep_furniture: args.keep_furniture,
         text_only: args.text_only,
         models_dir: args.models_dir.clone(),
         // 一次性 CLI 不导出附件：目录批处理语义下附件目录无从约定，

@@ -16,9 +16,15 @@ use super::input::PageRuns;
 
 use super::Line;
 
-/// Top band: baselines above this fraction of the page height. Running heads
-/// in the corpus sit as low as 89% (CNMI's two-line head, CT at 90%).
-const TOP_BAND: f32 = 0.88;
+/// Top band: baselines above this fraction of the page height. Raised from
+/// 0.88 to 0.93 after the directory-mode lost-line regression: OCR rows whose
+/// baselines sat at ~0.88–0.92 were body lines (a "… page N of five." line
+/// above a token line) that repeated across pages and were dropped as heads.
+/// Real running heads sit at 0.95+ on the corpus pages (CNMI's two-line head,
+/// CT at 90% before the batch median line height shifts). Keeping a head is a
+/// duplicate line; dropping body text is silent content loss, so the band is
+/// deliberately conservative.
+const TOP_BAND: f32 = 0.93;
 /// Bottom band: baselines below this fraction of the page height. Kept
 /// tighter than the top band because dense body pages run text down to ~11%.
 const BOTTOM_BAND: f32 = 0.10;
@@ -73,13 +79,14 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
     // mid-page. Body-first is the safe direction: the cost of keeping a
     // repeated head is one duplicate line, the cost of dropping a body line
     // is real content loss.
-    // "Outside the bands" means deep in the body: a line whose baseline sits
-    // well clear of both band edges. A multi-line header block's lower lines
-    // can fall just below the top band (measured 0.835–0.877 against a 0.88
-    // edge on native_text_scan.pdf); counting those as off-band occurrences
-    // would exempt the whole block. A 5%-of-page-height margin keeps only
-    // genuinely mid-page text.
-    const BAND_CLEARANCE: f32 = 0.05;
+    // "Outside the bands" means clear of both band edges. The margin stays
+    // small (2% of page height) so the 0.89–0.91 grey zone just under the top
+    // band counts as body: a body line that repeats there must protect its
+    // banded copies too. The earlier 5% margin existed only while the top band
+    // reached down to 0.88; with 0.93 that much clearance would let a
+    // misclassified body key stay dropped. Cost of over-exempting is a kept
+    // running head (duplicate line), never lost body text.
+    const BAND_CLEARANCE: f32 = 0.02;
     let mut keys_outside_bands: HashSet<String> = HashSet::new();
     for line in lines.iter() {
         if band_of(line).is_some() {
@@ -333,7 +340,6 @@ mod tests {
 }
 #[cfg(test)]
 mod glue_tests {
-    use super::*;
     use crate::layout::reconstruct;
     use crate::layout::testutil::{body_lines, page, run};
 
@@ -379,7 +385,6 @@ mod glue_tests {
 }
 #[cfg(test)]
 mod body_repeat_tests {
-    use super::*;
     use crate::layout::reconstruct;
     use crate::layout::testutil::{body_lines, page, run};
 
@@ -426,6 +431,39 @@ mod body_repeat_tests {
             text.contains("第1页第22行这是一份扫描件正文内容"),
             "bottom body line dropped:\n{text}"
         );
+    }
+
+    #[test]
+    fn repeated_body_line_below_top_band_survives() {
+        // Directory-mode regression fixture shape: a body line at ~0.91 of
+        // the page height repeats verbatim (digits masked) on every page.
+        // At the old 0.88 band it was dropped as a running head; at 0.93 it
+        // stays body text even though it never occurs deeper in the page.
+        let mut pages_vec = Vec::new();
+        for p in 0..3 {
+            let mut runs = vec![run(
+                &format!("SightRead sample page {} of five. token SIGHR-P{}-1797", p + 1, p + 1),
+                72.0,
+                721.0,
+                10.0,
+                p,
+            )];
+            runs.extend(body_lines(
+                &["unique body sentence that continues along"],
+                72.0,
+                620.0,
+                12.0,
+                p,
+            ));
+            pages_vec.push(page(runs));
+        }
+        let layout = reconstruct(&pages_vec);
+        let text = layout.text();
+        assert!(
+            text.contains("token SIGHR-P1-1797"),
+            "body line at 0.91 must not be treated as a running head:\n{text}"
+        );
+        assert!(layout.furniture.is_empty(), "nothing may be recorded as furniture");
     }
 
     #[test]

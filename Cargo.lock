@@ -115,7 +115,7 @@ dependencies = [
 
 [[package]]
 name = "anydoc"
-version = "0.2.8"
+version = "0.2.9"
 dependencies = [
  "cfb",
  "clap",

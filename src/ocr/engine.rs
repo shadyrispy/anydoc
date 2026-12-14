@@ -73,8 +73,8 @@ impl LocalOcr for QppOcrEngine {
 }
 
 /// Key for the process-wide engine cache: backend, tier, model directory,
-/// threads.
-type EngineKey = (&'static str, &'static str, PathBuf, usize);
+/// threads, and MNN engine count (`0` for qppocr).
+type EngineKey = (&'static str, &'static str, PathBuf, usize, usize);
 
 /// Returns the process-wide engine for these options, building it once.
 pub fn engine_for(options: &OcrOptions) -> Result<Arc<dyn LocalOcr>, OcrError> {
@@ -101,7 +101,10 @@ pub fn cached_model(options: &OcrOptions) -> Option<String> {
     let engines = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     candidate_kinds(options.engine)
         .iter()
-        .find_map(|kind| engines.get(&(kind, tier, home.clone(), options.threads)))
+        .find_map(|kind| {
+            let parallel = if *kind == "mnn" { options.mnn_engines() } else { 0 };
+            engines.get(&(kind, tier, home.clone(), options.threads, parallel))
+        })
         .map(|engine| engine.model().to_string())
 }
 
@@ -115,7 +118,8 @@ fn get_or_build(options: &OcrOptions) -> Result<(Arc<dyn LocalOcr>, bool), OcrEr
     let kinds = candidate_kinds(options.engine);
     let mut engines = cache().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     for kind in kinds {
-        if let Some(engine) = engines.get(&(kind, tier, home.clone(), options.threads)) {
+        let parallel = if *kind == "mnn" { options.mnn_engines() } else { 0 };
+        if let Some(engine) = engines.get(&(kind, tier, home.clone(), options.threads, parallel)) {
             return Ok((Arc::clone(engine), false));
         }
     }
@@ -143,7 +147,8 @@ fn get_or_build(options: &OcrOptions) -> Result<(Arc<dyn LocalOcr>, bool), OcrEr
     if engines.len() >= 4 {
         engines.clear();
     }
-    engines.insert((kind, tier, home, options.threads), Arc::clone(&engine));
+    let parallel = if kind == "mnn" { options.mnn_engines() } else { 0 };
+    engines.insert((kind, tier, home, options.threads, parallel), Arc::clone(&engine));
     log::info!("OCR engine: {}", engine.model());
     Ok((engine, true))
 }
@@ -169,7 +174,12 @@ fn build_mnn(options: &OcrOptions, home: &Path) -> Result<Arc<dyn LocalOcr>, Ocr
     #[cfg(feature = "mnn")]
     {
         let paths = models::mnn_paths_for(options.tier, home)?;
-        Ok(Arc::new(crate::ocr::mnn::MnnOcrEngine::new(options.tier, &paths, options.threads)?))
+        Ok(Arc::new(crate::ocr::mnn::MnnOcrEngine::new(
+            options.tier,
+            &paths,
+            options.threads,
+            options.mnn_engines(),
+        )?))
     }
     #[cfg(not(feature = "mnn"))]
     {

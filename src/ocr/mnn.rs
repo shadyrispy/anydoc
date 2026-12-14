@@ -28,6 +28,7 @@ type CreateFn = unsafe extern "C" fn(
     rec: *const c_char,
     dict: *const c_char,
     threads: i32,
+    parallel_engines: i32,
     error_out: *mut *mut c_char,
 ) -> *mut c_void;
 type RecognizeEncodedFn =
@@ -64,7 +65,16 @@ unsafe impl Sync for MnnOcrEngine {}
 
 impl MnnOcrEngine {
     /// Loads the bridge and builds det/rec models for `tier`.
-    pub fn new(tier: Tier, paths: &MnnModelPaths, threads: usize) -> Result<Self, OcrError> {
+    ///
+    /// `parallel_engines` above 1 asks the vendored ocr-rs for that many
+    /// independent single-threaded recognition engines; `threads` stays the
+    /// detection thread count.
+    pub fn new(
+        tier: Tier,
+        paths: &MnnModelPaths,
+        threads: usize,
+        parallel_engines: usize,
+    ) -> Result<Self, OcrError> {
         let library_path = bridge_path().ok_or_else(|| {
             OcrError::Engine(
                 "MNN bridge library libanydoc_mnn.so was not found (set ANYDOC_MNN_LIB)"
@@ -99,9 +109,18 @@ impl MnnOcrEngine {
         let rec = path_cstring(&paths.rec)?;
         let dict = path_cstring(&paths.dict)?;
         let threads = i32::try_from(threads).unwrap_or(i32::MAX);
+        let parallel_engines = i32::try_from(parallel_engines).unwrap_or(i32::MAX);
         let mut error: *mut c_char = std::ptr::null_mut();
-        let engine =
-            unsafe { create(det.as_ptr(), rec.as_ptr(), dict.as_ptr(), threads, &mut error) };
+        let engine = unsafe {
+            create(
+                det.as_ptr(),
+                rec.as_ptr(),
+                dict.as_ptr(),
+                threads,
+                parallel_engines,
+                &mut error,
+            )
+        };
         if engine.is_null() {
             let message = take_error(error, free_string)
                 .unwrap_or_else(|| "MNN engine construction failed".to_string());
@@ -114,7 +133,11 @@ impl MnnOcrEngine {
             recognize_encoded,
             recognize_rgb,
             engine: Mutex::new(engine),
-            identity: format!("mnn ocr-rs 2.4.1/{tier}"),
+            identity: if parallel_engines > 1 {
+                format!("mnn ocr-rs 2.4.1/{tier}/{parallel_engines}eng")
+            } else {
+                format!("mnn ocr-rs 2.4.1/{tier}")
+            },
         })
     }
 

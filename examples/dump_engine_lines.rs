@@ -20,6 +20,9 @@ fn main() {
     let mut threads = 0usize;
     let mut page_no = 1u32;
     let mut dpi = 150u32;
+    let mut mnn_engines = None;
+    let mut line_dump = false;
+    let mut bench = 0usize;
     let mut path = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -38,6 +41,17 @@ fn main() {
             "--dpi" => {
                 dpi = args.next().expect("--dpi needs a value").parse().expect("dpi number");
             }
+            "--mnn-engines" => {
+                mnn_engines = Some(
+                    args.next().expect("--mnn-engines needs a value").parse().expect("engine count"),
+                );
+            }
+            // Emit `LINE<TAB>index<TAB>text` for tools/eval.py instead of the
+            // human-readable quad table.
+            "--line-dump" => line_dump = true,
+            "--bench" => {
+                bench = args.next().expect("--bench needs a value").parse().expect("iterations");
+            }
             other if path.is_none() => path = Some(other.to_string()),
             other => {
                 page_no = other.parse().expect("page number");
@@ -50,9 +64,58 @@ fn main() {
     options.engine = engine;
     options.tier = tier;
     options.threads = threads;
+    options.mnn_parallel = mnn_engines;
+    let load_started = std::time::Instant::now();
     let engine = ocr::engine::engine_for(&options).expect("engine");
+    let load_ms = load_started.elapsed().as_secs_f64() * 1000.0;
     eprintln!("engine={} tier={} threads={}", engine.model(), tier, threads);
 
+    // Raster page captures skip pdfium entirely.
+    if !path.to_ascii_lowercase().ends_with(".pdf") {
+        let bytes = std::fs::read(&path).expect("read image");
+        if bench > 0 {
+            let mut times = Vec::with_capacity(bench);
+            for _ in 0..bench {
+                let started = std::time::Instant::now();
+                let lines = engine.recognize(&bytes).expect("ocr");
+                assert!(!lines.is_empty(), "page produced no lines");
+                times.push(started.elapsed().as_secs_f64() * 1000.0);
+            }
+            times.sort_by(f64::total_cmp);
+            println!(
+                "BENCH engine={} tier={} iters={} load_ms={:.1} median_ms={:.1} min_ms={:.1} rss_kb={}",
+                engine.model(),
+                tier,
+                bench,
+                load_ms,
+                times[times.len() / 2],
+                times[0],
+                peak_rss_kb(),
+            );
+            return;
+        }
+        let (width, height, lines) =
+            ocr::image::lines_for(engine.as_ref(), std::path::Path::new(&path), &options)
+                .expect("ocr");
+        if line_dump {
+            for (index, line) in lines.iter().enumerate() {
+                println!("LINE\t{index}\t{}", line.text);
+            }
+        } else {
+            println!(
+                "// {} {width}x{height} engine={} lines={}",
+                path,
+                engine.model(),
+                lines.len()
+            );
+            for line in &lines {
+                let [tl, tr, br, _bl] = line.quad;
+                println!("  y={:6.1} | {}", tl[1], line.text);
+                let _ = (tr, br);
+            }
+        }
+        return;
+    }
     let pdfium = Pdfium::load().expect("pdfium");
     let document =
         pdfium.load_document(std::fs::read(&path).expect("read pdf"), None).expect("document");
@@ -67,6 +130,12 @@ fn main() {
         engine.model(),
         lines.len()
     );
+    if line_dump {
+        for (index, line) in lines.iter().enumerate() {
+            println!("LINE\t{index}\t{}", line.text);
+        }
+        return;
+    }
     for line in &lines {
         let [tl, tr, br, _bl] = line.quad;
         println!(
@@ -79,6 +148,20 @@ fn main() {
             line.text
         );
     }
+}
+
+/// Peak resident set size in KiB on Linux (`VmHWM`); 0 elsewhere.
+fn peak_rss_kb() -> u64 {
+    std::fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| {
+            status
+                .lines()
+                .find(|line| line.starts_with("VmHWM:"))
+                .and_then(|line| line.split_whitespace().nth(1).map(str::to_owned))
+        })
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0)
 }
 
 /// BGRA/BGR/Gray → RGB（与 src/ocr/pdf.rs 的 to_rgb 同逻辑，探针独立副本）。

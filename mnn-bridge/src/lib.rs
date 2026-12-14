@@ -67,9 +67,11 @@ pub unsafe extern "C" fn anydoc_mnn_create(
     rec: *const c_char,
     dict: *const c_char,
     threads: i32,
+    parallel_engines: i32,
     error_out: *mut *mut c_char,
 ) -> *mut std::ffi::c_void {
-    let result = catch_unwind(AssertUnwindSafe(|| create_engine(det, rec, dict, threads)));
+    let result =
+        catch_unwind(AssertUnwindSafe(|| create_engine(det, rec, dict, threads, parallel_engines)));
     match result {
         Ok(Ok(handle)) => Box::into_raw(Box::new(handle)) as *mut std::ffi::c_void,
         Ok(Err(message)) => {
@@ -164,6 +166,7 @@ fn create_engine(
     rec: *const c_char,
     dict: *const c_char,
     threads: i32,
+    parallel_engines: i32,
 ) -> Result<Handle, String> {
     let det = read_path(det)?;
     let rec = read_path(rec)?;
@@ -176,7 +179,12 @@ fn create_engine(
     // values validated by the regression run.
     let max_side_len = env_u32("ANYDOC_MNN_MAX_SIDE", 736);
     let box_border = env_u32("ANYDOC_MNN_BOX_BORDER", 0);
-    let enable_batch = env_flag("ANYDOC_MNN_BATCH", true);
+    // Row-parallel engines force one row per forward: batching wide lines is
+    // slower per line and was measured equal-or-worse in accuracy.
+    let parallel_engines = parallel_engines.max(0) as usize;
+    let parallel = parallel_engines > 1;
+    let batch = env_flag("ANYDOC_MNN_BATCH", true);
+    let enable_batch = !parallel && batch;
     let enable_parallel = env_flag("ANYDOC_MNN_PARALLEL", false);
     let precision_mode = match std::env::var("ANYDOC_MNN_PRECISION").as_deref() {
         Ok("low") => PrecisionMode::Low,
@@ -206,8 +214,13 @@ fn create_engine(
             min_score: 0.0,
             punct_min_score: 0.0,
             enable_batch,
+            batch_size: if parallel || !batch { 1 } else { 8 },
             ..Default::default()
         },
+        // Independent per-row engines (vendored ocr-rs patch). Each owns its
+        // interpreter/session and runs with one thread; 0/1 keeps the serial
+        // single-engine path.
+        parallel_engines,
         // Parallel recognition calls one MNN interpreter from rayon workers;
         // MNN is not thread-safe, so keep the pipeline serial by default (MNN
         // itself still uses `thread_count` CPU threads inside each forward).

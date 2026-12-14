@@ -7,12 +7,12 @@ exclude = ["fuzz", "mnn-bridge"]
 
 [package]
 name = "anydoc"
-version = "0.2.8"
+version = "0.2.9"
 edition = "2024"
 # Edition 2024 needs 1.85; zip raises it to 1.88.
 # 版本策略：上游 v0.2.5 之后 fork 自行递增
-#（0.2.8 = serve 协议 v2：raw RGB 分帧 + 并发任务池），
-# deb 打包用 `0.2.8+fork` 标注血缘。
+#（0.2.9 = MNN 默认（ocr-rs 行间并行）+ 目录模式丢行修复；0.2.8 = serve v2），
+# deb 打包用 `0.2.9+fork` 标注血缘。
 rust-version = "1.89"
 description = "Convert documents (doc, docx, odt, rtf, epub, pdf, presentations, spreadsheets, csv) to GitHub-Flavored Markdown"
 license = "MIT"

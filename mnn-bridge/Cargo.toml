@@ -11,10 +11,12 @@ name = "anydoc_mnn"
 crate-type = ["cdylib"]
 
 [dependencies]
-# Exact pin: the FFI wrapper and the `.mnn` conversion tooling were validated
-# together. `mnn-dynamic` makes this library link a self-built libMNN.so; the
-# prebuilt MNN bundled by crates.io is never used (it needs glibc >= 2.32).
-ocr-rs = { version = "=2.4.1", default-features = false, features = ["mnn-dynamic"] }
+# Vendored 2.4.1 with the line-parallel recognition patch (`parallel_engines`).
+# A path dependency keeps the engine reproducible and offline-buildable; the
+# crates.io 2.4.1 lacks the per-engine session/lock split this backend uses.
+# `mnn-dynamic` makes this library link a self-built libMNN.so; the prebuilt
+# MNN bundled by crates.io is never used (it needs glibc >= 2.32).
+ocr-rs = { path = "../third_party/ocr-rs", default-features = false, features = ["mnn-dynamic"] }
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "webp", "tiff", "gif"] }
 # Only for dup/dup2 around MNN calls: MNN prints CPU diagnostics to stdout,
 # which would corrupt anydoc's one-JSON-per-line --serve protocol.

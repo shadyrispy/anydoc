@@ -49,6 +49,14 @@ const MAX_LAYOUT_RUNS: usize = 20_000;
 /// crossing a page break are attached to the page they start on, so per-page
 /// output never duplicates a joined paragraph.
 pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
+    assemble_with(pages, true)
+}
+
+/// Like [`assemble`], with page-furniture stripping switchable. When
+/// `strip_furniture` is false, repeated heads/footers stay inline; the CLI
+/// exposes this as `--keep-furniture` for consumers that prefer duplicates
+/// over any risk of dropped body lines.
+pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, String)> {
     if pages.is_empty() {
         return Vec::new();
     }
@@ -123,7 +131,17 @@ pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
         })
         .collect();
 
-    let layout = layout::reconstruct(&runs);
+    let layout = layout::reconstruct_with(
+        &runs,
+        &layout::LayoutOptions { strip_furniture },
+    );
+    if !layout.furniture.is_empty() {
+        log::info!(
+            "furniture: stripped {} line(s) across {} page(s)",
+            layout.furniture.len(),
+            pages.len()
+        );
+    }
     let gutters = pages
         .iter()
         .zip(&normalized)
@@ -589,6 +607,28 @@ mod tests {
 
     fn page(number: u32, lines: Vec<OcrLine>) -> PageLines {
         PageLines { number, width: 600.0, height: 800.0, lines }
+    }
+
+    #[test]
+    fn keep_furniture_option_leaves_the_running_head_inline() {
+        let pages: Vec<PageLines> = (1..=3)
+            .map(|number| {
+                page(
+                    number,
+                    vec![
+                        line("GJB 9001C-2017", 100.0, 20.0, 300.0, 34.0),
+                        line("正文段落，用于填充页面内容。", 60.0, 100.0, 540.0, 116.0),
+                        line(&format!("{number}"), 280.0, 760.0, 300.0, 774.0),
+                    ],
+                )
+            })
+            .collect();
+        let all: String = assemble_with(&pages, false)
+            .iter()
+            .map(|(_, text)| text.as_str())
+            .collect::<Vec<_>>()
+            .join("\n");
+        assert!(all.contains("GJB 9001C-2017"), "--keep-furniture must keep the head: {all}");
     }
 
     #[test]

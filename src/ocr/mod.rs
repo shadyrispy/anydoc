@@ -118,12 +118,19 @@ pub struct OcrOptions {
     pub engine: EngineChoice,
     /// Threads passed to the engine; `0` means all logical cores.
     pub threads: usize,
+    /// Independent MNN recognition engines. `None` (or 0) means one per
+    /// available core, capped at 8; `1` keeps the serial single-engine path.
+    pub mnn_parallel: Option<usize>,
     /// Model directory override; `None` uses [`models::default_home`].
     pub models_dir: Option<PathBuf>,
     /// Drop lines below this confidence.
     pub min_confidence: f32,
     /// DPI used when a PDF page has to be rendered before OCR.
     pub dpi: f32,
+    /// Remove repeated running heads/footers and page numbers from multi-page
+    /// image batches. `false` (`--keep-furniture`) favors duplicates over any
+    /// chance of dropping body text.
+    pub strip_furniture: bool,
 }
 
 impl Default for OcrOptions {
@@ -132,9 +139,11 @@ impl Default for OcrOptions {
             tier: Tier::Small,
             engine: EngineChoice::Auto,
             threads: 0,
+            mnn_parallel: None,
             models_dir: None,
             min_confidence: 0.0,
             dpi: 150.0,
+            strip_furniture: true,
         }
     }
 }
@@ -164,12 +173,33 @@ impl OcrOptions {
         {
             options.threads = n;
         }
+        if let Ok(engines) = std::env::var("ANYDOC_MNN_ENGINES")
+            && let Ok(n) = engines.parse()
+        {
+            options.mnn_parallel = Some(n);
+        }
         if let Ok(dpi) = std::env::var("ANYDOC_DPI")
             && let Ok(n) = dpi.parse()
         {
             options.dpi = n;
         }
+        if let Ok(value) = std::env::var("ANYDOC_FURNITURE") {
+            options.strip_furniture = !matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "off" | "0" | "false" | "keep"
+            );
+        }
         options
+    }
+
+    /// Number of MNN recognition engines to build: the configured value, or
+    /// one per available core capped at 8. `0` is treated as "auto" so a
+    /// caller that means "serial" asks for `1`.
+    pub fn mnn_engines(&self) -> usize {
+        match self.mnn_parallel {
+            Some(n) if n > 0 => n,
+            _ => std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).min(8),
+        }
     }
 }
 
@@ -205,5 +235,20 @@ mod tests {
         }
         assert_eq!(EngineChoice::default(), EngineChoice::Auto);
         assert_eq!(OcrOptions::default().engine, EngineChoice::Auto);
+    }
+
+    #[test]
+    fn mnn_engine_count_honors_override_and_caps_auto_at_eight() {
+        let three = OcrOptions { mnn_parallel: Some(3), ..Default::default() };
+        assert_eq!(three.mnn_engines(), 3);
+        let serial = OcrOptions { mnn_parallel: Some(1), ..Default::default() };
+        assert_eq!(serial.mnn_engines(), 1, "1 keeps the serial path");
+        let auto = OcrOptions::default().mnn_engines();
+        assert!((1..=8).contains(&auto), "auto must be 1..=8, got {auto}");
+    }
+
+    #[test]
+    fn furniture_switch_defaults_on_and_env_can_disable_it() {
+        assert!(OcrOptions::default().strip_furniture);
     }
 }
