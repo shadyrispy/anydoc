@@ -260,6 +260,11 @@ impl Drop for StdoutToStderr {
     fn drop(&mut self) {
         if self.saved >= 0 {
             unsafe {
+                // MNN's `printf` reaches libc's stdout buffer, not fd 1
+                // directly. Flush while fd 1 still points at stderr, otherwise
+                // a later exit-time flush would print into the caller's
+                // Markdown / NDJSON stream.
+                libc::fflush(std::ptr::null_mut());
                 libc::dup2(self.saved, libc::STDOUT_FILENO);
                 libc::close(self.saved);
             }

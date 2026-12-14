@@ -157,21 +157,31 @@ fn main() -> ExitCode {
     };
 
     if input.is_dir() {
+        // Markdown goes to files; keep stdout for logs only so buffered MNN
+        // diagnostics cannot land in a consumer's pipe.
+        let _silenced = serve::response_writer();
         match serve::run_one(&request) {
             Ok(_) => ExitCode::SUCCESS,
             Err(error) => report_run(error),
         }
     } else if input.is_file() {
         if args.output.is_some() {
+            let _silenced = serve::response_writer();
             match serve::run_one(&request) {
                 Ok(_) => ExitCode::SUCCESS,
                 Err(error) => report_run(error),
             }
         } else {
+            // Redirect fd 1 before the engine loads, then write Markdown
+            // through the saved duplicate; MNN's printf (and its libc buffer
+            // flush) then reaches stderr only.
+            let mut stdout = serve::response_writer();
             let options = serve::options_for(&request);
             match serve::convert_path(&input, &options, !args.text_only) {
                 Ok(markdown) => {
-                    print!("{markdown}");
+                    if std::io::Write::write_all(&mut stdout, markdown.as_bytes()).is_err() {
+                        return ExitCode::from(1);
+                    }
                     ExitCode::SUCCESS
                 }
                 Err(error) => report(error),
