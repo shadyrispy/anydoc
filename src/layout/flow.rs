@@ -43,7 +43,10 @@ fn indent_tol(font_size: f32) -> f32 {
     INDENT_TOL.max(0.6 * font_size)
 }
 /// Vertical gap, as a multiple of the running leading, that separates blocks.
-const BLOCK_GAP_FACTOR: f32 = 1.7;
+/// 1.8 leaves room for block-set Chinese pages whose normal line spacing is
+/// slightly over 2 em (measured 2.12 em on the 883 公告) while still breaking
+/// pages whose only gaps are paragraph spacing (30 pt for 12 pt text = 2.5 em).
+const BLOCK_GAP_FACTOR: f32 = 1.8;
 /// Font-size change (points) that separates blocks.
 const SIZE_BREAK: f32 = 1.5;
 
@@ -221,14 +224,15 @@ struct LeadingEstimate {
 
 impl LeadingEstimate {
     /// Feed a consecutive line pair; returns the leading to judge `gap` by.
-    /// `seed` is the page/column median leading, used as the starting value
-    /// after a page or column break so the first pair is not judged against
-    /// the 1.25-em fallback (block-set Chinese pages run up to 2.1 em).
-    fn observe(&mut self, prev: &Line, cur: &Line, seed: Option<f32>) -> f32 {
+    /// The estimate stays unset until a plausible gap arrives: a page whose
+    /// only gaps are paragraph spacing (e.g. four one-line paragraphs) must
+    /// fall back to the 1.25-em leading instead of adopting that spacing as
+    /// its line rhythm.
+    fn observe(&mut self, prev: &Line, cur: &Line) -> f32 {
         let key = (cur.pages[0], cur.column);
         if self.key != Some(key) {
             self.key = Some(key);
-            self.value = seed;
+            self.value = None;
         }
         let gap = prev.baseline - cur.baseline;
         let fallback = 1.25 * cur.font_size.max(1.0);
@@ -276,7 +280,19 @@ fn is_block_break(
         return true;
     }
     if cur.centered != prev.centered {
-        return true;
+        // A wide CJK title line can miss centered detection while its short
+        // second line passes, so the one-way "uncentered -> centered" pair is
+        // not by itself a title/body break: keep two short lines of the same
+        // size together. The reverse (centered title -> flush body) is real.
+        let short = |line: &Line| line.text.trim().chars().count() * 5 <= capacity * 4;
+        let spurious = cur.centered
+            && !prev.centered
+            && short(prev)
+            && short(cur)
+            && (cur.font_size - prev.font_size).abs() <= SIZE_BREAK;
+        if !spurious {
+            return true;
+        }
     }
     // A trailing hyphen means the previous line stopped mid-word: the
     // strongest possible continuation signal, overriding gap and indent
@@ -320,6 +336,8 @@ fn is_block_break(
     // 无标点结尾的条目都靠这条）。阈值跟随本页/栏的最长行（容量的 80%），
     // 否则每行正好 28 字的正文会被整页拆段。
     if cjk
+        && !prev.centered
+        && !cur.centered
         && prev.text.trim().chars().count() * 5 <= capacity * 4
         && (cur.x0 - prev.x0).abs() <= indent_tol(cur.font_size)
     {
@@ -327,8 +345,11 @@ fn is_block_break(
     }
     // 落款/日期这类右对齐短行：两行都远短于版面容量且起点不同，各自成段。
     // 它们不以句末标点结尾，缩进跳变规则不触发，否则会被拼成
-    // "农业农村部2025年2月9日" 一行。
+    // "农业农村部2025年2月9日" 一行。居中标题（两行标题的第二行）不适用：
+    // 居中行起点随每行长度变化，看起来像"起点不同"。
     if cjk
+        && !prev.centered
+        && !cur.centered
         && prev.text.trim().chars().count() * 2 <= capacity
         && cur.text.trim().chars().count() * 2 <= capacity
         && (cur.x0 - prev.x0).abs() > indent_tol(cur.font_size)
@@ -336,7 +357,7 @@ fn is_block_break(
         return true;
     }
     let baseline_leading = leadings.get(&(cur.pages[0], cur.column)).copied();
-    let expected = leading.observe(prev, cur, baseline_leading);
+    let expected = leading.observe(prev, cur);
     let gap = prev.baseline - cur.baseline;
     // 中文块式排版：段间常常只多 0.3~0.6 行（1.25~1.7×行距），低于通用
     // 1.7 阈值；用中位行距（不含段间距）判定，句末标点 + 明显超过行距即断段。
@@ -1016,6 +1037,83 @@ mod tests {
         assert!(
             blocks.iter().any(|b| b == "农业农村部") && blocks.iter().any(|b| b == "2025年2月9日"),
             "signature and date must not merge: {blocks:?}"
+        );
+    }
+
+    fn make_line(text: &str, x0: f32, baseline: f32, size: f32, centered: bool) -> Line {
+        Line {
+            text: text.to_string(),
+            x0,
+            baseline,
+            indent: 0,
+            font_size: size,
+            bold: false,
+            centered,
+            source: crate::layout::TextSource::TextLayer,
+            column: 0,
+            pages: vec![0],
+        }
+    }
+
+    #[test]
+    fn single_line_paragraphs_with_large_leading_stay_apart() {
+        // rich_text.pdf: four style samples, 30 pt apart for 12 pt text. The
+        // only gaps on the page are paragraph gaps, so the leading estimate
+        // must not adopt 30 pt as the line rhythm.
+        let lines = vec![
+            make_line("Regular body sentence for control.", 72.0, 711.9, 12.0, false),
+            make_line("Bold lead-in text", 72.0, 681.9, 12.0, false),
+            make_line("Italic styled text", 72.0, 651.9, 12.0, false),
+            make_line("Plain tail line.", 72.0, 621.9, 12.0, false),
+        ];
+        let blocks = into_blocks(lines);
+        assert_eq!(blocks.len(), 4, "each styled sample is its own paragraph");
+    }
+
+    #[test]
+    fn centered_two_line_title_stays_one_block() {
+        // gov-caijin: a centered two-line title. Its lines start at different
+        // x (the second is shorter), which must not read as a signature/date
+        // pair; the body after it still starts a new block.
+        let lines = vec![
+            make_line("服务业经营主体贷款贴息政策", 156.0, 675.8, 22.0, true),
+            make_line("支持范围参考", 232.2, 645.8, 22.0, true),
+            make_line(
+                "为指导各地区各相关部门做好服务业经营主体贷款贴息工作现参照",
+                105.6,
+                585.7,
+                15.9,
+                false,
+            ),
+        ];
+        let blocks = into_blocks(lines);
+        assert_eq!(blocks.len(), 2, "title + body: {blocks:?}");
+        let title: String = blocks[0].lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(title, "服务业经营主体贷款贴息政策支持范围参考");
+    }
+
+    #[test]
+    fn wide_title_line_without_a_centered_flag_keeps_its_second_line() {
+        // gov-ndrc-1761: the first title line is long enough that the width
+        // guard does not flag it as centered, while the shorter second line
+        // is flagged. That one-way mismatch must not split the title.
+        let lines = vec![
+            make_line("乡村振兴（和美乡村建设及农村产业融合发展方", 87.6, 655.1, 20.1, false),
+            make_line("向）中央预算内投资专项管理办法", 147.6, 621.1, 20.1, true),
+            make_line(
+                "第一条 为加强和规范乡村振兴（和美乡村建设及农村产业融合",
+                110.8,
+                531.9,
+                15.0,
+                false,
+            ),
+        ];
+        let blocks = into_blocks(lines);
+        assert_eq!(blocks.len(), 2, "title + body: {blocks:?}");
+        let title: String = blocks[0].lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(
+            title,
+            "乡村振兴（和美乡村建设及农村产业融合发展方向）中央预算内投资专项管理办法"
         );
     }
 }

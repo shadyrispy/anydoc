@@ -473,7 +473,7 @@ fn render_band(band: &mut [&OcrLine], height: f32, table_mode: bool) -> Row {
             };
             row.push(separator);
         }
-        row.push_str(&crate::ocr::assemble::normalize_line(&line.text));
+        row.push_str(&crate::ocr::assemble::normalize_for(line.source, &line.text));
         previous_x1 = Some(x_range(line).1);
     }
     // 括号与文字常分属两个 OCR 行对象，行内还原时配对信息不足；带拼接

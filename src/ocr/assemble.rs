@@ -604,9 +604,10 @@ const VERTICAL_RATIO: f32 = 2.5;
 /// Width of a run below which gaps are not word spaces.
 const WORD_GAP_FACTOR: f32 = 0.25;
 
-/// CJK word spacing is rare, but clause headings ("第一章 总则") and form
-/// labels use a wide positional gap. Gaps narrower than this stay glued, so
-/// justified CJK text and digit runs ("第883号") do not grow spaces.
+/// CJK word spacing is rare, but clause headings ("第一章 总则"), form labels
+/// and letter-spaced single-character labels ("一 二 三 四") use a wide
+/// positional gap. Gaps narrower than this stay glued, so justified CJK text
+/// and digit runs ("第883号") do not grow spaces.
 const CJK_GAP_FACTOR: f32 = 0.5;
 
 fn quad_rect(quad: &[[f32; 2]; 4]) -> (f32, f32, f32, f32) {
@@ -628,6 +629,10 @@ struct RunBox {
     rect: (f32, f32, f32, f32),
     height: f32,
     vertical: bool,
+    /// Whether the run's advance axis is vertical (rotated text).
+    vertical_advance: bool,
+    /// Advance direction from the first quad edge; only its sign is used.
+    dir: (f32, f32),
     /// Recognition output is already line-level and must not be fused again:
     /// OCR table cells sharing a baseline are separate fields, and the form
     /// path relies on them staying separate.
@@ -639,12 +644,17 @@ impl RunBox {
         let rect = quad_rect(&line.quad);
         let height = (rect.3 - rect.1).max(1.0);
         let width = (rect.2 - rect.0).max(1.0);
+        // The first quad edge follows the advance direction for OFD text
+        // layers (see `ofd::text::page_lines`). It tells a rotated run from a
+        // horizontal one even when a single square CJK glyph makes the aspect
+        // ratio inconclusive.
+        let dir = (line.quad[1][0] - line.quad[0][0], line.quad[1][1] - line.quad[0][1]);
         Self {
             rect,
             height,
-            // Text-layer frontends emit one box per TextObject; a rotated
-            // glyph box is tall and narrow enough to tell from a wide line.
             vertical: height > VERTICAL_RATIO * width,
+            vertical_advance: dir.1.abs() > dir.0.abs(),
+            dir,
             groupable: line.source == crate::layout::TextSource::TextLayer,
         }
     }
@@ -668,6 +678,53 @@ impl RunBox {
         BASELINE_TOL_FACTOR
             * if self.vertical { (self.rect.2 - self.rect.0).max(1.0) } else { self.height }
     }
+
+    /// Gap from `previous` to `self` along the grouping axis.
+    fn advance_gap(&self, previous: &RunBox) -> f32 {
+        if self.vertical {
+            if self.dir.1 >= 0.0 {
+                self.rect.1 - previous.rect.3
+            } else {
+                previous.rect.1 - self.rect.3
+            }
+        } else if self.dir.0 >= 0.0 {
+            self.rect.0 - previous.rect.2
+        } else {
+            previous.rect.0 - self.rect.2
+        }
+    }
+
+    /// Whether this run and `previous` advance vertically, when they are
+    /// grouped along a horizontal axis (one-char vertical labels in a row).
+    fn rotated_pair(&self, previous: &RunBox) -> bool {
+        self.vertical_advance && previous.vertical_advance && !self.vertical
+    }
+}
+
+/// True when at least two bands other than `slot` have a run start/end in
+/// `[lo, hi]`: a column boundary supported by other rows.
+fn edge_between(edges: &[(f32, usize)], lo: f32, hi: f32, slot: usize) -> bool {
+    let start = edges.partition_point(|edge| edge.0 < lo);
+    let mut bands = 0usize;
+    let mut first = usize::MAX;
+    for &(x, band) in &edges[start..] {
+        if x > hi {
+            break;
+        }
+        if band == slot {
+            continue;
+        }
+        if first == usize::MAX {
+            first = band;
+            bands = 1;
+        } else if band != first {
+            bands += 1;
+        }
+        if bands >= 2 {
+            return true;
+        }
+    }
+    false
 }
 
 /// Groups runs into visual lines. Returns input indices per line, sorted in
@@ -695,10 +752,43 @@ pub(crate) fn group_runs(lines: &[OcrLine]) -> Vec<Vec<usize>> {
             None => slots.push((run.vertical, run.baseline(), run.tolerance(), vec![index])),
         }
     }
+    // Column edges: run start/end positions shared by at least two other
+    // bands. Table headers often use a gap narrower than a gutter between
+    // cells ("金额" / "税率/征收率" 4 mm apart with 3.2 mm text), which the
+    // gap threshold alone would fuse; data rows starting/ending at the same
+    // x are the evidence that a column boundary sits inside that gap.
+    let mut edges: Vec<(f32, usize)> = Vec::new();
+    for (slot_index, (_, _, _, members)) in slots.iter().enumerate() {
+        for &index in members {
+            let run = &boxes[index];
+            if !run.groupable {
+                continue;
+            }
+            let (start, end) =
+                if run.vertical { (run.rect.1, run.rect.3) } else { (run.rect.0, run.rect.2) };
+            edges.push((start, slot_index));
+            edges.push((end, slot_index));
+        }
+    }
+    edges.sort_by(|a, b| a.0.total_cmp(&b.0));
+    // Column evidence is for table/form pages, where most visual rows hold
+    // several cells. A prose page has one run per line (plus a heading split
+    // into "第X条" + text), so its repeated x positions are indents, not
+    // column boundaries; applying the rule there splits paragraphs.
+    let multi_run_rows = slots.iter().filter(|slot| slot.3.len() >= 2).count();
+    let use_edges = multi_run_rows * 2 >= slots.len().max(1);
     let mut out = Vec::with_capacity(boxes.len());
-    for (_, _, _, mut indices) in slots {
+    for (slot_index, slot) in slots.iter_mut().enumerate() {
+        let mut indices = std::mem::take(&mut slot.3);
+        let axis_vertical = boxes[indices[0]].vertical;
+        let dir = boxes[indices[0]].dir;
+        let forward = if axis_vertical { dir.1 >= 0.0 } else { dir.0 >= 0.0 };
         indices.sort_by(|a, b| {
-            boxes[*a].start().partial_cmp(&boxes[*b].start()).unwrap_or(std::cmp::Ordering::Equal)
+            let order = boxes[*a]
+                .start()
+                .partial_cmp(&boxes[*b].start())
+                .unwrap_or(std::cmp::Ordering::Equal);
+            if forward { order } else { order.reverse() }
         });
         let mut heights: Vec<f32> = indices.iter().map(|i| boxes[*i].height).collect();
         heights.sort_by(f32::total_cmp);
@@ -707,8 +797,16 @@ pub(crate) fn group_runs(lines: &[OcrLine]) -> Vec<Vec<usize>> {
         let mut segment: Vec<usize> = Vec::new();
         for index in indices {
             if let Some(previous) = segment.last() {
-                let gap = boxes[index].start() - boxes[*previous].end();
-                if gap > threshold {
+                let gap = boxes[index].advance_gap(&boxes[*previous]);
+                let column_edge = use_edges
+                    && gap > 0.5 * line_height
+                    && edge_between(
+                        &edges,
+                        boxes[*previous].end() - 0.25 * line_height,
+                        boxes[index].start() + 0.25 * line_height,
+                        slot_index,
+                    );
+                if gap > threshold || column_edge {
                     out.push(std::mem::take(&mut segment));
                 }
             }
@@ -748,13 +846,16 @@ fn merge_segment(lines: &[OcrLine], segment: &[usize]) -> OcrLine {
         y0 = y0.min(box_.rect.1);
         x1 = x1.max(box_.rect.2);
         y1 = y1.max(box_.rect.3);
+        // Authored spacing inside a text layer is kept (a whole run from an
+        // OFD TextCode may contain intentional spaces); spacing *between*
+        // runs is judged by the gap below.
         let part = line.text.trim();
         if part.is_empty() {
             continue;
         }
         if !text.is_empty() {
             let previous = &boxes[position - 1];
-            let gap = box_.start() - previous.end();
+            let gap = box_.advance_gap(previous);
             let height = box_.height.max(previous.height);
             let last = text.chars().next_back().unwrap_or(' ');
             let next = part.chars().next().unwrap_or(' ');
@@ -763,7 +864,17 @@ fn merge_segment(lines: &[OcrLine], segment: &[usize]) -> OcrLine {
             // gap (a clause heading's number, a form label) is real.
             let threshold =
                 if is_cjk(last) || is_cjk(next) { CJK_GAP_FACTOR } else { WORD_GAP_FACTOR };
-            if gap > threshold * height && !last.is_whitespace() && !next.is_whitespace() {
+            if box_.rotated_pair(previous) {
+                // One-character vertical labels side by side are separate
+                // fields, not a word: keep the visual gap.
+                if !last.is_whitespace() && !next.is_whitespace() {
+                    text.push(' ');
+                }
+            } else if !box_.vertical
+                && gap > threshold * height
+                && !last.is_whitespace()
+                && !next.is_whitespace()
+            {
                 text.push(' ');
             }
         }
@@ -904,6 +1015,55 @@ mod tests {
         let left = text.find("存根").unwrap();
         let right = text.find("核准证书").unwrap();
         assert!(left < right, "columns not separated: {text}");
+    }
+
+    fn text_line(text: &str, x0: f32, y0: f32, x1: f32, y1: f32) -> OcrLine {
+        OcrLine {
+            text: text.to_string(),
+            confidence: 0.99,
+            quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+            size: Some((y1 - y0).max(1.0)),
+            source: crate::layout::TextSource::TextLayer,
+        }
+    }
+
+    #[test]
+    fn aligned_columns_split_a_narrow_header_gap() {
+        // 2024 数电专票: the header "金额" and "税率/征收率" are only 4 mm
+        // apart (line height 3.2), narrower than a gutter, but the amount
+        // cells in two other rows end at the same x. That repeated column
+        // edge is what keeps the two header cells apart.
+        let merged = merge_runs(vec![
+            text_line("金 额", 143.0, 53.0, 153.5, 56.2),
+            text_line("税率/征收率", 157.0, 53.0, 180.0, 56.2),
+            text_line("4197.17", 127.5, 56.0, 153.5, 59.2),
+            text_line("6%", 154.0, 56.0, 158.0, 59.2),
+            text_line("¥", 127.5, 90.0, 153.5, 93.2),
+            text_line("251.83", 179.5, 90.0, 205.5, 93.2),
+        ]);
+        assert!(merged.iter().any(|line| line.text == "金 额"), "{merged:?}");
+        assert!(merged.iter().any(|line| line.text == "税率/征收率"), "{merged:?}");
+    }
+
+    #[test]
+    fn rotated_single_char_labels_keep_their_gaps() {
+        // 文字横向-数科: four one-character labels rotated 90°, side by side.
+        // They are separate cells, so the visual gap survives as a space.
+        let label = |text: &str, x: f32| OcrLine {
+            text: text.to_string(),
+            confidence: 0.99,
+            quad: [[x, 103.6], [x, 106.8], [x + 10.4, 106.8], [x + 10.4, 103.6]],
+            size: Some(10.4),
+            source: crate::layout::TextSource::TextLayer,
+        };
+        let merged = merge_runs(vec![
+            label("一", 345.0),
+            label("二", 355.5),
+            label("三", 366.0),
+            label("四", 376.5),
+        ]);
+        assert_eq!(merged.len(), 1);
+        assert_eq!(merged[0].text, "一 二 三 四");
     }
 
     #[test]

@@ -130,6 +130,17 @@ fn char_width_ems(c: char) -> f32 {
         '\u{2014}' => 0.90,
         c if c.is_ascii_uppercase() => 0.62,
         c if c.is_ascii_digit() => 0.50,
+        // CJK and full-width punctuation occupy a full em. The old 0.46
+        // Latin-average estimate made every CJK line look half as wide as it
+        // is: centered titles were not recognized as centered and glyph gaps
+        // looked like word spaces.
+        c if matches!(
+            c as u32,
+            0x3000..=0x303F | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xFF00..=0xFFEF
+        ) =>
+        {
+            1.0
+        }
         _ => 0.46,
     }
 }

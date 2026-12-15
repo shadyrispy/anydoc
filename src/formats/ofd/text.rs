@@ -431,28 +431,34 @@ pub(crate) fn page_lines(boxes: Vec<PosBox>) -> Vec<crate::ocr::OcrLine> {
             continue;
         }
         let line_h = (b.line_h * MM_TO_PT).max(1.0);
-        let (x0, y0, x1, y1) = if b.dir_x.abs() >= b.dir_y.abs() {
+        let quad = if b.dir_x.abs() >= b.dir_y.abs() {
             let (start, end) = (b.x, b.x + b.dir_x.signum() * b.w);
-            (start.min(end) * MM_TO_PT, b.y * MM_TO_PT - line_h, start.max(end) * MM_TO_PT, b.y * MM_TO_PT)
-        } else {
-            let (start, end) = (b.y, b.y + b.dir_y.signum() * b.w);
-            let center = b.x * MM_TO_PT;
-            (
-                center - line_h / 2.0,
-                start.min(end) * MM_TO_PT,
-                center + line_h / 2.0,
-                start.max(end) * MM_TO_PT,
-            )
-        };
-        out.push(crate::ocr::OcrLine {
-            text,
-            confidence: 1.0,
-            quad: [
+            let (x0, x1) = (start.min(end) * MM_TO_PT, start.max(end) * MM_TO_PT);
+            let (y0, y1) = (b.y * MM_TO_PT - line_h, b.y * MM_TO_PT);
+            [
                 [x0 as f32, y0 as f32],
                 [x1 as f32, y0 as f32],
                 [x1 as f32, y1 as f32],
                 [x0 as f32, y1 as f32],
-            ],
+            ]
+        } else {
+            // Vertical run: the first quad edge runs along the advance axis so
+            // shared post-processing can tell vertical text from horizontal
+            // boxes (a single CJK glyph is square, so the aspect ratio cannot).
+            let (start, end) = (b.y * MM_TO_PT, (b.y + b.dir_y.signum() * b.w) * MM_TO_PT);
+            let left = b.x * MM_TO_PT - line_h / 2.0;
+            let right = left + line_h;
+            [
+                [left as f32, start as f32],
+                [left as f32, end as f32],
+                [right as f32, end as f32],
+                [right as f32, start as f32],
+            ]
+        };
+        out.push(crate::ocr::OcrLine {
+            text,
+            confidence: 1.0,
+            quad,
             size: Some(line_h as f32),
             source: crate::layout::TextSource::TextLayer,
         });
