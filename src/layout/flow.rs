@@ -192,24 +192,16 @@ fn robust_capacity(mut counts: Vec<usize>) -> usize {
     counts[(counts.len() * 9 / 10).min(counts.len() - 1)]
 }
 
-/// Median font size per page: the body size the display-heading rule scales
-/// against (a page's 28 pt section labels sit far above its 8–10 pt prose).
-fn page_body_sizes(lines: &[Line]) -> std::collections::HashMap<usize, f32> {
-    use std::collections::HashMap;
-    let mut buckets: HashMap<usize, Vec<f32>> = HashMap::new();
-    for line in lines {
-        if let Some(page) = line.pages.first() {
-            buckets.entry(*page).or_default().push(line.font_size);
-        }
+/// Document body size: the median font size over all lines. Display labels
+/// (20–29 pt section and achievement headings) sit far above the 8–10 pt
+/// prose; a per-page median fails on a page that is mostly display text.
+fn document_body_size(lines: &[Line]) -> f32 {
+    let mut sizes: Vec<f32> = lines.iter().map(|line| line.font_size).collect();
+    if sizes.is_empty() {
+        return 0.0;
     }
-    buckets
-        .into_iter()
-        .map(|(page, mut sizes)| {
-            sizes.sort_by(f32::total_cmp);
-            let size = sizes[sizes.len() / 2];
-            (page, size)
-        })
-        .collect()
+    sizes.sort_by(f32::total_cmp);
+    sizes[sizes.len() / 2]
 }
 
 /// Longest line per page, in characters: a page-wide measure for judging
@@ -240,7 +232,7 @@ pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
     let lefts = body_lefts(&lines);
     let leadings = median_leadings(&lines);
     let capacities = body_capacities(&lines);
-    let body_sizes = page_body_sizes(&lines);
+    let body_size = document_body_size(&lines);
     let page_caps = page_capacities(&lines);
 
     for line in lines {
@@ -254,7 +246,7 @@ pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
                     &lefts,
                     &leadings,
                     &capacities,
-                    &body_sizes,
+                    body_size,
                     &page_caps,
                 )
             }
@@ -321,7 +313,7 @@ fn is_block_break(
     lefts: &std::collections::HashMap<(usize, u8), f32>,
     leadings: &std::collections::HashMap<(usize, u8), f32>,
     capacities: &std::collections::HashMap<(usize, u8), usize>,
-    body_sizes: &std::collections::HashMap<usize, f32>,
+    body_size: f32,
     page_caps: &std::collections::HashMap<usize, usize>,
 ) -> bool {
     // A merged line's last page is where the flow currently stands.
@@ -360,7 +352,6 @@ fn is_block_break(
     // labels are 28 pt stacks each label in its own block, even when the
     // column contains nothing but those labels (the normal capacity-based
     // short-line rule needs a full line to compare against).
-    let body_size = body_sizes.get(&cur.pages[0]).copied().unwrap_or(0.0);
     let page_cap = page_caps.get(&cur.pages[0]).copied().unwrap_or(28);
     let display = body_size > 0.0
         && prev.font_size >= 1.6 * body_size
@@ -437,9 +428,14 @@ fn is_block_break(
     // 时会出现行内短行，那不是段落结束。
     let prev_len = prev.text.trim().chars().count();
     let cur_len = cur.text.trim().chars().count();
+    // Display-size labels ("人脸检测-对齐-识别-属性", product names) introduce
+    // the description lines below them and carry no punctuation. They follow
+    // the same rule the 0.2.10/1748 builds applied to every short line.
+    let prev_display = body_size > 0.0 && prev.font_size >= 1.6 * body_size;
     let ends_a_block = ends_terminal(&prev.text)
         || starts_list_item(&prev.text)
         || is_heading_like(&prev.text)
+        || prev_display
         // Form fields and other very short rows carry no punctuation.
         || (prev_len <= 24 && cur_len <= 24);
     if cjk
@@ -1431,6 +1427,69 @@ mod tests {
         let paragraph: String =
             texts.iter().find(|text| text.starts_with("版版")).cloned().unwrap_or_default();
         assert_eq!(paragraph.chars().count(), 63 + 63 + 36, "prose split: {paragraph}");
+    }
+
+    #[test]
+    fn display_label_then_long_description_starts_a_block() {
+        // intro-数科's achievement pages: a 28 pt label ("人脸检测-…") and
+        // the 29 pt description under it. The description is long, so the
+        // both-short display rule does not apply; the label still ends a block.
+        let mut lines = Vec::new();
+        for i in 0..6 {
+            lines.push(make_line(
+                "公司拥有全场景智能视图大脑核心能力，以基于深度学习技术",
+                130.0,
+                800.0 - i as f32 * 20.0,
+                9.0,
+                false,
+            ));
+        }
+        lines.push(make_line("人脸检测-对齐-识别-属性", 56.7, 597.3, 28.0, false));
+        lines.push(make_line(
+            "2017年、2018年美国国家技术标准局（NIST）非受限条件下人脸识别竞赛IJB-A人脸验证（Verification）、人脸辨认（Identification）双项冠军。",
+            56.7,
+            557.3,
+            29.1,
+            false,
+        ));
+        let texts = block_texts(&into_blocks(lines));
+        assert!(
+            texts.iter().any(|text| text == "人脸检测-对齐-识别-属性"),
+            "label merged with its description: {texts:?}"
+        );
+    }
+
+    #[test]
+    fn product_label_then_same_size_description_starts_a_block() {
+        // Product catalogue: 20 pt product names over 20 pt description
+        // columns; the label is short for the column but not for the both-
+        // short rule.
+        let mut lines = Vec::new();
+        for i in 0..5 {
+            lines.push(make_line(
+                "澎思科技依托自身强大的AI技术储备，深度结合各行业特性，满足各行业",
+                269.3,
+                800.0 - i as f32 * 20.0,
+                9.0,
+                false,
+            ));
+        }
+        lines.push(make_line("智能人脸抓拍识别盒 智能全结构化分析盒", 81.8, 573.9, 20.0, false));
+        for (i, text) in [
+            "内嵌自研人脸识别算法，实现实时高效人脸抓拍识别，支持人证核验",
+            "搭载超大算力AI智能运算平台，实现机非人全结构化智能分析小巧",
+            "便携，可灵活适配多种应用场景。",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            lines.push(make_line(text, 81.8, 541.3 - i as f32 * 24.0, 20.0, false));
+        }
+        let texts = block_texts(&into_blocks(lines));
+        assert!(
+            texts.iter().any(|text| text == "智能人脸抓拍识别盒 智能全结构化分析盒"),
+            "product label merged: {texts:?}"
+        );
     }
 
     #[test]
