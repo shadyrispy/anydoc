@@ -170,14 +170,59 @@ fn median_leadings(lines: &[Line]) -> std::collections::HashMap<(usize, u8), f32
 /// treat every full line as short).
 fn body_capacities(lines: &[Line]) -> std::collections::HashMap<(usize, u8), usize> {
     use std::collections::HashMap;
-    let mut capacities: HashMap<(usize, u8), usize> = HashMap::new();
+    let mut buckets: HashMap<(usize, u8), Vec<usize>> = HashMap::new();
     for line in lines {
-        let key = (line.pages[0], line.column);
-        let count = line.text.trim().chars().count();
-        let slot = capacities.entry(key).or_default();
-        *slot = (*slot).max(count);
+        buckets
+            .entry((line.pages[0], line.column))
+            .or_default()
+            .push(line.text.trim().chars().count());
     }
-    capacities
+    buckets.into_iter().map(|(key, counts)| (key, robust_capacity(counts))).collect()
+}
+
+/// The body's line length: the 90th percentile of the line lengths. One
+/// 127-character code sample cannot define the measure for 60-character prose,
+/// while full prose lines stay above the short-line threshold and list items
+/// stay below it.
+fn robust_capacity(mut counts: Vec<usize>) -> usize {
+    if counts.is_empty() {
+        return 0;
+    }
+    counts.sort_unstable();
+    counts[(counts.len() * 9 / 10).min(counts.len() - 1)]
+}
+
+/// Median font size per page: the body size the display-heading rule scales
+/// against (a page's 28 pt section labels sit far above its 8–10 pt prose).
+fn page_body_sizes(lines: &[Line]) -> std::collections::HashMap<usize, f32> {
+    use std::collections::HashMap;
+    let mut buckets: HashMap<usize, Vec<f32>> = HashMap::new();
+    for line in lines {
+        if let Some(page) = line.pages.first() {
+            buckets.entry(*page).or_default().push(line.font_size);
+        }
+    }
+    buckets
+        .into_iter()
+        .map(|(page, mut sizes)| {
+            sizes.sort_by(f32::total_cmp);
+            let size = sizes[sizes.len() / 2];
+            (page, size)
+        })
+        .collect()
+}
+
+/// Longest line per page, in characters: a page-wide measure for judging
+/// "short" across columns (a column of headings has no full line itself).
+fn page_capacities(lines: &[Line]) -> std::collections::HashMap<usize, usize> {
+    use std::collections::HashMap;
+    let mut buckets: HashMap<usize, Vec<usize>> = HashMap::new();
+    for line in lines {
+        if let Some(page) = line.pages.first() {
+            buckets.entry(*page).or_default().push(line.text.trim().chars().count());
+        }
+    }
+    buckets.into_iter().map(|(page, counts)| (page, robust_capacity(counts))).collect()
 }
 
 pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
@@ -195,11 +240,24 @@ pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
     let lefts = body_lefts(&lines);
     let leadings = median_leadings(&lines);
     let capacities = body_capacities(&lines);
+    let body_sizes = page_body_sizes(&lines);
+    let page_caps = page_capacities(&lines);
 
     for line in lines {
         let start_new = match blocks.last().and_then(|b| b.lines.last()) {
             None => true,
-            Some(prev) => is_block_break(prev, &line, &mut leading, &lefts, &leadings, &capacities),
+            Some(prev) => {
+                is_block_break(
+                    prev,
+                    &line,
+                    &mut leading,
+                    &lefts,
+                    &leadings,
+                    &capacities,
+                    &body_sizes,
+                    &page_caps,
+                )
+            }
         };
         if start_new {
             blocks.push(super::Block { lines: vec![line] });
@@ -228,28 +286,34 @@ impl LeadingEstimate {
     /// only gaps are paragraph spacing (e.g. four one-line paragraphs) must
     /// fall back to the 1.25-em leading instead of adopting that spacing as
     /// its line rhythm.
-    fn observe(&mut self, prev: &Line, cur: &Line) -> f32 {
+    fn observe(&mut self, prev: &Line, cur: &Line, seed: Option<f32>) -> f32 {
         let key = (cur.pages[0], cur.column);
         if self.key != Some(key) {
             self.key = Some(key);
-            self.value = None;
+            self.value = seed;
         }
         let gap = prev.baseline - cur.baseline;
         let fallback = 1.25 * cur.font_size.max(1.0);
-        let current = self.value.unwrap_or(fallback);
-        if gap > 0.0 && gap <= BLOCK_GAP_FACTOR * current {
+        // No normal text sets its lines closer than the em square; a smaller
+        // gap is a superscript, a rule line or a box edge and must not drag
+        // the page's line rhythm down (it made every following line look like
+        // a paragraph gap on some showcase pages).
+        let floor = 0.85 * cur.font_size.max(1.0);
+        let current = self.value.unwrap_or(fallback).max(floor);
+        if gap >= floor && gap <= BLOCK_GAP_FACTOR * current {
             // A plausible in-paragraph gap updates the estimate (smoothed).
             let updated = if self.value.is_some() {
                 0.7 * current + 0.3 * gap
             } else {
                 gap
             };
-            self.value = Some(updated);
+            self.value = Some(updated.max(floor));
         }
-        self.value.unwrap_or(fallback)
+        self.value.unwrap_or(fallback).max(floor)
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn is_block_break(
     prev: &Line,
     cur: &Line,
@@ -257,6 +321,8 @@ fn is_block_break(
     lefts: &std::collections::HashMap<(usize, u8), f32>,
     leadings: &std::collections::HashMap<(usize, u8), f32>,
     capacities: &std::collections::HashMap<(usize, u8), usize>,
+    body_sizes: &std::collections::HashMap<usize, f32>,
+    page_caps: &std::collections::HashMap<usize, usize>,
 ) -> bool {
     // A merged line's last page is where the flow currently stands.
     let prev_page = prev.pages.last().copied().unwrap_or(0);
@@ -265,18 +331,51 @@ fn is_block_break(
     // A wrapping clause line ("第十条 坚持…") also starts with a heading
     // number; only a short, self-contained heading line ends a paragraph.
     let heading_line = is_heading_like(&prev.text)
+        && !is_clause_line(&prev.text)
         && prev.text.trim().chars().count() * 5 <= capacity * 4;
     if !same_flow {
         // Merge across the break only when punctuation + indentation say the
         // paragraph continues.
+        // A short last line (a section label such as "核心优势") does not
+        // wrap into the next column; real wrapped prose lines are full-measure.
+        // Only CJK display labels ("核心优势") are this short; Latin wrapped
+        // lines can legitimately end half-empty at a page foot.
+        let page_cap = page_caps.get(&prev_page).copied().unwrap_or(28);
+        let prev_short = is_cjk(&prev.text)
+            && prev.text.trim().chars().count() * 5 <= page_cap * 4;
+        let year_entry = starts_year(&cur.text) && starts_year(&prev.text);
         let continues = !ends_terminal(&prev.text)
             && !heading_line
+            && !prev_short
+            && !year_entry
             && !cur.centered
             && cur.indent == 0
             && (cur.font_size - prev.font_size).abs() <= 0.7;
         return !continues;
     }
     if (cur.font_size - prev.font_size).abs() > SIZE_BREAK {
+        return true;
+    }
+    // Display-size headings: a page whose body is 8–10 pt but whose section
+    // labels are 28 pt stacks each label in its own block, even when the
+    // column contains nothing but those labels (the normal capacity-based
+    // short-line rule needs a full line to compare against).
+    let body_size = body_sizes.get(&cur.pages[0]).copied().unwrap_or(0.0);
+    let page_cap = page_caps.get(&cur.pages[0]).copied().unwrap_or(28);
+    let display = body_size > 0.0
+        && prev.font_size >= 1.6 * body_size
+        && cur.font_size >= 1.6 * body_size
+        && (cur.font_size - prev.font_size).abs() <= SIZE_BREAK
+        && (cur.x0 - prev.x0).abs() <= indent_tol(cur.font_size)
+        && prev.text.trim().chars().count() * 5 <= page_cap * 4
+        && cur.text.trim().chars().count() * 5 <= page_cap * 4;
+    if display {
+        return true;
+    }
+    // Back-to-back year-led lines are list entries (awards, timeline items).
+    // A prose line that happens to begin with a year inside a citation
+    // ("…2020〕…" / "2016年第45号令）…") follows non-year text and continues.
+    if starts_year(&cur.text) && starts_year(&prev.text) {
         return true;
     }
     if cur.centered != prev.centered {
@@ -333,12 +432,21 @@ fn is_block_break(
     }
     // 短行收尾：中文整行排版下，正文行几乎都排满，明显偏短的行只可能是
     // 段落末行/独立条目/标题——后面紧跟同缩进的行就该断开（标准清单、
-    // 无标点结尾的条目都靠这条）。阈值跟随本页/栏的最长行（容量的 80%），
-    // 否则每行正好 28 字的正文会被整页拆段。
+    // 无标点结尾的条目都靠这条）。只对以句末标点/列表标记/标题收尾的行
+    // 生效：断行遇到不可拆的长 token（"（发改投资规" 后的〔2020〕518号）
+    // 时会出现行内短行，那不是段落结束。
+    let prev_len = prev.text.trim().chars().count();
+    let cur_len = cur.text.trim().chars().count();
+    let ends_a_block = ends_terminal(&prev.text)
+        || starts_list_item(&prev.text)
+        || is_heading_like(&prev.text)
+        // Form fields and other very short rows carry no punctuation.
+        || (prev_len <= 24 && cur_len <= 24);
     if cjk
+        && ends_a_block
         && !prev.centered
         && !cur.centered
-        && prev.text.trim().chars().count() * 5 <= capacity * 4
+        && prev_len * 5 <= capacity * 4
         && (cur.x0 - prev.x0).abs() <= indent_tol(cur.font_size)
     {
         return true;
@@ -347,17 +455,24 @@ fn is_block_break(
     // 它们不以句末标点结尾，缩进跳变规则不触发，否则会被拼成
     // "农业农村部2025年2月9日" 一行。居中标题（两行标题的第二行）不适用：
     // 居中行起点随每行长度变化，看起来像"起点不同"。
+    // "Short" here is absolute: signatures, dates and form labels are at most
+    // a few words. Prose lines are full-measure and must not qualify.
     if cjk
         && !prev.centered
         && !cur.centered
-        && prev.text.trim().chars().count() * 2 <= capacity
-        && cur.text.trim().chars().count() * 2 <= capacity
+        && prev.text.trim().chars().count() <= 24
+        && cur.text.trim().chars().count() <= 24
         && (cur.x0 - prev.x0).abs() > indent_tol(cur.font_size)
     {
         return true;
     }
     let baseline_leading = leadings.get(&(cur.pages[0], cur.column)).copied();
-    let expected = leading.observe(prev, cur);
+    // Seed the running estimate from the median only when that median is a
+    // plausible line rhythm (≤2.2 em). A page of one-line paragraphs has a
+    // median equal to its paragraph spacing (30 pt for 12 pt text = 2.5 em),
+    // which must not be adopted as leading.
+    let seed = baseline_leading.filter(|median| *median <= 2.2 * cur.font_size.max(1.0));
+    let expected = leading.observe(prev, cur, seed);
     let gap = prev.baseline - cur.baseline;
     // 中文块式排版：段间常常只多 0.3~0.6 行（1.25~1.7×行距），低于通用
     // 1.7 阈值；用中位行距（不含段间距）判定，句末标点 + 明显超过行距即断段。
@@ -435,7 +550,7 @@ fn is_heading_like(text: &str) -> bool {
         return false;
     }
     let chars: Vec<char> = t.chars().collect();
-    // "第一章" / "第二节" / "附录 A" / "附件1"
+    // "第一章" / "第二节" / "附录 A" / "附件1" / "第一条 为规范…"
     for prefix in ["第", "附录", "附件"] {
         if t.starts_with(prefix) && t.chars().count() >= 4 {
             return true;
@@ -505,6 +620,53 @@ fn is_heading_like(text: &str) -> bool {
     dots > 0 || digits <= 2
 }
 
+/// Year-led line: four digits followed by 年, a date separator or a space.
+/// Award lists and timelines in brochures start every entry this way.
+fn starts_year(text: &str) -> bool {
+    let t = text.trim_start();
+    let mut chars = t.chars();
+    let digits: String = chars.by_ref().take(4).collect();
+    if digits.len() != 4 || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    matches!(chars.next(), Some('年' | '.' | ' ' | '\u{3000}'))
+}
+
+/// Clause body line: 第X条 / 第X款 / 第X项. It starts a new block, but unlike
+/// a chapter heading it wraps into following lines, so it must not end one.
+fn is_clause_line(text: &str) -> bool {
+    let t = text.trim_start();
+    let mut chars = t.chars();
+    if chars.next() != Some('第') {
+        return false;
+    }
+    let mut saw_number = false;
+    for ch in chars.by_ref() {
+        if ch.is_ascii_digit()
+            || matches!(
+                ch,
+                '一' | '二'
+                    | '三'
+                    | '四'
+                    | '五'
+                    | '六'
+                    | '七'
+                    | '八'
+                    | '九'
+                    | '十'
+                    | '百'
+                    | '千'
+                    | '零'
+            )
+        {
+            saw_number = true;
+            continue;
+        }
+        return saw_number && matches!(ch, '条' | '款' | '项');
+    }
+    false
+}
+
 /// Note lines ("注：", "注1：", "备注：") start their own paragraph.
 fn starts_note(text: &str) -> bool {
     let t = text.trim_start();
@@ -530,6 +692,14 @@ fn starts_list_item(text: &str) -> bool {
     if first.is_ascii_digit() {
         let rest: String = chars.take(2).collect();
         return rest.starts_with(')') || rest.starts_with('.');
+    }
+    // 一、 二、 十一、 (Chinese subdivision numbering)
+    if matches!(
+        first,
+        '一' | '二' | '三' | '四' | '五' | '六' | '七' | '八' | '九' | '十' | '百'
+    ) {
+        let rest: String = chars.take(2).collect();
+        return rest.starts_with('、') || rest.starts_with('．') || rest.starts_with('.');
     }
     if matches!(first, '（' | '(') {
         let rest: String = chars.take(4).collect();
@@ -1040,6 +1210,35 @@ mod tests {
         );
     }
 
+    fn make_line_col(
+        text: &str,
+        x0: f32,
+        baseline: f32,
+        size: f32,
+        column: u8,
+        indent: u8,
+    ) -> Line {
+        Line {
+            text: text.to_string(),
+            x0,
+            baseline,
+            indent,
+            font_size: size,
+            bold: false,
+            centered: false,
+            source: crate::layout::TextSource::TextLayer,
+            column,
+            pages: vec![0],
+        }
+    }
+
+    fn block_texts(blocks: &[super::super::Block]) -> Vec<String> {
+        blocks
+            .iter()
+            .map(|block| block.lines.iter().map(|line| line.text.as_str()).collect())
+            .collect()
+    }
+
     fn make_line(text: &str, x0: f32, baseline: f32, size: f32, centered: bool) -> Line {
         Line {
             text: text.to_string(),
@@ -1115,5 +1314,134 @@ mod tests {
             title,
             "乡村振兴（和美乡村建设及农村产业融合发展方向）中央预算内投资专项管理办法"
         );
+    }
+
+    #[test]
+    fn display_heading_stack_stays_apart() {
+        // intro-数科's "核心优势" column: 28 pt labels in a page whose body is
+        // 9 pt. Each label is its own block even though the column has no full
+        // line for the capacity rule to compare against.
+        let mut lines = Vec::new();
+        for i in 0..5 {
+            lines.push(make_line(
+                "公司拥有全场景智能视图大脑核心能力，以基于深度学习技术",
+                130.0,
+                800.0 - i as f32 * 20.0,
+                9.0,
+                false,
+            ));
+        }
+        for (i, text) in [
+            "核心优势",
+            "全自研、全栈计算机视觉技术",
+            "全系列软硬件产品",
+            "全场景解决方案",
+            "全方位服务能力",
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            lines.push(make_line(text, 202.9, 503.2 - i as f32 * 40.0, 28.0, false));
+        }
+        let texts = block_texts(&into_blocks(lines));
+        for label in [
+            "核心优势",
+            "全自研、全栈计算机视觉技术",
+            "全系列软硬件产品",
+            "全场景解决方案",
+            "全方位服务能力",
+        ] {
+            assert!(texts.iter().any(|text| text == label), "{label} merged: {texts:?}");
+        }
+    }
+
+    #[test]
+    fn section_label_does_not_merge_into_the_next_column() {
+        let mut lines = Vec::new();
+        for i in 0..4 {
+            lines.push(make_line(
+                "公司拥有全场景智能视图大脑核心能力，以基于深度学习技术",
+                130.0,
+                800.0 - i as f32 * 20.0,
+                9.0,
+                false,
+            ));
+        }
+        lines.push(make_line_col("核心优势", 202.9, 503.2, 28.0, 0, 0));
+        lines.push(make_line_col("全自研、全栈计算机视觉技术", 202.9, 463.0, 28.0, 1, 0));
+        let texts = block_texts(&into_blocks(lines));
+        assert!(texts.iter().any(|text| text == "核心优势"));
+        assert!(texts.iter().any(|text| text == "全自研、全栈计算机视觉技术"));
+    }
+
+    #[test]
+    fn year_led_entries_stay_apart() {
+        let lines = vec![
+            make_line("屡次获得AI业界和安防行业的认可", 130.0, 506.0, 24.0, false),
+            make_line("2013年巴塞罗那全球智慧城市博览会决赛奖", 130.9, 470.6, 24.0, false),
+            make_line(
+                "2016年公安行业第一个人脸识别全国科技成果推广项目",
+                130.9,
+                434.6,
+                24.0,
+                false,
+            ),
+            make_line("2018年中国“雪亮工程”、智慧城市建设推荐品牌", 130.9, 398.6, 24.0, false),
+        ];
+        let texts = block_texts(&into_blocks(lines));
+        assert_eq!(texts.len(), 4, "each award entry is its own block: {texts:?}");
+    }
+
+    #[test]
+    fn year_inside_a_citation_does_not_split_its_paragraph() {
+        // gov-ndrc-1761: a cited regulation begins a wrapped line with a
+        // year; it continues the sentence and must not open a block.
+        let lines = vec![
+            make_line(
+                "央预算内投资资金安排方式及项目管理的通知》（发改投资规",
+                80.8,
+                384.8,
+                15.0,
+                false,
+            ),
+            make_line("〔2020〕518号）等有关规定，制定本办法。", 80.8, 355.4, 15.0, false),
+        ];
+        let texts = block_texts(&into_blocks(lines));
+        assert_eq!(texts.len(), 1, "citation continues the sentence: {texts:?}");
+    }
+
+    #[test]
+    fn mixed_density_page_keeps_prose_together() {
+        // A page with 127-char code/dense lines must not make 63-char prose
+        // lines look "short" and start a block at every visual line.
+        let mut lines = Vec::new();
+        for i in 0..6 {
+            lines.push(make_line(
+                &"代".repeat(127),
+                40.0 + i as f32 * 10.0,
+                780.0 - i as f32 * 8.0,
+                8.0,
+                false,
+            ));
+        }
+        lines.push(make_line(&"版".repeat(63), 42.5, 600.0, 8.0, false));
+        lines.push(make_line(&"新".repeat(63), 42.5, 589.8, 8.0, false));
+        lines.push(make_line(&"格".repeat(36), 42.5, 579.6, 8.0, false));
+        let texts = block_texts(&into_blocks(lines));
+        let paragraph: String =
+            texts.iter().find(|text| text.starts_with("版版")).cloned().unwrap_or_default();
+        assert_eq!(paragraph.chars().count(), 63 + 63 + 36, "prose split: {paragraph}");
+    }
+
+    #[test]
+    fn short_form_rows_stay_apart() {
+        // Two short, non-terminal rows of a form (645's 抽样单) are separate
+        // fields even though neither carries sentence punctuation.
+        let lines = vec![
+            make_line("生产批号包装规格", 66.2, 600.0, 12.0, false),
+            make_line("生产日期 年月日 有效期至 年月日", 66.2, 581.1, 12.0, false),
+        ];
+        let texts = block_texts(&into_blocks(lines));
+        assert_eq!(texts.len(), 2, "form rows merged: {texts:?}");
     }
 }
