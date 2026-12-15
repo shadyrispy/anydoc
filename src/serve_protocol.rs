@@ -68,7 +68,7 @@ pub struct PageRequest {
     /// Row stride in bytes; must equal `width * 3` when present.
     #[serde(default)]
     pub stride: Option<u64>,
-    /// Model tier; default `small`.
+    /// Model tier; default `tiny`.
     #[serde(default)]
     pub tier: Option<String>,
     /// Advisory per-request thread count; the server may lower it.
@@ -134,7 +134,7 @@ impl PageRequest {
             ));
         }
         let tier = match self.tier.as_deref() {
-            None => Tier::Small,
+            None => Tier::Tiny,
             Some(value) => Tier::parse(value)
                 .ok_or_else(|| format!("unknown tier `{value}` (tiny|small|medium)"))?,
         };
@@ -195,9 +195,9 @@ mod tests {
     }
 
     #[test]
-    fn defaults_are_small_text() {
+    fn defaults_are_tiny_text() {
         let params = request(4, 4).params().unwrap();
-        assert_eq!(params.tier, Tier::Small);
+        assert_eq!(params.tier, Tier::Tiny);
         assert_eq!(params.want, Want::Text);
         assert_eq!(params.min_confidence, 0.0);
         assert!(params.output.is_none());

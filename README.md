@@ -14,7 +14,8 @@ Built by [Firecrawl](https://firecrawl.dev) to turn any office document into LLM
 > [qppocr](https://crates.io/crates/qppocr) engine (no ONNX Runtime, no network), **OFD** input,
 > document-level assembly (running heads/folios removed, Chinese paragraphs joined across page
 > breaks, bordered tables kept) and `anydoc --serve` (NDJSON worker for a persistent model).
-> Local OCR turns on when models are found (`ANYDOC_MODELS` / `OAR_HOME`, tiers `tiny`/`small`);
+> Local OCR turns on when models are found (`ANYDOC_MODELS` / `OAR_HOME`, tiers `tiny`/`small`;
+> `tiny` is the default, `--ocr-tier small` selects the larger pair);
 > the hosted-OCR options documented below are upstream behaviour and are not used by this
 > fork's CLI. Consumer: [ocrscan](https://github.com/shadyrispy/ocrscan).
 

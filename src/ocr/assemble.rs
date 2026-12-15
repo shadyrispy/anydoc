@@ -74,20 +74,19 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
     let normalized: Vec<Vec<OcrLine>> = pages
         .iter()
         .map(|page| {
-            page.lines
+            let kept: Vec<OcrLine> = page
+                .lines
                 .iter()
                 .filter(|line| !line.text.trim().is_empty())
                 .filter(|line| {
                     line.source != crate::layout::TextSource::Ocr
                         || !is_folio_in_margin(line, page.height)
                 })
-                .map(|line| OcrLine {
-                    text: normalize_for(line.source, &line.text),
-                    confidence: line.confidence,
-                    quad: line.quad,
-                    size: line.size,
-                    source: line.source,
-                })
+                .cloned()
+                .collect();
+            merge_runs(kept)
+                .into_iter()
+                .map(|line| OcrLine { text: normalize_for(line.source, &line.text), ..line })
                 .collect()
         })
         .collect();
@@ -591,6 +590,198 @@ pub(crate) fn normalize_for(source: crate::layout::TextSource, text: &str) -> St
     }
 }
 
+/// Gap, as a multiple of the line height, that separates visual lines on one
+/// baseline. Word and letter spacing stays below it; table cells, two-column
+/// gutters and form fields sit farther apart.
+const RUN_GAP_FACTOR: f32 = 1.5;
+
+/// Baseline tolerance for grouping runs into one visual line.
+const BASELINE_TOL_FACTOR: f32 = 0.45;
+
+/// Height/width ratio above which a run is treated as vertical text.
+const VERTICAL_RATIO: f32 = 2.5;
+
+/// Width of a run below which gaps are not word spaces.
+const WORD_GAP_FACTOR: f32 = 0.25;
+
+/// CJK word spacing is rare, but clause headings ("第一章 总则") and form
+/// labels use a wide positional gap. Gaps narrower than this stay glued, so
+/// justified CJK text and digit runs ("第883号") do not grow spaces.
+const CJK_GAP_FACTOR: f32 = 0.5;
+
+fn quad_rect(quad: &[[f32; 2]; 4]) -> (f32, f32, f32, f32) {
+    let mut x0 = f32::INFINITY;
+    let mut y0 = f32::INFINITY;
+    let mut x1 = f32::NEG_INFINITY;
+    let mut y1 = f32::NEG_INFINITY;
+    for [x, y] in quad {
+        x0 = x0.min(*x);
+        y0 = y0.min(*y);
+        x1 = x1.max(*x);
+        y1 = y1.max(*y);
+    }
+    (x0, y0, x1, y1)
+}
+
+/// One run's geometry while grouping.
+struct RunBox {
+    rect: (f32, f32, f32, f32),
+    height: f32,
+    vertical: bool,
+    /// Recognition output is already line-level and must not be fused again:
+    /// OCR table cells sharing a baseline are separate fields, and the form
+    /// path relies on them staying separate.
+    groupable: bool,
+}
+
+impl RunBox {
+    fn new(line: &OcrLine) -> Self {
+        let rect = quad_rect(&line.quad);
+        let height = (rect.3 - rect.1).max(1.0);
+        let width = (rect.2 - rect.0).max(1.0);
+        Self {
+            rect,
+            height,
+            // Text-layer frontends emit one box per TextObject; a rotated
+            // glyph box is tall and narrow enough to tell from a wide line.
+            vertical: height > VERTICAL_RATIO * width,
+            groupable: line.source == crate::layout::TextSource::TextLayer,
+        }
+    }
+
+    /// Grouping key: the baseline (horizontal) or the vertical baseline's x.
+    fn baseline(&self) -> f32 {
+        if self.vertical { (self.rect.0 + self.rect.2) / 2.0 } else { self.rect.3 }
+    }
+
+    /// Advance-axis start.
+    fn start(&self) -> f32 {
+        if self.vertical { self.rect.1 } else { self.rect.0 }
+    }
+
+    /// Advance-axis end.
+    fn end(&self) -> f32 {
+        if self.vertical { self.rect.3 } else { self.rect.2 }
+    }
+
+    fn tolerance(&self) -> f32 {
+        BASELINE_TOL_FACTOR
+            * if self.vertical { (self.rect.2 - self.rect.0).max(1.0) } else { self.height }
+    }
+}
+
+/// Groups runs into visual lines. Returns input indices per line, sorted in
+/// reading order along the advance axis.
+///
+/// This is the shared frontend post-processing step: OFD text objects, PDF
+/// text items and recognition boxes all enter the layout pipeline as runs and
+/// leave it as lines. PDF's extractor groups text items per page; both paths
+/// use this function for the run stage so the rules stay in one place.
+pub(crate) fn group_runs(lines: &[OcrLine]) -> Vec<Vec<usize>> {
+    let boxes: Vec<RunBox> = lines.iter().map(RunBox::new).collect();
+    let mut slots: Vec<(bool, f32, f32, Vec<usize>)> = Vec::new();
+    for (index, run) in boxes.iter().enumerate() {
+        if !run.groupable {
+            slots.push((run.vertical, f32::NAN, 0.0, vec![index]));
+            continue;
+        }
+        let slot = slots.iter().position(|(vertical, baseline, tolerance, members)| {
+            boxes[members[0]].groupable
+                && *vertical == run.vertical
+                && (run.baseline() - baseline).abs() <= tolerance.max(run.tolerance())
+        });
+        match slot {
+            Some(slot) => slots[slot].3.push(index),
+            None => slots.push((run.vertical, run.baseline(), run.tolerance(), vec![index])),
+        }
+    }
+    let mut out = Vec::with_capacity(boxes.len());
+    for (_, _, _, mut indices) in slots {
+        indices.sort_by(|a, b| {
+            boxes[*a].start().partial_cmp(&boxes[*b].start()).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        let mut heights: Vec<f32> = indices.iter().map(|i| boxes[*i].height).collect();
+        heights.sort_by(f32::total_cmp);
+        let line_height = heights[heights.len() / 2];
+        let threshold = (RUN_GAP_FACTOR * line_height).max(10.0);
+        let mut segment: Vec<usize> = Vec::new();
+        for index in indices {
+            if let Some(previous) = segment.last() {
+                let gap = boxes[index].start() - boxes[*previous].end();
+                if gap > threshold {
+                    out.push(std::mem::take(&mut segment));
+                }
+            }
+            segment.push(index);
+        }
+        if !segment.is_empty() {
+            out.push(segment);
+        }
+    }
+    out
+}
+
+/// Merges runs into visual lines, joining their text.
+pub(crate) fn merge_runs(lines: Vec<OcrLine>) -> Vec<OcrLine> {
+    let groups = group_runs(&lines);
+    groups.into_iter().map(|segment| merge_segment(&lines, &segment)).collect()
+}
+
+/// Joins one visual line's runs: no space for CJK boundaries, one space for a
+/// Latin word gap.
+fn merge_segment(lines: &[OcrLine], segment: &[usize]) -> OcrLine {
+    let boxes: Vec<RunBox> = segment.iter().map(|&i| RunBox::new(&lines[i])).collect();
+    let first = &lines[segment[0]];
+    let mut text = String::new();
+    let mut confidence = f32::INFINITY;
+    let mut sizes: Vec<f32> = Vec::new();
+    let (mut x0, mut y0, mut x1, mut y1) =
+        (f32::INFINITY, f32::INFINITY, f32::NEG_INFINITY, f32::NEG_INFINITY);
+    for (position, &index) in segment.iter().enumerate() {
+        let line = &lines[index];
+        let box_ = &boxes[position];
+        confidence = confidence.min(line.confidence);
+        if let Some(size) = line.size {
+            sizes.push(size);
+        }
+        x0 = x0.min(box_.rect.0);
+        y0 = y0.min(box_.rect.1);
+        x1 = x1.max(box_.rect.2);
+        y1 = y1.max(box_.rect.3);
+        let part = line.text.trim();
+        if part.is_empty() {
+            continue;
+        }
+        if !text.is_empty() {
+            let previous = &boxes[position - 1];
+            let gap = box_.start() - previous.end();
+            let height = box_.height.max(previous.height);
+            let last = text.chars().next_back().unwrap_or(' ');
+            let next = part.chars().next().unwrap_or(' ');
+            // Text-layer runs carry authored spaces; only a word gap gets one
+            // invented here. CJK line setting has no word spaces, but a wide
+            // gap (a clause heading's number, a form label) is real.
+            let threshold =
+                if is_cjk(last) || is_cjk(next) { CJK_GAP_FACTOR } else { WORD_GAP_FACTOR };
+            if gap > threshold * height && !last.is_whitespace() && !next.is_whitespace() {
+                text.push(' ');
+            }
+        }
+        text.push_str(part);
+    }
+    if text.is_empty() {
+        text = first.text.clone();
+    }
+    sizes.sort_by(f32::total_cmp);
+    OcrLine {
+        text,
+        confidence: if confidence.is_finite() { confidence } else { first.confidence },
+        quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+        size: sizes.get(sizes.len() / 2).copied().or(first.size),
+        source: first.source,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -713,6 +904,47 @@ mod tests {
         let left = text.find("存根").unwrap();
         let right = text.find("核准证书").unwrap();
         assert!(left < right, "columns not separated: {text}");
+    }
+
+    #[test]
+    fn text_layer_runs_on_one_baseline_merge_into_a_line() {
+        let mut runs: Vec<OcrLine> = "为便利渔民使用渔船证书"
+            .chars()
+            .enumerate()
+            .map(|(i, ch)| {
+                let x = 20.0 + i as f32 * 5.0;
+                let mut run = line(&ch.to_string(), x, 100.0, x + 5.0, 105.0);
+                run.size = Some(5.0);
+                run.source = crate::layout::TextSource::TextLayer;
+                run
+            })
+            .collect();
+        let merged = merge_runs(std::mem::take(&mut runs));
+        assert_eq!(merged.len(), 1, "glyph runs must fuse into one line");
+        assert_eq!(merged[0].text, "为便利渔民使用渔船证书");
+        assert!(!merged[0].text.contains(' '), "CJK glyphs take no word spaces");
+    }
+
+    #[test]
+    fn text_layer_columns_and_cells_stay_separate() {
+        let mut left = line("左栏文字", 20.0, 100.0, 60.0, 105.0);
+        left.size = Some(5.0);
+        left.source = crate::layout::TextSource::TextLayer;
+        let mut right = line("右栏文字", 120.0, 100.0, 160.0, 105.0);
+        right.size = Some(5.0);
+        right.source = crate::layout::TextSource::TextLayer;
+        let merged = merge_runs(vec![left, right]);
+        assert_eq!(merged.len(), 2, "a 60 pt gutter is not word spacing");
+    }
+
+    #[test]
+    fn recognition_boxes_stay_line_level() {
+        // OCR table cells share a baseline; fusing them would destroy the
+        // form layout that `text_layout` renders.
+        let left = line("项目名称", 20.0, 100.0, 60.0, 110.0);
+        let right = line("北太平庄", 80.0, 100.0, 120.0, 110.0);
+        let merged = merge_runs(vec![left, right]);
+        assert_eq!(merged.len(), 2);
     }
 
     #[test]

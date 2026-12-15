@@ -294,7 +294,7 @@ pub(crate) fn collect_text_object(t: &TextObject, frame: &Frame, boxes: &mut Vec
                     push_run(
                         run_start,
                         &run,
-                        run_width(run_start, run_end, text_scale, run.chars().count()),
+                        run_width(run_start, run_end, text_scale, &run),
                         origin_x,
                         origin_y,
                         &ctm,
@@ -315,7 +315,7 @@ pub(crate) fn collect_text_object(t: &TextObject, frame: &Frame, boxes: &mut Vec
             push_run(
                 run_start,
                 &run,
-                run_width(run_start, run_end, text_scale, run.chars().count()),
+                run_width(run_start, run_end, text_scale, &run),
                 origin_x,
                 origin_y,
                 &ctm,
@@ -389,17 +389,29 @@ fn push_run(
 /// Estimated advance width of a run, in object space.
 ///
 /// With deltas the distance between the first and last glyph origin is known;
-/// add one glyph step (≈0.5 em) for the last glyph. Without deltas fall back to
-/// a CJK-wide estimate (one em per character).
-fn run_width(start: (f64, f64), end: (f64, f64), size: f64, chars: usize) -> f64 {
+/// add the last glyph's advance — one em for a CJK glyph, half an em for
+/// Latin. Without deltas fall back to a per-character estimate. The width is
+/// what tells the layout where one run ends and the next begins, so a CJK
+/// glyph counted as half an em makes every run boundary look like a word gap.
+fn run_width(start: (f64, f64), end: (f64, f64), size: f64, text: &str) -> f64 {
     let span = (end.0 - start.0).abs();
+    let step = |c: char| {
+        if matches!(
+            c as u32,
+            0x3000..=0x303F | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xFF00..=0xFFEF
+        ) {
+            size
+        } else {
+            size * 0.5
+        }
+    };
     if span > 0.0 {
-        span + size * 0.5
+        span + text.chars().next_back().map(step).unwrap_or(size * 0.5)
     } else {
         // No deltas: the producer relies on glyph advances, which we do not
-        // have without a font. A CJK-wide em per character is the closest
-        // usable bound (and deliberately an over-estimate).
-        size * chars.max(1) as f64
+        // have without a font. One em per CJK glyph, half an em per Latin, is
+        // the closest usable bound.
+        text.chars().map(step).sum::<f64>().max(size)
     }
 }
 

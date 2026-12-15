@@ -150,13 +150,31 @@ fn median_leadings(lines: &[Line]) -> std::collections::HashMap<(usize, u8), f32
     buckets
         .into_iter()
         .filter_map(|(key, mut gaps)| {
-            if gaps.len() < 2 {
+            // Two consecutive gaps cannot tell paragraph gaps from leading.
+            if gaps.len() < 3 {
                 return None;
             }
             gaps.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
             Some((key, gaps[gaps.len() / 2]))
         })
         .collect()
+}
+
+/// Longest visual line per page/column, in characters: the body's line
+/// capacity. A line well below this is a paragraph tail or an item, not a
+/// full prose line, so the short-line break scales with the page's measure
+/// instead of a fixed character count (a 28-character body would otherwise
+/// treat every full line as short).
+fn body_capacities(lines: &[Line]) -> std::collections::HashMap<(usize, u8), usize> {
+    use std::collections::HashMap;
+    let mut capacities: HashMap<(usize, u8), usize> = HashMap::new();
+    for line in lines {
+        let key = (line.pages[0], line.column);
+        let count = line.text.trim().chars().count();
+        let slot = capacities.entry(key).or_default();
+        *slot = (*slot).max(count);
+    }
+    capacities
 }
 
 pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
@@ -173,11 +191,12 @@ pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
     let mut leading = LeadingEstimate::default();
     let lefts = body_lefts(&lines);
     let leadings = median_leadings(&lines);
+    let capacities = body_capacities(&lines);
 
     for line in lines {
         let start_new = match blocks.last().and_then(|b| b.lines.last()) {
             None => true,
-            Some(prev) => is_block_break(prev, &line, &mut leading, &lefts, &leadings),
+            Some(prev) => is_block_break(prev, &line, &mut leading, &lefts, &leadings, &capacities),
         };
         if start_new {
             blocks.push(super::Block { lines: vec![line] });
@@ -202,11 +221,14 @@ struct LeadingEstimate {
 
 impl LeadingEstimate {
     /// Feed a consecutive line pair; returns the leading to judge `gap` by.
-    fn observe(&mut self, prev: &Line, cur: &Line) -> f32 {
+    /// `seed` is the page/column median leading, used as the starting value
+    /// after a page or column break so the first pair is not judged against
+    /// the 1.25-em fallback (block-set Chinese pages run up to 2.1 em).
+    fn observe(&mut self, prev: &Line, cur: &Line, seed: Option<f32>) -> f32 {
         let key = (cur.pages[0], cur.column);
         if self.key != Some(key) {
             self.key = Some(key);
-            self.value = None;
+            self.value = seed;
         }
         let gap = prev.baseline - cur.baseline;
         let fallback = 1.25 * cur.font_size.max(1.0);
@@ -230,15 +252,21 @@ fn is_block_break(
     leading: &mut LeadingEstimate,
     lefts: &std::collections::HashMap<(usize, u8), f32>,
     leadings: &std::collections::HashMap<(usize, u8), f32>,
+    capacities: &std::collections::HashMap<(usize, u8), usize>,
 ) -> bool {
     // A merged line's last page is where the flow currently stands.
     let prev_page = prev.pages.last().copied().unwrap_or(0);
     let same_flow = prev_page == cur.pages[0] && prev.column == cur.column;
+    let capacity = capacities.get(&(cur.pages[0], cur.column)).copied().unwrap_or(28);
+    // A wrapping clause line ("第十条 坚持…") also starts with a heading
+    // number; only a short, self-contained heading line ends a paragraph.
+    let heading_line = is_heading_like(&prev.text)
+        && prev.text.trim().chars().count() * 5 <= capacity * 4;
     if !same_flow {
         // Merge across the break only when punctuation + indentation say the
         // paragraph continues.
         let continues = !ends_terminal(&prev.text)
-            && !is_heading_like(&prev.text)
+            && !heading_line
             && !cur.centered
             && cur.indent == 0
             && (cur.font_size - prev.font_size).abs() <= 0.7;
@@ -274,7 +302,9 @@ fn is_block_break(
     }
     // 标题行（"4.2 标题"、"第一章 …"、"附录 A …"）单独成段：否则标题会和
     // 紧随其后的正文首行粘在一起（标题不以句末标点结尾，任何标点规则都不触发）。
-    if is_heading_like(&cur.text) || is_heading_like(&prev.text) {
+    // 只有**短**的标题行才在它之后断段：条款正文（"第一条 为规范…"）也以
+    // 编号开头，但会排满整行并在下一行续写，不能按标题切开。
+    if is_heading_like(&cur.text) || heading_line {
         return true;
     }
     // 列表项（a) / （1） / ① / -）各自成段。
@@ -287,21 +317,30 @@ fn is_block_break(
     }
     // 短行收尾：中文整行排版下，正文行几乎都排满，明显偏短的行只可能是
     // 段落末行/独立条目/标题——后面紧跟同缩进的行就该断开（标准清单、
-    // 无标点结尾的条目都靠这条）。
+    // 无标点结尾的条目都靠这条）。阈值跟随本页/栏的最长行（容量的 80%），
+    // 否则每行正好 28 字的正文会被整页拆段。
     if cjk
-        && prev.text.chars().count() <= 28
+        && prev.text.trim().chars().count() * 5 <= capacity * 4
         && (cur.x0 - prev.x0).abs() <= indent_tol(cur.font_size)
     {
         return true;
     }
-    let expected = leading.observe(prev, cur);
+    // 落款/日期这类右对齐短行：两行都远短于版面容量且起点不同，各自成段。
+    // 它们不以句末标点结尾，缩进跳变规则不触发，否则会被拼成
+    // "农业农村部2025年2月9日" 一行。
+    if cjk
+        && prev.text.trim().chars().count() * 2 <= capacity
+        && cur.text.trim().chars().count() * 2 <= capacity
+        && (cur.x0 - prev.x0).abs() > indent_tol(cur.font_size)
+    {
+        return true;
+    }
+    let baseline_leading = leadings.get(&(cur.pages[0], cur.column)).copied();
+    let expected = leading.observe(prev, cur, baseline_leading);
     let gap = prev.baseline - cur.baseline;
     // 中文块式排版：段间常常只多 0.3~0.6 行（1.25~1.7×行距），低于通用
     // 1.7 阈值；用中位行距（不含段间距）判定，句末标点 + 明显超过行距即断段。
-    let baseline_leading = leadings
-        .get(&(cur.pages[0], cur.column))
-        .copied()
-        .unwrap_or(expected);
+    let baseline_leading = baseline_leading.unwrap_or(expected);
     if cjk && ends_terminal(&prev.text) && gap > 1.25 * baseline_leading {
         return true;
     }
@@ -411,6 +450,36 @@ fn is_heading_like(text: &str) -> bool {
     // 标题文字可以紧跟编号（"4.1理解组织及其环境"），也可以是空白分隔。
     if !chars[i].is_whitespace() && !is_cjk(&chars[i].to_string()) {
         return false;
+    }
+    if dots == 0 {
+        // 无点编号的标题必须与文字之间有空白（"3 组织环境"），而且空白的
+        // 首字不能是日期/数量单位：正文换行常常以 "1 日起…" "3 月…" 开头，
+        // 那不是标题（本样本的公告正文就被这条误判切断过）。
+        if !chars[i].is_whitespace() {
+            return false;
+        }
+        let unit = chars[i..].iter().find(|c| !c.is_whitespace());
+        if let Some(unit) = unit
+            && matches!(
+                unit,
+                '年' | '月'
+                    | '日'
+                    | '号'
+                    | '时'
+                    | '分'
+                    | '秒'
+                    | '页'
+                    | '条'
+                    | '款'
+                    | '项'
+                    | '章'
+                    | '节'
+                    | '%'
+                    | '％'
+            )
+        {
+            return false;
+        }
     }
     dots > 0 || digits <= 2
 }
@@ -890,4 +959,63 @@ mod tests {
         assert!(!is_heading_like("本标准适用于各类组织。"));
     }
 
+    #[test]
+    fn heading_like_rejects_date_continuations() {
+        // 正文换行常以 "1 日起…" "3 月…" 开头；那是日期的续行，不是标题。
+        assert!(!is_heading_like("1日起，电子证书申领功能模块上线试运行"));
+        assert!(!is_heading_like("1 日起，电子证书申领功能模块上线试运行"));
+        assert!(!is_heading_like("3 月 1 日起施行"));
+        assert!(!is_heading_like("12 号公告"));
+        assert!(is_heading_like("3 组织环境"));
+        assert!(is_heading_like("4.2 术语和定义"));
+    }
+
+    #[test]
+    fn full_width_cjk_lines_are_not_short() {
+        // 每行 28 字的中文正文：旧阈值（<=28 字即短行）会把整页拆成单行段。
+        let runs = vec![
+            run(&"中".repeat(27), 80.0, 700.0, 14.75, 0),
+            run(&"文".repeat(28), 72.0, 668.8, 14.75, 0),
+            run(&"段".repeat(28), 72.0, 637.6, 14.75, 0),
+            run(&"落".repeat(27), 72.0, 606.4, 14.75, 0),
+        ];
+        let layout = reconstruct(&[page(runs)]);
+        assert_eq!(layout.blocks.len(), 1, "one paragraph: {}", layout.text());
+    }
+
+    #[test]
+    fn date_continuation_merges_with_its_paragraph() {
+        let runs = vec![
+            run("个人及其委托人可按规定程序申领和使用电子证书。2025年3月", 80.0, 700.0, 14.75, 0),
+            run("1日起，电子证书申领功能模块上线试运行", 76.2, 668.8, 14.75, 0),
+        ];
+        let layout = reconstruct(&[page(runs)]);
+        assert_eq!(layout.blocks.len(), 1, "date continuation is body text");
+    }
+
+    #[test]
+    fn signature_and_date_stay_separate() {
+        let runs = vec![
+            run(
+                "这是正文第一行，用来给版面定宽，后面还有内容需要继续排版。",
+                80.0,
+                700.0,
+                14.75,
+                0,
+            ),
+            run("特此公告。", 72.0, 660.0, 14.75, 0),
+            run("农业农村部", 354.0, 475.6, 14.75, 0),
+            run("2025年2月9日", 337.0, 444.1, 14.75, 0),
+        ];
+        let layout = reconstruct(&[page(runs)]);
+        let blocks: Vec<String> = layout
+            .blocks
+            .iter()
+            .map(|b| b.lines.iter().map(|l| l.text.as_str()).collect::<String>())
+            .collect();
+        assert!(
+            blocks.iter().any(|b| b == "农业农村部") && blocks.iter().any(|b| b == "2025年2月9日"),
+            "signature and date must not merge: {blocks:?}"
+        );
+    }
 }

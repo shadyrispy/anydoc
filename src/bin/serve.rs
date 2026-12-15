@@ -1034,7 +1034,7 @@ fn handle_raw(raw: RawRequest, config: &ServeConfig) -> Response {
         return Response::failure(id, 2, "missing required field `output`".to_string());
     };
     let tier = match raw.tier.as_deref() {
-        None => Tier::Small,
+        None => Tier::Tiny,
         Some(value) => match Tier::parse(value) {
             Some(tier) => tier,
             None => {

@@ -122,7 +122,7 @@ v2 在同一个流里新增两种请求：
 | `width` / `height` | 是 | 必须 > 0；缺任一项则**不读取帧**并报协议错误 |
 | `pixfmt` | 否 | `rgb8` / `rgb24`（大小写不敏感），默认 `rgb8` |
 | `stride` | 否 | 若给出必须等于 `width*3`，否则报错（读完帧后） |
-| `tier` | 否 | `tiny` / `small` / `medium`，默认 `small` |
+| `tier` | 否 | `tiny` / `small` / `medium`，默认 `tiny` |
 | `threads` | 否 | 建议值；引擎可能下调，实际值见响应 `threads` |
 | `want` | 否 | `text`（默认，逐行纯文本）或 `md`（`text_layout` 渲染） |
 | `output` | 否 | 文件路径；给出时响应带 `out`，不返回 `text` |

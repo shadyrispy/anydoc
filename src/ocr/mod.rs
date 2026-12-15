@@ -136,7 +136,7 @@ pub struct OcrOptions {
 impl Default for OcrOptions {
     fn default() -> Self {
         Self {
-            tier: Tier::Small,
+            tier: Tier::Tiny,
             engine: EngineChoice::Auto,
             threads: 0,
             mnn_parallel: None,

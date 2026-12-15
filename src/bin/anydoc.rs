@@ -26,8 +26,8 @@ struct Args {
     #[arg(short, long)]
     output: Option<PathBuf>,
 
-    /// OCR model tier.
-    #[arg(long, default_value = "small", value_parser = parse_tier)]
+    /// OCR model tier (default tiny; `--ocr-tier small` for the larger pair).
+    #[arg(long, default_value = "tiny", value_parser = parse_tier)]
     ocr_tier: Tier,
 
     /// OCR engine: auto (MNN when available), mnn, or qppocr.

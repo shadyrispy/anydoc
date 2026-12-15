@@ -228,25 +228,40 @@ fn table_page(lines: &[&OcrLine], height: f32) -> bool {
 }
 
 /// 按 y 把行聚成行带（同一水平线上的格/标题与副题）。
-fn row_bands<'a>(lines: &[&'a OcrLine], height: f32) -> Vec<Vec<&'a OcrLine>> {
-    // det 输出顺序不保证按 y 递增，聚带前先排序。
+fn row_bands<'a>(lines: &[&'a OcrLine], _height: f32) -> Vec<Vec<&'a OcrLine>> {
+    // det 输出顺序不保证按 y 递增，聚带前先排序。聚带看行框的纵向重叠：
+    // 文字层的一行可能是多个 run 合并出来的，字号/标点会让上下边界与相邻
+    // 单元格不同；只比顶边会把同一表单行的竖向标签（销/售/方）挤出去。
     let mut rows: Vec<&OcrLine> = lines.to_vec();
     rows.sort_by(|a, b| cmp(y_range(a).0, y_range(b).0));
     let mut bands: Vec<Vec<&OcrLine>> = Vec::new();
     let mut band: Vec<&OcrLine> = Vec::new();
-    let mut previous_y = 0.0;
+    let mut extent = (0.0f32, 0.0f32);
     for line in rows {
-        let y = y_range(line).0;
-        if !band.is_empty() && y > previous_y + 0.5 * height {
+        let range = y_range(line);
+        if !band.is_empty() && !vertical_overlap(range, extent) {
             bands.push(std::mem::take(&mut band));
+            extent = range;
+        } else if band.is_empty() {
+            extent = range;
+        } else {
+            extent = (extent.0.min(range.0), extent.1.max(range.1));
         }
-        previous_y = y;
         band.push(line);
     }
     if !band.is_empty() {
         bands.push(band);
     }
     bands
+}
+
+/// Two vertical ranges belong to the same row band when they overlap by at
+/// least half the shorter box. Tight leading keeps consecutive text lines
+/// apart; a label and the field beside it overlap almost fully.
+fn vertical_overlap(range: (f32, f32), band: (f32, f32)) -> bool {
+    let overlap = range.1.min(band.1) - range.0.max(band.0);
+    let shorter = (range.1 - range.0).min(band.1 - band.0).max(1.0);
+    overlap >= 0.5 * shorter
 }
 
 /// 行带的整体宽度（min x0 到 max x1）。
@@ -277,19 +292,26 @@ struct Row {
 /// Renders one column: rows sorted by y, split into row bands, one line per
 /// band; wrapped lines of the same paragraph are joined into one line.
 fn column_rows(column: &mut [&OcrLine], height: f32, table_mode: bool) -> String {
-    column.sort_by(|a, b| cmp(y0(a), y0(b)).then_with(|| cmp(x0(a), x0(b))));
+    // 行框可能由多个 run 合并而来，顶边会随字号/标点抖动；用纵向重叠聚带，
+    // 同一表单行左侧的竖向标签（销/售/方）与右侧字段才能待在一行。
+    column.sort_by(|a, b| cmp(y_range(a).0, y_range(b).0).then_with(|| cmp(x0(a), x0(b))));
 
     let mut rows: Vec<Row> = Vec::new();
     let mut band: Vec<&OcrLine> = Vec::new();
-    let mut previous_y = 0.0;
+    let mut extent = (0.0f32, 0.0f32);
     for line in column {
-        // A line that starts well below the previous one begins a new band;
+        // A line whose box does not overlap the band starts a new band;
         // otherwise it shares the band (cells, a title with its subtitle).
-        if !band.is_empty() && y0(line) > previous_y + 0.5 * height {
+        let range = y_range(line);
+        if !band.is_empty() && !vertical_overlap(range, extent) {
             let mut finished = std::mem::take(&mut band);
             rows.push(render_band(&mut finished, height, table_mode));
+            extent = range;
+        } else if band.is_empty() {
+            extent = range;
+        } else {
+            extent = (extent.0.min(range.0), extent.1.max(range.1));
         }
-        previous_y = y0(line);
         band.push(line);
     }
     if !band.is_empty() {
@@ -492,11 +514,6 @@ fn y_range(line: &OcrLine) -> (f32, f32) {
     min_max(line.quad.iter().map(|point| point[1]))
 }
 
-/// Top edge of a quad.
-fn y0(line: &OcrLine) -> f32 {
-    y_range(line).0
-}
-
 /// Left edge of a quad.
 fn x0(line: &OcrLine) -> f32 {
     x_range(line).0
@@ -550,6 +567,29 @@ mod tests {
             quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
             size: None,
             source: crate::layout::TextSource::Ocr,
+        }
+    }
+
+    #[test]
+    fn vertical_label_stays_on_its_field_row() {
+        // Invoice form: 销/售/方 are one glyph each, box tops wobble, but the
+        // baselines line up with the fields on their right. Banding by top
+        // edge used to emit 售 and 方 on rows of their own.
+        let lines = vec![
+            line("销", 15.0, 84.0, 24.0, 93.0),
+            line("纳税人识别号：91320115MA202UKD7X", 38.0, 80.0, 150.0, 89.0),
+            line("售", 15.0, 99.0, 24.0, 108.0),
+            line("地址、电话：兰溪市丹溪大道1055号", 38.0, 95.0, 180.0, 104.0),
+            line("方", 15.0, 114.0, 24.0, 123.0),
+            line("开户行及账号：中国邮政储蓄银行兰溪分行", 38.0, 110.0, 180.0, 119.0),
+        ];
+        let md = to_markdown(&lines, 210.0, 297.0);
+        for (label, field) in [("销", "纳税人识别号"), ("售", "地址、电话"), ("方", "开户行及账号")]
+        {
+            assert!(
+                md.lines().any(|row| row.contains(label) && row.contains(field)),
+                "{label} not on the {field} row: {md:?}"
+            );
         }
     }
 

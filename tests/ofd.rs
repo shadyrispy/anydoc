@@ -82,6 +82,78 @@ fn converts_minimal_ofd_to_markdown() {
 
 const DOT_PNG: &[u8] = include_bytes!("fixture-src/dot.png");
 
+/// A text-type OFD shaped like a real government announcement: every glyph is
+/// its own `TextObject` (as the 883 公告 producer emits), three full-width
+/// lines form one paragraph, and a second paragraph follows after a blank
+/// line. Synthetic and generated in-code, so no binary fixture is committed.
+fn glyph_per_object_ofd() -> Vec<u8> {
+    let ofd_xml = format!(
+        r#"<ofd:OFD xmlns:ofd="{OFD_NS}" DocType="OFD" Version="1.0">
+           <ofd:DocBody>
+             <ofd:DocInfo><ofd:DocID>doc-glyphs</ofd:DocID></ofd:DocInfo>
+             <ofd:DocRoot>Doc_0/Document.xml</ofd:DocRoot>
+           </ofd:DocBody>
+         </ofd:OFD>"#
+    );
+    let document_xml = format!(
+        r#"<ofd:Document xmlns:ofd="{OFD_NS}" Version="1.0">
+             <ofd:CommonData>
+               <ofd:MaxUnitID>999</ofd:MaxUnitID>
+               <ofd:PageArea><ofd:PhysicalBox>0 0 210 297</ofd:PhysicalBox></ofd:PageArea>
+             </ofd:CommonData>
+             <ofd:Pages>
+               <ofd:Page ID="1" BaseLoc="Pages/Page_0.xml"/>
+             </ofd:Pages>
+           </ofd:Document>"#
+    );
+    let lines = [
+        (25.0, 50.0, "这是第一段的第一行正文内容需要写满整行才能触发段落合并逻辑"),
+        (20.0, 62.0, "这是第一段的第二行正文内容同样写满整行继续说明有关事项如下"),
+        (20.0, 74.0, "段落到此结束。"),
+        (25.0, 96.0, "这是第二段的文字。"),
+    ];
+    let mut objects = String::new();
+    let mut id = 0;
+    for (x0, y, text) in lines {
+        for (i, ch) in text.chars().enumerate() {
+            id += 1;
+            objects.push_str(&format!(
+                r#"<ofd:TextObject ID="{id}" Boundary="{x} {y} 5 5" CTM="1 0 0 1 0 0"
+                                   Font="1" Size="5">
+                     <ofd:TextCode X="0" Y="0">0\000c{ch}</ofd:TextCode>
+                   </ofd:TextObject>"#,
+                x = x0 + i as f64 * 5.0
+            ));
+        }
+    }
+    let page_xml = format!(
+        r#"<ofd:Page xmlns:ofd="{OFD_NS}">
+             <ofd:Content><ofd:Layer ID="1">{objects}</ofd:Layer></ofd:Content>
+           </ofd:Page>"#
+    );
+    zip_of(&[
+        ("OFD.xml", ofd_xml.as_bytes()),
+        ("Doc_0/Document.xml", document_xml.as_bytes()),
+        ("Doc_0/Pages/Page_0.xml", page_xml.as_bytes()),
+    ])
+}
+
+#[test]
+fn glyph_runs_merge_into_paragraphs() {
+    let md = to_markdown_bytes(&glyph_per_object_ofd(), Some(Format::Ofd)).expect("conversion");
+    // No spaces were authored: glyph-sized runs must fuse without inventing
+    // word spaces, and the three wrapped lines must form one paragraph.
+    let paragraph = "这是第一段的第一行正文内容需要写满整行才能触发段落合并逻辑\
+                     这是第一段的第二行正文内容同样写满整行继续说明有关事项如下\
+                     段落到此结束。";
+    assert!(md.contains(paragraph), "paragraph not rejoined: {md}");
+    assert!(
+        md.contains("段落到此结束。\n\n这是第二段的文字。"),
+        "paragraphs must be separated by one blank line: {md}"
+    );
+    assert!(!md.contains("说明有关事项如下\n"), "wrapped line became its own paragraph: {md}");
+}
+
 /// A two-page OFD: page 0 is text, page 1 is one image resolved through that
 /// page's own resource file (`<PageRes>` -> `Res` -> `MultiMedias`).
 fn text_and_image_ofd() -> Vec<u8> {

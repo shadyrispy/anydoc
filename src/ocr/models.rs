@@ -9,9 +9,9 @@ use std::path::{Path, PathBuf};
 /// Model tier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tier {
-    /// Smallest detection + recognition pair.
+    /// Smallest detection + recognition pair; the default tier.
     Tiny,
-    /// Default tier.
+    /// Larger pair.
     Small,
     /// Largest pair.
     Medium,

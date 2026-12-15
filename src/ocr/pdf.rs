@@ -457,22 +457,28 @@ fn text_lines(items: Vec<pdf_inspector::TextItem>, page_height: f32) -> Vec<crat
         // gutter into one run (two-column pages read as one line). Split a
         // line into runs wherever the horizontal gap is far wider than a
         // space, so the column/paragraph logic downstream sees the gutter.
+        // The run→line rules live in one place for every frontend:
+        // `assemble::group_runs` (also used by OFD and recognition output).
         let mut items = line.items.clone();
         items.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
-        let mut heights: Vec<f32> = items.iter().map(|item| item.height.max(1.0)).collect();
-        heights.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        let height = heights.get(heights.len() / 2).copied().unwrap_or(12.0);
-        let threshold = (1.5 * height).max(10.0);
-        let mut segment: Vec<pdf_inspector::TextItem> = Vec::new();
-        for item in items {
-            if let Some(previous) = segment.last()
-                && item.x - (previous.x + previous.width) > threshold
-            {
-                push_text_line(&mut out, std::mem::take(&mut segment), &line, page_height);
-            }
-            segment.push(item);
-        }
-        if !segment.is_empty() {
+        let runs: Vec<crate::ocr::OcrLine> = items
+            .iter()
+            .map(|item| crate::ocr::OcrLine {
+                text: item.text.clone(),
+                confidence: 1.0,
+                quad: [
+                    [item.x, page_height - (item.y + item.height)],
+                    [item.x + item.width, page_height - (item.y + item.height)],
+                    [item.x + item.width, page_height - item.y],
+                    [item.x, page_height - item.y],
+                ],
+                size: Some(item.height.max(1.0)),
+                source: crate::layout::TextSource::TextLayer,
+            })
+            .collect();
+        for segment in crate::ocr::assemble::group_runs(&runs) {
+            let segment: Vec<pdf_inspector::TextItem> =
+                segment.into_iter().map(|index| items[index].clone()).collect();
             push_text_line(&mut out, segment, &line, page_height);
         }
     }
@@ -615,6 +621,50 @@ fn to_rgb(pixels: &[u8], stride: usize, width: u32, height: u32, format: PixelFo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn item(text: &str, x: f32, width: f32, y: f32) -> pdf_inspector::TextItem {
+        pdf_inspector::TextItem {
+            text: text.to_string(),
+            x,
+            y,
+            width,
+            height: 10.0,
+            font: "F1".to_string(),
+            font_size: 10.0,
+            page: 1,
+            is_bold: false,
+            is_italic: false,
+            is_underline: false,
+            is_strikeout: false,
+            item_type: pdf_inspector::types::ItemType::Text,
+            mcid: None,
+        }
+    }
+
+    #[test]
+    fn text_layer_items_on_one_baseline_form_a_line() {
+        // The shared run→line grouper (also used by OFD text objects) must
+        // keep PDF prose in one line, not item-sized fragments.
+        let lines = text_lines(
+            vec![item("正文第一行", 10.0, 60.0, 700.0), item("继续", 70.0, 20.0, 700.0)],
+            800.0,
+        );
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].text, "正文第一行继续");
+    }
+
+    #[test]
+    fn text_layer_gutter_splits_runs() {
+        // Two columns on one baseline: the shared grouper preserves the
+        // gutter so the downstream column logic still sees two cells.
+        let lines = text_lines(
+            vec![item("左栏", 10.0, 40.0, 700.0), item("右栏", 300.0, 40.0, 700.0)],
+            800.0,
+        );
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].text, "左栏");
+        assert_eq!(lines[1].text, "右栏");
+    }
 
     #[test]
     fn page_break_stitching_joins_body_but_not_tables() {
