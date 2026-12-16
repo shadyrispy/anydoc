@@ -21,7 +21,7 @@ use std::collections::BTreeMap;
 
 use crate::layout::{self, PageRuns, TextRun};
 
-use crate::ocr::{text_layout, OcrLine};
+use crate::ocr::{OcrLine, text_layout};
 
 /// One page of recognized lines, with the page's pixel size.
 #[derive(Debug, Clone)]
@@ -130,10 +130,7 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
         })
         .collect();
 
-    let layout = layout::reconstruct_with(
-        &runs,
-        &layout::LayoutOptions { strip_furniture },
-    );
+    let layout = layout::reconstruct_with(&runs, &layout::LayoutOptions { strip_furniture });
     if !layout.furniture.is_empty() {
         log::info!(
             "furniture: stripped {} line(s) across {} page(s)",
@@ -173,13 +170,12 @@ fn assemble_form(
         .enumerate()
         .map(|(index, (page, lines))| {
             let kept: Vec<OcrLine> = match furniture.get(&index) {
-                Some(drop) => lines.iter().filter(|line| !drop.contains(&line.text)).cloned().collect(),
+                Some(drop) => {
+                    lines.iter().filter(|line| !drop.contains(&line.text)).cloned().collect()
+                }
                 None => lines.clone(),
             };
-            (
-                page.number,
-                text_layout::to_markdown(&kept, page.width, page.height),
-            )
+            (page.number, text_layout::to_markdown(&kept, page.width, page.height))
         })
         .collect()
 }
@@ -188,7 +184,8 @@ fn assemble_form(
 fn assemble_prose(pages: &[PageLines], layout: &layout::Layout) -> Vec<(u32, String)> {
     let mut by_page: BTreeMap<usize, Vec<String>> = BTreeMap::new();
     for block in &layout.blocks {
-        let Some(first) = block.lines.iter().flat_map(|line| line.pages.iter()).min().copied() else {
+        let Some(first) = block.lines.iter().flat_map(|line| line.pages.iter()).min().copied()
+        else {
             continue;
         };
         let text = join_lines(
@@ -208,10 +205,8 @@ fn assemble_prose(pages: &[PageLines], layout: &layout::Layout) -> Vec<(u32, Str
         .iter()
         .enumerate()
         .map(|(index, page)| {
-            let markdown = by_page
-                .remove(&index)
-                .map(|blocks| blocks.join("\n\n"))
-                .unwrap_or_default();
+            let markdown =
+                by_page.remove(&index).map(|blocks| blocks.join("\n\n")).unwrap_or_default();
             (page.number, markdown)
         })
         .collect()
@@ -268,11 +263,10 @@ fn lower_starts_http(t: &str) -> bool {
 /// 页码形态：纯数字、罗马数字（含 Unicode 罗马数字）、第N页/共N页、N/M、
 /// “- N -”、“Page N”。宽容 OCR 变体（空格、短横、点）。
 pub(crate) fn looks_like_folio(text: &str) -> bool {
-    let t: String = text
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '\u{3000}')
-        .collect();
-    let t = t.trim_matches(|c: char| matches!(c, '-' | '—' | '–' | '－' | '·' | '.' | '*' | '_' | '|' | '…'));
+    let t: String = text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').collect();
+    let t = t.trim_matches(|c: char| {
+        matches!(c, '-' | '—' | '–' | '－' | '·' | '.' | '*' | '_' | '|' | '…')
+    });
     if t.is_empty() {
         return false;
     }
@@ -376,8 +370,7 @@ fn normalize_spaces(text: &str) -> String {
                 }
                 // 汉字与数字之间的空格：中文文档的识别器常在"原则上为 5年"
                 // 这类边界插空格，文字层没有；中文语境下数字紧贴汉字。
-                if (is_cjk_char(l) && r.is_ascii_digit())
-                    || (l.is_ascii_digit() && is_cjk_char(r))
+                if (is_cjk_char(l) && r.is_ascii_digit()) || (l.is_ascii_digit() && is_cjk_char(r))
                 {
                     i += 1;
                     continue;
@@ -416,9 +409,7 @@ pub(crate) fn restore_cjk_punct(text: &str) -> String {
             ')' => Some('）'),
             _ => None,
         };
-        let cjk_neighbor = i
-            .checked_sub(1)
-            .is_some_and(|j| is_cjk_char(chars[j]))
+        let cjk_neighbor = i.checked_sub(1).is_some_and(|j| is_cjk_char(chars[j]))
             || chars.get(i + 1).is_some_and(|c| is_cjk_char(*c));
         if ch == '（' && chars.get(i + 1) == Some(&' ') {
             // 全角左括号后的空格同样是识别噪声（“（二） 办理”）。
@@ -485,8 +476,26 @@ fn is_cjk_char(c: char) -> bool {
 fn is_cjk_punct(c: char) -> bool {
     matches!(
         c,
-        '，' | '。' | '、' | '；' | '：' | '！' | '？' | '（' | '）' | '【' | '】'
-            | '《' | '》' | '「' | '」' | '『' | '』' | '“' | '”' | '‘' | '’'
+        '，' | '。'
+            | '、'
+            | '；'
+            | '：'
+            | '！'
+            | '？'
+            | '（'
+            | '）'
+            | '【'
+            | '】'
+            | '《'
+            | '》'
+            | '「'
+            | '」'
+            | '『'
+            | '』'
+            | '“'
+            | '”'
+            | '‘'
+            | '’'
     )
 }
 
@@ -745,7 +754,12 @@ pub(crate) fn group_runs(lines: &[OcrLine]) -> Vec<Vec<usize>> {
         let slot = slots.iter().position(|(vertical, baseline, tolerance, members)| {
             boxes[members[0]].groupable
                 && *vertical == run.vertical
-                && (run.baseline() - baseline).abs() <= tolerance.max(run.tolerance())
+                // The tighter of the two boxes: a tall display run's tolerance
+                // would otherwise pull in the next text rows (a 42 pt title
+                // reaches ±19 pt and swallows the two lines under it), and
+                // every run that joins a slot keeps comparing against the
+                // slot's first run.
+                && (run.baseline() - baseline).abs() <= tolerance.min(run.tolerance()).max(1.0)
         });
         match slot {
             Some(slot) => slots[slot].3.push(index),
@@ -968,10 +982,7 @@ mod tests {
         let all: String = out.iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>().join("\n");
         assert!(!all.contains("GJB 9001C-2017"), "running head kept: {all}");
         assert!(!all.lines().any(|l| l.trim() == "1" || l.trim() == "2"), "folio kept: {all}");
-        assert!(
-            all.contains("特定要求。"),
-            "cross-page paragraph not rejoined: {all}"
-        );
+        assert!(all.contains("特定要求。"), "cross-page paragraph not rejoined: {all}");
         assert_eq!(out.len(), 3);
     }
 
@@ -1043,6 +1054,20 @@ mod tests {
         ]);
         assert!(merged.iter().any(|line| line.text == "金 额"), "{merged:?}");
         assert!(merged.iter().any(|line| line.text == "税率/征收率"), "{merged:?}");
+    }
+
+    #[test]
+    fn tall_display_run_does_not_swallow_the_next_rows() {
+        // testImageNotFound.ofd: the 42 pt banner shares the y-band with the
+        // two body lines below it; the banner's own tolerance (±19 pt) used to
+        // pull both into one visual line.
+        let merged = merge_runs(vec![
+            text_line("矿产资源勘查许可证", 588.8, 185.4, 966.8, 227.4),
+            text_line("应遵守下列规定：", 43.8, 199.3, 155.8, 213.3),
+            text_line("一、探矿权人应在批准的勘查范围内进行勘查活动。", 71.8, 221.3, 463.8, 235.3),
+        ]);
+        assert_eq!(merged.len(), 3, "rows fused by the banner tolerance: {merged:?}");
+        assert_eq!(merged[0].text, "矿产资源勘查许可证");
     }
 
     #[test]

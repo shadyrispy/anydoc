@@ -36,11 +36,12 @@ pub fn to_markdown(lines: &[OcrLine], page_width: f32, page_height: f32) -> Stri
     // 拒掉合计列的缝，产品 B/C 之间的缝又冒出来。页面级判定：多格带 ≥ 3 条
     // 即整页按表格处理——不做栏拆分，行带内以 	 连接、行间不并段。
     // 真双栏正文页的多格带至多一两条（标题+副题、跨栏元素）。
-    let table_mode = table_page(&lines, height);
-
-    let mut blocks: Vec<String> = Vec::new();
     // 表格页不做栏拆分，直接整页单栏（行带渲染）。
-    let split = if table_mode { None } else { gutter(&lines, page_width, page_height) };
+    let gutter_split = gutter(&lines, page_width, page_height);
+    let table_mode = table_page(&lines, height)
+        || (gutter_split.is_none() && gutterless_form_page(&lines, height, page_width));
+    let split = if table_mode { None } else { gutter_split };
+    let mut blocks: Vec<String> = Vec::new();
     match split {
         Some(split) => {
             let mut left: Vec<&OcrLine> = Vec::new();
@@ -83,11 +84,36 @@ pub fn column_split(lines: &[OcrLine], page_width: f32, page_height: f32) -> Opt
         return None;
     }
     // 表格页按行带渲染（见 to_markdown 的 table_mode），仍要走 assemble 的
-    // form 路径——prose 路径的段落合并会把行带重新并段。返回占位中点。
-    if table_page(&lines, median_height(&lines)) {
-        return Some(0.5 * page_width);
+    // form 路径——prose 路径的段落合并会把行带重新并段。没有栏缝的表单页
+    // 也归入这条路径，否则字段会被并成段落。返回占位中点或真实栏缝。
+    let height = median_height(&lines);
+    let split = gutter(&lines, page_width, page_height.max(1.0));
+    let table = table_page(&lines, height)
+        || (split.is_none() && gutterless_form_page(&lines, height, page_width));
+    match split {
+        Some(mid) => Some(mid),
+        None if table => Some(0.5 * page_width),
+        None => None,
     }
-    gutter(&lines, page_width, page_height.max(1.0))
+}
+
+/// 没有栏缝的表单页：≥3 条行带由多个窄格组成（标签+值），且格宽都不超过
+/// 页宽三成——双栏正文的行带单格就占四成页宽，不会满足。
+fn gutterless_form_page(lines: &[&OcrLine], height: f32, page_width: f32) -> bool {
+    let mut rows = 0;
+    for band in row_bands(lines, height) {
+        if band.len() < 2 || !band_has_far_cells(&band, height) {
+            continue;
+        }
+        let limit = 0.3 * page_width.max(1.0);
+        if band.iter().all(|cell| {
+            let (x0, x1) = x_range(cell);
+            x1 - x0 <= limit
+        }) {
+            rows += 1;
+        }
+    }
+    rows >= 3
 }
 
 /// 上限保护：gutter 对每条候选缝隙重扫全部行（O(n²)）。真实页面的文本行
@@ -228,22 +254,65 @@ fn table_page(lines: &[&OcrLine], height: f32) -> bool {
 }
 
 /// 按 y 把行聚成行带（同一水平线上的格/标题与副题）。
-fn row_bands<'a>(lines: &[&'a OcrLine], _height: f32) -> Vec<Vec<&'a OcrLine>> {
-    // det 输出顺序不保证按 y 递增，聚带前先排序。聚带看行框的纵向重叠：
-    // 文字层的一行可能是多个 run 合并出来的，字号/标点会让上下边界与相邻
-    // 单元格不同；只比顶边会把同一表单行的竖向标签（销/售/方）挤出去。
+fn row_bands<'a>(lines: &[&'a OcrLine], height: f32) -> Vec<Vec<&'a OcrLine>> {
+    band_lines(lines, height)
+}
+
+/// 把行聚成行带，按顶边排序、按纵向重叠聚带。
+///
+/// 文字层/检测给出的一行可能是多个 run 合并出来的，字号、标点与上下留白
+/// 都会让框边抖动，所以同字号用"与行带当前范围纵向重叠过半"判定：同一
+/// 表单行左侧的竖向标签（销/售/方）与右侧字段才能同行。
+///
+/// 两个约束防止一串带把无关行串起来：
+/// 1. 行框先按自身字号裁到基线以上（合并出的长值与标签共用基线，包围盒
+///    被高值框拉高，否则会跨进上一行）；
+/// 2. 字号相差很大时改比顶边算重叠：大字号标题的框会盖住旁边正文行的
+///    中部，只有顶边对齐才是同一视觉行的证据。
+fn band_lines<'a>(lines: &[&'a OcrLine], height: f32) -> Vec<Vec<&'a OcrLine>> {
     let mut rows: Vec<&OcrLine> = lines.to_vec();
-    rows.sort_by(|a, b| cmp(y_range(a).0, y_range(b).0));
+    rows.sort_by(|a, b| cmp(y_range(a).0, y_range(b).0).then_with(|| cmp(x0(a), x0(b))));
+    let tolerance = 0.5 * height.max(1.0);
     let mut bands: Vec<Vec<&OcrLine>> = Vec::new();
     let mut band: Vec<&OcrLine> = Vec::new();
     let mut extent = (0.0f32, 0.0f32);
+    let mut anchor_height = 0.0f32;
     for line in rows {
-        let range = y_range(line);
-        if !band.is_empty() && !vertical_overlap(range, extent) {
+        let (top, bottom) = y_range(line);
+        let line_height = (bottom - top).max(1.0);
+        let size = line.size.unwrap_or(line_height).max(1.0);
+        let (x0, x1) = x_range(line);
+        let vertical = line_height > 2.5 * (x1 - x0).max(1.0);
+        // A merged line's box is the union of its runs; the baseline is still
+        // the bottom edge, so cap the box at one font height for banding.
+        let range = if vertical { (top, bottom) } else { ((bottom - size).max(top), bottom) };
+        let starts_new = if band.is_empty() {
+            false
+        } else {
+            let (small, large) = (anchor_height.min(line_height), anchor_height.max(line_height));
+            let overlap = range.1.min(extent.1) - range.0.max(extent.0);
+            if is_single_cjk(line) {
+                // A vertical label is one glyph per box (销/售/方, 购/买/方,
+                // 封/签); its box ends a little above the row baseline, so
+                // allow a smaller overlap and ignore the size-ratio branch.
+                overlap < 0.4 * small
+            } else if large > 1.4 * small {
+                // Big-size pairs: compare tops, not the tall box's body.
+                (range.0 - extent.0).abs() > tolerance
+            } else {
+                // Also require the baselines (box bottoms) to line up: a tall
+                // merged value box centred on the previous row must not slip
+                // in just because its upper half overlaps.
+                overlap < 0.5 * small || (range.1 - extent.1).abs() > 0.5 * line_height
+            }
+        };
+        if starts_new {
             bands.push(std::mem::take(&mut band));
             extent = range;
+            anchor_height = line_height;
         } else if band.is_empty() {
             extent = range;
+            anchor_height = line_height;
         } else {
             extent = (extent.0.min(range.0), extent.1.max(range.1));
         }
@@ -255,13 +324,16 @@ fn row_bands<'a>(lines: &[&'a OcrLine], _height: f32) -> Vec<Vec<&'a OcrLine>> {
     bands
 }
 
-/// Two vertical ranges belong to the same row band when they overlap by at
-/// least half the shorter box. Tight leading keeps consecutive text lines
-/// apart; a label and the field beside it overlap almost fully.
-fn vertical_overlap(range: (f32, f32), band: (f32, f32)) -> bool {
-    let overlap = range.1.min(band.1) - range.0.max(band.0);
-    let shorter = (range.1 - range.0).min(band.1 - band.0).max(1.0);
-    overlap >= 0.5 * shorter
+/// A single CJK glyph, the shape of one cell of a vertical label.
+fn is_single_cjk(line: &OcrLine) -> bool {
+    let mut chars = line.text.trim().chars();
+    match (chars.next(), chars.next()) {
+        (Some(ch), None) => matches!(
+            ch as u32,
+            0x3000..=0x303F | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xFF00..=0xFFEF
+        ),
+        _ => false,
+    }
 }
 
 /// 行带的整体宽度（min x0 到 max x1）。
@@ -292,31 +364,10 @@ struct Row {
 /// Renders one column: rows sorted by y, split into row bands, one line per
 /// band; wrapped lines of the same paragraph are joined into one line.
 fn column_rows(column: &mut [&OcrLine], height: f32, table_mode: bool) -> String {
-    // 行框可能由多个 run 合并而来，顶边会随字号/标点抖动；用纵向重叠聚带，
-    // 同一表单行左侧的竖向标签（销/售/方）与右侧字段才能待在一行。
-    column.sort_by(|a, b| cmp(y_range(a).0, y_range(b).0).then_with(|| cmp(x0(a), x0(b))));
-
-    let mut rows: Vec<Row> = Vec::new();
-    let mut band: Vec<&OcrLine> = Vec::new();
-    let mut extent = (0.0f32, 0.0f32);
-    for line in column {
-        // A line whose box does not overlap the band starts a new band;
-        // otherwise it shares the band (cells, a title with its subtitle).
-        let range = y_range(line);
-        if !band.is_empty() && !vertical_overlap(range, extent) {
-            let mut finished = std::mem::take(&mut band);
-            rows.push(render_band(&mut finished, height, table_mode));
-            extent = range;
-        } else if band.is_empty() {
-            extent = range;
-        } else {
-            extent = (extent.0.min(range.0), extent.1.max(range.1));
-        }
-        band.push(line);
-    }
-    if !band.is_empty() {
-        rows.push(render_band(&mut band, height, table_mode));
-    }
+    let rows: Vec<Row> = band_lines(column, height)
+        .into_iter()
+        .map(|mut band| render_band(&mut band, height, table_mode))
+        .collect();
     if table_mode {
         // 表格页每个行带就是一行数据：竖向重复的窄列（数量/序号）绝不能
         // 按折行续行合并，否则整列会被黏成一行。
@@ -342,14 +393,11 @@ fn join_wrapped_rows(rows: Vec<Row>, height: f32) -> String {
     }
     // 表单页：多行"标签：值"（标签冒号）或含 	 的表格行。这类页面
     // 每行都是独立字段/条目，**不做段落合并**，否则字段会黏成一行。
-    let colon_rows = rows
-        .iter()
-        .filter(|row| row.text.contains('：') || row.text.contains(':'))
-        .count();
+    let colon_rows =
+        rows.iter().filter(|row| row.text.contains('：') || row.text.contains(':')).count();
     // 表单页：表格式 	 行，或 40% 以上的行是"标签：值"字段
     // （GJB 这类正文页虽有注/列表冒号，但占比只有 ~20%，不会误判）。
-    let form_like = rows.iter().any(|row| row.has_tab)
-        || colon_rows * 5 >= rows.len() * 2;
+    let form_like = rows.iter().any(|row| row.has_tab) || colon_rows * 5 >= rows.len() * 2;
     if form_like {
         return rows
             .into_iter()
@@ -386,7 +434,7 @@ fn join_wrapped_rows(rows: Vec<Row>, height: f32) -> String {
             && continuation
             && gap <= 1.2 * height
             && !starts_list_item(&row.text);
-                if joinable {
+        if joinable {
             join_text(&mut acc.text, &row.text);
             // 判据看"上一行"本身的右缘/底缘，而不是整段的最大值：否则
             // 段末短行会被前面满行抬成"满行"，把下一段并进来。
@@ -600,7 +648,13 @@ mod tests {
     #[test]
     fn wrapped_lines_of_one_paragraph_join() {
         let md = layout(vec![
-            line("组织应确定与其宗旨和战略方向相关并影响其实现质量管理体系预期结果的能力的各种外部和", 10.0, 10.0, 90.0, 14.0),
+            line(
+                "组织应确定与其宗旨和战略方向相关并影响其实现质量管理体系预期结果的能力的各种外部和",
+                10.0,
+                10.0,
+                90.0,
+                14.0,
+            ),
             line("内部因素。", 10.0, 15.0, 40.0, 19.0),
         ]);
         assert_eq!(
@@ -623,7 +677,13 @@ mod tests {
     fn hanging_indent_continuation_joins() {
         let md = layout(vec![
             line("前一段正文。", 10.0, 5.0, 30.0, 9.0),
-            line("注2：考虑来自于国际、国内、地区和当地的各种法律法规、技术、竞争、市场、文化、社会和经济环境的因素，", 20.0, 10.0, 90.0, 14.0),
+            line(
+                "注2：考虑来自于国际、国内、地区和当地的各种法律法规、技术、竞争、市场、文化、社会和经济环境的因素，",
+                20.0,
+                10.0,
+                90.0,
+                14.0,
+            ),
             line("有助于理解外部环境。", 30.0, 15.0, 60.0, 19.0),
         ]);
         assert!(!md.contains("因素，\n"), "hanging continuation not joined: {md:?}");
@@ -724,18 +784,94 @@ mod tests {
 
     fn assert_table_rows(md: &str) {
         // 每个月份行必须带上自己的合计值；表头带"合计"。
-        for (row, total) in [("一月", "670"), ("二月", "690"), ("三月", "720"), ("四月", "720"), ("五月", "760"), ("六月", "780")] {
-            let row_line = md.lines().find(|l| l.contains(row)).unwrap_or_else(|| panic!("{row} missing in:\n{md}"));
+        for (row, total) in [
+            ("一月", "670"),
+            ("二月", "690"),
+            ("三月", "720"),
+            ("四月", "720"),
+            ("五月", "760"),
+            ("六月", "780"),
+        ] {
+            let row_line = md
+                .lines()
+                .find(|l| l.contains(row))
+                .unwrap_or_else(|| panic!("{row} missing in:\n{md}"));
             assert!(row_line.contains(total), "{row} 行缺合计 {total}: {row_line}");
         }
         assert!(md.contains("合计"), "表头缺合计列:\n{md}");
         // 表头行带必须完整收齐 5 格，行带不得拦腰截断。
         let header = md.lines().find(|l| l.contains("合计")).unwrap_or_default();
-        assert!(header.contains("产品A") && header.contains("产品B") && header.contains("产品C") && header.contains("月份"), "表头行带不完整: {header}");
+        assert!(
+            header.contains("产品A")
+                && header.contains("产品B")
+                && header.contains("产品C")
+                && header.contains("月份"),
+            "表头行带不完整: {header}"
+        );
         // 拆行 remnants 不允许：单独成行的纯数字
         for l in md.lines() {
             let t = l.trim();
-            assert!(!(t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit())), "纯数字独行: {t}\nmd:\n{md}");
+            assert!(
+                !(t.len() <= 4 && t.chars().all(|c| c.is_ascii_digit())),
+                "纯数字独行: {t}\nmd:\n{md}"
+            );
         }
+    }
+
+    #[test]
+    fn gutterless_form_page_keeps_label_value_rows() {
+        // testPathClip.ofd: a wide title crosses the middle, so no gutter is
+        // found; the page is still a form and must not fall into the prose
+        // pipeline, which would glue the label/value rows into paragraphs.
+        let lines = vec![
+            line("中华人民共和国采矿许可证", 10.0, 45.0, 240.0, 60.0),
+            line("名称", 10.0, 70.0, 60.0, 80.0),
+            line("某某矿业有限公司", 150.0, 70.0, 220.0, 80.0),
+            line("地址", 10.0, 95.0, 60.0, 105.0),
+            line("某某省某某市", 150.0, 95.0, 220.0, 105.0),
+            line("期限", 10.0, 120.0, 60.0, 130.0),
+            line("2022 至 2025", 150.0, 120.0, 220.0, 130.0),
+        ];
+        let md = to_markdown(&lines, 250.0, 200.0);
+        assert!(md.contains("名称\t某某矿业有限公司"), "row not kept: {md:?}");
+        assert!(md.lines().count() <= 5, "form split into paragraphs: {md:?}");
+    }
+
+    #[test]
+    fn same_baseline_title_and_tall_value_band_by_size() {
+        // SignScaleError.ofd: the 6.8 mm invoice title shares its baseline
+        // with the 3 mm date field; top edges line up, so they are one row.
+        // zsbk.ofd: the display title's top sits a line above the right-hand
+        // field that happens to end on the same baseline, so it is not.
+        let title = line("浙江增值税电子普通发票", 67.0, 53.8, 141.8, 73.1);
+        let date = line("开票日期：2022年09月01日", 147.0, 56.6, 190.0, 65.2);
+        let mut all = vec![&title, &date];
+        let bands = band_lines(&all, 8.5);
+        assert!(bands.iter().any(|band| band.len() == 2), "title/date split: {bands:?}");
+
+        let display = line("建筑工程施工许可证", 110.0, 434.8, 317.0, 460.7);
+        let field = line("建设规模", 450.6, 450.7, 500.0, 460.7);
+        all = vec![&display, &field];
+        let bands = band_lines(&all, 10.0);
+        assert!(
+            bands.iter().all(|band| band.len() == 1),
+            "display title joined the field row: {bands:?}"
+        );
+    }
+
+    #[test]
+    fn tall_value_box_does_not_bridge_the_rows_above() {
+        // draw_param_ref.ofd: the 12 pt 纳税人识别号 value box overlaps the
+        // row above once a 9 pt note label widens the band extent; the anchor
+        // box keeps the two rows apart.
+        let name = line("称：ukey测试", 38.3, 296.6, 150.0, 306.5);
+        let note = line("备", 120.3, 304.7, 129.3, 313.7);
+        let tax = line("纳税人识别号：91110101202001201", 38.3, 306.8, 224.2, 320.4);
+        let all = vec![&name, &note, &tax];
+        let bands = band_lines(&all, 9.0);
+        assert!(
+            bands.iter().all(|band| !(band.contains(&&name) && band.contains(&&tax))),
+            "value box bridged rows: {bands:?}"
+        );
     }
 }

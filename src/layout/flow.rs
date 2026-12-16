@@ -51,41 +51,27 @@ const BLOCK_GAP_FACTOR: f32 = 1.8;
 const SIZE_BREAK: f32 = 1.5;
 
 /// Compound prefixes whose hyphen survives joining (cascade step 4).
-const COMPOUND_PREFIXES: &[&str] = &[
-    "self", "non", "cross", "well", "quasi", "anti", "semi", "ex", "half", "all", "co",
-];
+const COMPOUND_PREFIXES: &[&str] =
+    &["self", "non", "cross", "well", "quasi", "anti", "semi", "ex", "half", "all", "co"];
 
 /// Quantize line-start x0 into per-page, per-column indent levels
 /// (level 0 = the leftmost x0 cluster of that page/column).
 pub fn quantize_indents(lines: &mut [Line]) {
-    let mut keys: Vec<(usize, u8)> = lines
-        .iter()
-        .map(|l| (l.pages[0], l.column))
-        .collect::<HashSet<_>>()
-        .into_iter()
-        .collect();
+    let mut keys: Vec<(usize, u8)> =
+        lines.iter().map(|l| (l.pages[0], l.column)).collect::<HashSet<_>>().into_iter().collect();
     keys.sort_unstable();
     for key in keys {
-        let mut xs: Vec<f32> = lines
-            .iter()
-            .filter(|l| (l.pages[0], l.column) == key)
-            .map(|l| l.x0)
-            .collect();
+        let mut xs: Vec<f32> =
+            lines.iter().filter(|l| (l.pages[0], l.column) == key).map(|l| l.x0).collect();
         xs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
         // Tolerance scales with the line height: OCR boxes are in pixels and
         // jitter a few pixels, which the 3.5pt floor alone would split into
         // spurious indent levels.
-        let font: Vec<f32> = lines
-            .iter()
-            .filter(|l| (l.pages[0], l.column) == key)
-            .map(|l| l.font_size)
-            .collect();
+        let font: Vec<f32> =
+            lines.iter().filter(|l| (l.pages[0], l.column) == key).map(|l| l.font_size).collect();
         let mut sorted_font = font.clone();
         sorted_font.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
-        let median_font = sorted_font
-            .get(sorted_font.len() / 2)
-            .copied()
-            .unwrap_or(0.0);
+        let median_font = sorted_font.get(sorted_font.len() / 2).copied().unwrap_or(0.0);
         let tol = indent_tol(median_font);
         // 1-D cluster: a new level starts when the gap exceeds the tolerance.
         let mut levels: Vec<f32> = Vec::new();
@@ -96,10 +82,7 @@ pub fn quantize_indents(lines: &mut [Line]) {
             }
         }
         for line in lines.iter_mut().filter(|l| (l.pages[0], l.column) == key) {
-            let level = levels
-                .iter()
-                .rposition(|&edge| line.x0 >= edge - 0.01)
-                .unwrap_or(0);
+            let level = levels.iter().rposition(|&edge| line.x0 >= edge - 0.01).unwrap_or(0);
             line.indent = level.min(u8::MAX as usize) as u8;
         }
     }
@@ -116,19 +99,13 @@ fn body_lefts(lines: &[Line]) -> std::collections::HashMap<(usize, u8), f32> {
     let mut counts: HashMap<(usize, u8), HashMap<i32, usize>> = HashMap::new();
     for line in lines {
         let key = (line.pages[0], line.column);
-        *counts
-            .entry(key)
-            .or_default()
-            .entry(line.x0.round() as i32)
-            .or_default() += 1;
+        *counts.entry(key).or_default().entry(line.x0.round() as i32).or_default() += 1;
     }
     counts
         .into_iter()
         .map(|(key, buckets)| {
-            let (x, _) = buckets
-                .into_iter()
-                .max_by_key(|(_, count)| *count)
-                .expect("non-empty buckets");
+            let (x, _) =
+                buckets.into_iter().max_by_key(|(_, count)| *count).expect("non-empty buckets");
             (key, x as f32)
         })
         .collect()
@@ -238,18 +215,16 @@ pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
     for line in lines {
         let start_new = match blocks.last().and_then(|b| b.lines.last()) {
             None => true,
-            Some(prev) => {
-                is_block_break(
-                    prev,
-                    &line,
-                    &mut leading,
-                    &lefts,
-                    &leadings,
-                    &capacities,
-                    body_size,
-                    &page_caps,
-                )
-            }
+            Some(prev) => is_block_break(
+                prev,
+                &line,
+                &mut leading,
+                &lefts,
+                &leadings,
+                &capacities,
+                body_size,
+                &page_caps,
+            ),
         };
         if start_new {
             blocks.push(super::Block { lines: vec![line] });
@@ -294,11 +269,7 @@ impl LeadingEstimate {
         let current = self.value.unwrap_or(fallback).max(floor);
         if gap >= floor && gap <= BLOCK_GAP_FACTOR * current {
             // A plausible in-paragraph gap updates the estimate (smoothed).
-            let updated = if self.value.is_some() {
-                0.7 * current + 0.3 * gap
-            } else {
-                gap
-            };
+            let updated = if self.value.is_some() { 0.7 * current + 0.3 * gap } else { gap };
             self.value = Some(updated.max(floor));
         }
         self.value.unwrap_or(fallback).max(floor)
@@ -333,8 +304,7 @@ fn is_block_break(
         // Only CJK display labels ("核心优势") are this short; Latin wrapped
         // lines can legitimately end half-empty at a page foot.
         let page_cap = page_caps.get(&prev_page).copied().unwrap_or(28);
-        let prev_short = is_cjk(&prev.text)
-            && prev.text.trim().chars().count() * 5 <= page_cap * 4;
+        let prev_short = is_cjk(&prev.text) && prev.text.trim().chars().count() * 5 <= page_cap * 4;
         let year_entry = starts_year(&cur.text) && starts_year(&prev.text);
         let continues = !ends_terminal(&prev.text)
             && !heading_line
@@ -399,10 +369,7 @@ fn is_block_break(
     // 中文首行缩进：续行从不缩进，所以句末标点后的缩进行一定是新段落——
     // 相邻的"单行段落"首行 x0 相同，上面的缩进跳变规则抓不到它们。
     let cjk = is_cjk(&prev.text) || is_cjk(&cur.text);
-    let body_left = lefts
-        .get(&(cur.pages[0], cur.column))
-        .copied()
-        .unwrap_or(cur.x0);
+    let body_left = lefts.get(&(cur.pages[0], cur.column)).copied().unwrap_or(cur.x0);
     if cjk && cur.x0 > body_left + indent_tol(cur.font_size) && ends_terminal(&prev.text) {
         return true;
     }
@@ -438,6 +405,11 @@ fn is_block_break(
         || prev_display
         // Form fields and other very short rows carry no punctuation.
         || (prev_len <= 24 && cur_len <= 24);
+    // Capacity is the page's longest line. On a page made only of short form
+    // labels (姓名 / 生日, OCR field boxes) that measure is tiny and would
+    // reject every short line, gluing the fields into one paragraph; a floor
+    // of one normal measure keeps the rule absolute for those pages.
+    let capacity = capacity.max(16);
     if cjk
         && ends_a_block
         && !prev.centered
@@ -669,7 +641,8 @@ fn starts_note(text: &str) -> bool {
     let Some(rest) = t.strip_prefix('注').or_else(|| t.strip_prefix("备注")) else {
         return false;
     };
-    let rest = rest.trim_start_matches(|c: char| c.is_ascii_digit() || ('\u{FF10}'..='\u{FF19}').contains(&c));
+    let rest = rest
+        .trim_start_matches(|c: char| c.is_ascii_digit() || ('\u{FF10}'..='\u{FF19}').contains(&c));
     rest.starts_with('：') || rest.starts_with(':')
 }
 
@@ -690,10 +663,8 @@ fn starts_list_item(text: &str) -> bool {
         return rest.starts_with(')') || rest.starts_with('.');
     }
     // 一、 二、 十一、 (Chinese subdivision numbering)
-    if matches!(
-        first,
-        '一' | '二' | '三' | '四' | '五' | '六' | '七' | '八' | '九' | '十' | '百'
-    ) {
+    if matches!(first, '一' | '二' | '三' | '四' | '五' | '六' | '七' | '八' | '九' | '十' | '百')
+    {
         let rest: String = chars.take(2).collect();
         return rest.starts_with('、') || rest.starts_with('．') || rest.starts_with('.');
     }
@@ -720,9 +691,8 @@ impl Vocab {
         for line in lines {
             for (i, token) in line.text.split_whitespace().enumerate() {
                 let is_last = line.text.split_whitespace().count() == i + 1;
-                let cleaned: String = token
-                    .trim_matches(|c: char| !c.is_alphabetic() && c != '-')
-                    .to_lowercase();
+                let cleaned: String =
+                    token.trim_matches(|c: char| !c.is_alphabetic() && c != '-').to_lowercase();
                 if cleaned.is_empty() {
                     continue;
                 }
@@ -777,10 +747,7 @@ fn dehyphenate_pair(lines: &mut Vec<Line>, i: usize, vocab: &Vocab) {
     let Some(first_token) = tail_line.text.split_whitespace().next().map(String::from) else {
         return;
     };
-    let tail: String = first_token
-        .chars()
-        .take_while(|c| c.is_alphabetic())
-        .collect();
+    let tail: String = first_token.chars().take_while(|c| c.is_alphabetic()).collect();
     let rest = tail_line
         .text
         .trim_start()
@@ -853,10 +820,7 @@ mod tests {
     #[test]
     fn default_hyphen_break_is_repaired() {
         let runs = body_lines(
-            &[
-                "the office of the Governor, com-",
-                "posed of the Governor and offices",
-            ],
+            &["the office of the Governor, com-", "posed of the Governor and offices"],
             72.0,
             700.0,
             12.0,
@@ -864,10 +828,7 @@ mod tests {
         );
         let layout = reconstruct(&[page(runs)]);
         let text = layout.text();
-        assert!(
-            text.contains("composed"),
-            "soft line-break hyphen must be repaired: {text}"
-        );
+        assert!(text.contains("composed"), "soft line-break hyphen must be repaired: {text}");
         assert!(text.contains("composed\nof the Governor"));
     }
 
@@ -895,10 +856,7 @@ mod tests {
     #[test]
     fn fused_word_seen_elsewhere_drops_the_hyphen() {
         let runs = body_lines(
-            &[
-                "the commission met yesterday and the com-",
-                "mission adjourned quickly",
-            ],
+            &["the commission met yesterday and the com-", "mission adjourned quickly"],
             72.0,
             700.0,
             12.0,
@@ -936,13 +894,8 @@ mod tests {
 
     #[test]
     fn implausible_join_is_left_alone() {
-        let runs = body_lines(
-            &["see sections 12-", "14 of the code for details"],
-            72.0,
-            700.0,
-            12.0,
-            0,
-        );
+        let runs =
+            body_lines(&["see sections 12-", "14 of the code for details"], 72.0, 700.0, 12.0, 0);
         let layout = reconstruct(&[page(runs)]);
         assert!(
             layout.text().contains("12-\n14"),
@@ -954,20 +907,14 @@ mod tests {
     #[test]
     fn paragraph_merges_across_pages_when_sentence_continues() {
         let p1 = page(body_lines(
-            &[
-                "the powers of the office extend to",
-                "matters concerning the",
-            ],
+            &["the powers of the office extend to", "matters concerning the"],
             72.0,
             120.0,
             12.0,
             0,
         ));
         let p2 = page(body_lines(
-            &[
-                "administration of justice generally.",
-                "A new paragraph starts.",
-            ],
+            &["administration of justice generally.", "A new paragraph starts."],
             72.0,
             700.0,
             12.0,
@@ -975,50 +922,23 @@ mod tests {
         ));
         let layout = reconstruct(&[p1, p2]);
         assert!(
-            layout.blocks[0]
-                .lines
-                .iter()
-                .any(|l| l.text.contains("administration of justice")),
+            layout.blocks[0].lines.iter().any(|l| l.text.contains("administration of justice")),
             "continuation must merge into the same block"
         );
     }
 
     #[test]
     fn terminal_punctuation_blocks_the_cross_page_merge() {
-        let p1 = page(body_lines(
-            &["the previous provision ends here."],
-            72.0,
-            120.0,
-            12.0,
-            0,
-        ));
-        let p2 = page(body_lines(
-            &["The next provision begins now"],
-            72.0,
-            700.0,
-            12.0,
-            1,
-        ));
+        let p1 = page(body_lines(&["the previous provision ends here."], 72.0, 120.0, 12.0, 0));
+        let p2 = page(body_lines(&["The next provision begins now"], 72.0, 700.0, 12.0, 1));
         let layout = reconstruct(&[p1, p2]);
         assert_eq!(layout.blocks.len(), 2, "terminal stop = separate blocks");
     }
 
     #[test]
     fn hyphen_pull_across_pages_records_both_pages() {
-        let p1 = page(body_lines(
-            &["this provision was under con-"],
-            72.0,
-            120.0,
-            12.0,
-            0,
-        ));
-        let p2 = page(body_lines(
-            &["sideration by the committee today"],
-            72.0,
-            700.0,
-            12.0,
-            1,
-        ));
+        let p1 = page(body_lines(&["this provision was under con-"], 72.0, 120.0, 12.0, 0));
+        let p2 = page(body_lines(&["sideration by the committee today"], 72.0, 700.0, 12.0, 1));
         let layout = reconstruct(&[p1, p2]);
         let text = layout.text();
         assert!(text.contains("consideration"), "got: {text}");
@@ -1029,27 +949,9 @@ mod tests {
     #[test]
     fn indent_jump_starts_a_new_block() {
         let runs = vec![
-            run(
-                "Section 101. Something is stated here",
-                146.0,
-                700.0,
-                10.0,
-                0,
-            ),
-            run(
-                "and continues at the flush margin left.",
-                134.0,
-                688.0,
-                10.0,
-                0,
-            ),
-            run(
-                "Section 102. A new subdivision starts",
-                146.0,
-                676.0,
-                10.0,
-                0,
-            ),
+            run("Section 101. Something is stated here", 146.0, 700.0, 10.0, 0),
+            run("and continues at the flush margin left.", 134.0, 688.0, 10.0, 0),
+            run("Section 102. A new subdivision starts", 146.0, 676.0, 10.0, 0),
         ];
         let layout = reconstruct(&[page(runs)]);
         assert_eq!(layout.blocks.len(), 2, "indent jump right = new block");
@@ -1060,13 +962,7 @@ mod tests {
         // TOC style: the wrapped part of an entry is indented right, and the
         // entry is mid-sentence (even mid-word) at the wrap.
         let runs = vec![
-            run(
-                "Chapter 33 Hearings concerning Termina-",
-                80.0,
-                700.0,
-                10.0,
-                0,
-            ),
+            run("Chapter 33 Hearings concerning Termina-", 80.0, 700.0, 10.0, 0),
             run("tion of Parental Rights . . . 356", 100.0, 688.0, 10.0, 0),
         ];
         let layout = reconstruct(&[page(runs)]);
@@ -1115,13 +1011,7 @@ mod tests {
                     runs.push(run(&line.join(" "), 72.0, y, 10.0, page_index));
                     y -= 12.0;
                 }
-                runs.push(run(
-                    &format!("{}", page_index + 1),
-                    300.0,
-                    40.0,
-                    10.0,
-                    page_index,
-                ));
+                runs.push(run(&format!("{}", page_index + 1), 300.0, 40.0, 10.0, page_index));
                 pages_vec.push(page(runs));
                 page_index += 1;
             }
@@ -1502,5 +1392,18 @@ mod tests {
         ];
         let texts = block_texts(&into_blocks(lines));
         assert_eq!(texts.len(), 2, "form rows merged: {texts:?}");
+    }
+
+    #[test]
+    fn page_of_short_labels_keeps_each_field() {
+        // areaholder_fields.ofd: the page contains only two 17 pt labels, so
+        // the longest-line capacity is 2 and the short-line rule could never
+        // fire; the absolute floor keeps 姓名 / 生日 apart.
+        let lines = vec![
+            make_line("生日", 102.2, 721.1, 17.0, false),
+            make_line("姓名", 102.2, 749.5, 17.0, false),
+        ];
+        let texts = block_texts(&into_blocks(lines));
+        assert_eq!(texts.len(), 2, "short labels merged: {texts:?}");
     }
 }

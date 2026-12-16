@@ -14,7 +14,6 @@
 
 use ofdsdk::schemas::page::TextObject;
 
-
 /// A 2D affine transform in OFD `CTM` order: `(a b c d e f)` maps
 /// `(x, y)` to `(a*x + c*y + e, b*x + d*y + f)`.
 #[derive(Clone, Copy, Debug)]
@@ -42,6 +41,11 @@ impl Affine {
 
     fn apply(&self, x: f64, y: f64) -> (f64, f64) {
         (self.a * x + self.c * y + self.e, self.b * x + self.d * y + self.f)
+    }
+
+    /// Determinant: the area scale of the transform.
+    fn det(&self) -> f64 {
+        self.a * self.d - self.b * self.c
     }
 
     /// Applies only the linear part: used for direction and size, not position.
@@ -274,7 +278,7 @@ pub(crate) fn collect_text_object(t: &TextObject, frame: &Frame, boxes: &mut Vec
         }
         let dxs = parse_deltas(tc.delta_x.as_deref());
         let dys = parse_deltas(tc.delta_y.as_deref());
-        let dir = code_direction(&dxs, &dys, &ctm);
+        let (dir, advance_scale) = code_direction(&dxs, &dys, t.read_direction.unwrap_or(0), &ctm);
 
         // Walk the glyph stream in object space, splitting at line jumps.
         let mut pos = (code_x, code_y);
@@ -299,6 +303,7 @@ pub(crate) fn collect_text_object(t: &TextObject, frame: &Frame, boxes: &mut Vec
                         origin_y,
                         &ctm,
                         dir,
+                        advance_scale,
                         page_line_h,
                         frame,
                         boxes,
@@ -320,6 +325,7 @@ pub(crate) fn collect_text_object(t: &TextObject, frame: &Frame, boxes: &mut Vec
                 origin_y,
                 &ctm,
                 dir,
+                advance_scale,
                 page_line_h,
                 frame,
                 boxes,
@@ -334,7 +340,18 @@ pub(crate) fn collect_text_object(t: &TextObject, frame: &Frame, boxes: &mut Vec
 /// like 购买方/密码区) advance down the page. Comparing the mean absolute step
 /// per axis tells them apart without needing a font: a wrapped multi-line code
 /// still has far larger Δx than Δy.
-fn code_direction(dxs: &[f64], dys: &[f64], ctm: &Affine) -> (f64, f64) {
+///
+/// A code without explicit deltas (one glyph, or the implicit per-glyph
+/// advance) has no measured axis; its reading direction decides. This matters
+/// for OFD producers that counter-rotate the glyph CTM but keep the text
+/// horizontal through `ReadDirection="90"`: assuming the object x-axis would
+/// turn every single-glyph run into a vertical strip.
+fn code_direction(
+    dxs: &[f64],
+    dys: &[f64],
+    read_direction: i32,
+    ctm: &Affine,
+) -> ((f64, f64), f64) {
     let mean = |values: &[f64]| {
         if values.is_empty() {
             0.0
@@ -346,14 +363,25 @@ fn code_direction(dxs: &[f64], dys: &[f64], ctm: &Affine) -> (f64, f64) {
     // let an absent queue flip the direction. Absent/symmetric steps mean the
     // ordinary left-to-right (or top-to-bottom) flow.
     let sign = |sum: f64| if sum.abs() < 1e-12 { 1.0 } else { sum.signum() };
-    let (vx, vy) = if mean(dxs) >= mean(dys) {
+    let no_steps = dxs.is_empty() && dys.is_empty();
+    let (vx, vy) = if no_steps {
+        // ReadDirection is the object-space writing direction (0 = LTR,
+        // 90 = top-to-bottom, 180 = RTL, 270 = bottom-to-top).
+        match read_direction.rem_euclid(360) {
+            90 => (0.0, 1.0),
+            180 => (-1.0, 0.0),
+            270 => (0.0, -1.0),
+            _ => (1.0, 0.0),
+        }
+    } else if mean(dxs) >= mean(dys) {
         (sign(dxs.iter().sum()), 0.0)
     } else {
         (0.0, sign(dys.iter().sum()))
     };
     let (px, py) = ctm.apply_vector(vx, vy);
     let len = px.hypot(py);
-    if len > 1e-9 { (px / len, py / len) } else { (1.0, 0.0) }
+    let dir = if len > 1e-9 { (px / len, py / len) } else { (1.0, 0.0) };
+    (dir, len.max(1e-9))
 }
 
 /// Emits one run, mapping the object-space origin through the object CTM.
@@ -369,6 +397,7 @@ fn push_run(
     origin_y: f64,
     ctm: &Affine,
     dir: (f64, f64),
+    advance_scale: f64,
     page_line_h: f64,
     frame: &Frame,
     boxes: &mut Vec<PosBox>,
@@ -378,11 +407,12 @@ fn push_run(
     let (dx, dy) = frame.ctm.apply_vector(dir.0, dir.1);
     let dir_len = dx.hypot(dy);
     let (dir_x, dir_y) = if dir_len > 1e-9 { (dx / dir_len, dy / dir_len) } else { (1.0, 0.0) };
-    // A rotated object's advance may be mostly vertical; the horizontal
-    // extent then comes from the other axis, which the caller already folded
-    // into `width_obj` as an absolute length.
-    let (wx, _) = frame.ctm.apply_vector(ctm.apply_vector(width_obj, 0.0).0, 0.0);
-    let w = wx.abs().max(page_line_h * 0.3);
+    // `advance_scale` is how many page units one object-space unit of advance
+    // covers (the object CTM may rotate and scale it, and `ReadDirection="90"`
+    // makes the glyph stream run along object y). The frame adds its own
+    // scale on top.
+    let frame_scale = (frame.ctm.det().abs()).sqrt();
+    let w = (width_obj * advance_scale * frame_scale).max(page_line_h * 0.3);
     boxes.push(PosBox { x, y, line_h: page_line_h, dir_x, dir_y, w, text: text.to_string() });
 }
 
@@ -464,4 +494,35 @@ pub(crate) fn page_lines(boxes: Vec<PosBox>) -> Vec<crate::ocr::OcrLine> {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Affine, code_direction};
+
+    fn rotated() -> Affine {
+        // 90° glyph CTM used by producers that keep the text horizontal
+        // through ReadDirection="90" (e.g. multi-type-text.ofd).
+        Affine::parse("0.000000 -3.725333 3.725333 0.000000 0.000000 0.000000").unwrap()
+    }
+
+    #[test]
+    fn read_direction_decides_a_code_without_deltas() {
+        let ctm = rotated();
+        // Object-space y advances along page +x: the run is horizontal.
+        let (dir, scale) = code_direction(&[], &[], 90, &ctm);
+        assert_eq!(dir, (1.0, 0.0));
+        assert!((scale - 3.725333).abs() < 1e-6, "scale {scale}");
+        assert_eq!(code_direction(&[], &[], 270, &ctm).0, (-1.0, 0.0));
+        // ReadDirection 0 / a code without one keeps the object x-axis, which
+        // this CTM maps down the page.
+        assert_eq!(code_direction(&[], &[], 0, &ctm).0, (0.0, -1.0));
+    }
+
+    #[test]
+    fn deltas_win_over_read_direction() {
+        let ctm = Affine::IDENTITY;
+        assert_eq!(code_direction(&[1.0, 1.0], &[], 90, &ctm).0, (1.0, 0.0));
+        assert_eq!(code_direction(&[], &[1.0, 1.0], 0, &ctm).0, (0.0, 1.0));
+    }
 }
