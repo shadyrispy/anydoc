@@ -276,6 +276,7 @@ fn band_lines<'a>(lines: &[&'a OcrLine], height: f32) -> Vec<Vec<&'a OcrLine>> {
     let mut bands: Vec<Vec<&OcrLine>> = Vec::new();
     let mut band: Vec<&OcrLine> = Vec::new();
     let mut extent = (0.0f32, 0.0f32);
+    let mut x_extent = (0.0f32, 0.0f32);
     let mut anchor_height = 0.0f32;
     for line in rows {
         let (top, bottom) = y_range(line);
@@ -297,8 +298,30 @@ fn band_lines<'a>(lines: &[&'a OcrLine], height: f32) -> Vec<Vec<&'a OcrLine>> {
                 // allow a smaller overlap and ignore the size-ratio branch.
                 overlap < 0.4 * small
             } else if large > 1.4 * small {
-                // Big-size pairs: compare tops, not the tall box's body.
-                (range.0 - extent.0).abs() > tolerance
+                // Big-size pairs: compare tops, not the tall box's body. A
+                // large horizontal gap means a separate column (a display
+                // title beside a right-hand field), while a header and its
+                // number sit within a few line heights of each other.
+                let gap = if x0 > x_extent.1 {
+                    x0 - x_extent.1
+                } else if x1 < x_extent.0 {
+                    x_extent.0 - x1
+                } else {
+                    0.0
+                };
+                // Invoice headers: "发票号码：…" sits on the title's baseline
+                // even though the 20 pt title and the 9 pt field have very
+                // different box heights. Only this label pattern uses the
+                // looser horizontal-gap test; a generic size-ratio join would
+                // also glue ordinary field rows together.
+                let invoice_field = {
+                    let text = line.text.trim_start();
+                    text.starts_with("发票号码") || text.starts_with("发票代码")
+                };
+                let top_distance = (range.0 - extent.0).abs();
+                let same_row = top_distance <= tolerance
+                    || (invoice_field && top_distance <= 1.2 * small && gap <= 4.0 * small);
+                !same_row
             } else {
                 // Also require the baselines (box bottoms) to line up: a tall
                 // merged value box centred on the previous row must not slip
@@ -309,12 +332,15 @@ fn band_lines<'a>(lines: &[&'a OcrLine], height: f32) -> Vec<Vec<&'a OcrLine>> {
         if starts_new {
             bands.push(std::mem::take(&mut band));
             extent = range;
+            x_extent = (x0, x1);
             anchor_height = line_height;
         } else if band.is_empty() {
             extent = range;
+            x_extent = (x0, x1);
             anchor_height = line_height;
         } else {
             extent = (extent.0.min(range.0), extent.1.max(range.1));
+            x_extent = (x_extent.0.min(x0), x_extent.1.max(x1));
         }
         band.push(line);
     }
@@ -857,6 +883,23 @@ mod tests {
             bands.iter().all(|band| band.len() == 1),
             "display title joined the field row: {bands:?}"
         );
+    }
+
+    #[test]
+    fn invoice_number_joins_the_title_row() {
+        // F3 2024数电专票-福昕.ofd: the 20 pt title and the 9 pt 发票号码
+        // field share a baseline but their box heights differ by >2x.
+        let title = line("电子发票（增值税专用发票）", 158.0, 19.9, 414.0, 39.9);
+        let number = line("发票号码：24112000000048542163", 436.0, 30.4, 589.0, 39.7);
+        let bands = band_lines(&[&title, &number], 9.0);
+        assert_eq!(bands.len(), 1, "invoice number split from title: {bands:?}");
+
+        // The looser gap test is limited to the invoice-number field; another
+        // field on the same baseline keeps its own row.
+        let date = line("开票日期：2024年05月28日", 436.0, 47.4, 589.0, 56.8);
+        assert_eq!(band_lines(&[&title, &date], 9.0).len(), 2);
+        let field = line("项目名称", 436.0, 30.4, 520.0, 39.7);
+        assert_eq!(band_lines(&[&title, &field], 9.0).len(), 2);
     }
 
     #[test]

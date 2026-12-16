@@ -211,8 +211,13 @@ pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
     let capacities = body_capacities(&lines);
     let body_size = document_body_size(&lines);
     let page_caps = page_capacities(&lines);
+    let table_rows = table_row_lines(&lines, &page_caps);
 
-    for line in lines {
+    let mut previous_index: Option<usize> = None;
+    for (index, line) in lines.into_iter().enumerate() {
+        let table_row = table_rows.contains(&index)
+            || previous_index.is_some_and(|prev| table_rows.contains(&prev));
+        previous_index = Some(index);
         let start_new = match blocks.last().and_then(|b| b.lines.last()) {
             None => true,
             Some(prev) => is_block_break(
@@ -224,6 +229,7 @@ pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
                 &capacities,
                 body_size,
                 &page_caps,
+                table_row,
             ),
         };
         if start_new {
@@ -276,6 +282,111 @@ impl LeadingEstimate {
     }
 }
 
+/// Indices of lines that form a key/value table region, as table evidence
+/// instead of a global paragraph rule.
+///
+/// A page region qualifies when at least three rows have a short key in the
+/// left column and a much longer value on the same baseline in a right
+/// column, and both columns repeat the same x positions. Two-column prose has
+/// full-measure lines on both sides (long keys), so it is not marked; the
+/// mark only affects lines inside the detected region.
+fn table_row_lines(
+    lines: &[Line],
+    page_caps: &std::collections::HashMap<usize, usize>,
+) -> std::collections::HashSet<usize> {
+    use std::collections::{HashMap, HashSet};
+    const X_TOLERANCE: f32 = 2.0;
+
+    let mut by_page: HashMap<usize, Vec<usize>> = HashMap::new();
+    for (index, line) in lines.iter().enumerate() {
+        if let Some(page) = line.pages.first() {
+            by_page.entry(*page).or_default().push(index);
+        }
+    }
+
+    let mut marked = HashSet::new();
+    for indices in by_page.values() {
+        // (key line, value line, key x0, value x0)
+        let mut rows: Vec<(usize, usize, f32, f32, f32)> = Vec::new();
+        let page = lines[indices[0]].pages.first().copied().unwrap_or(0);
+        // A table key is short for this page (the longest line supplies the
+        // measure); prose columns wrap at close to the page measure, so their
+        // fragments are not keys.
+        let key_limit = page_caps.get(&page).copied().unwrap_or(28) * 3 / 5;
+        for &key_index in indices {
+            let key = &lines[key_index];
+            let key_len = key.text.trim().chars().count();
+            if key_len == 0 || key_len > key_limit.max(6) {
+                continue;
+            }
+            let mut best: Option<(usize, f32)> = None;
+            for &value_index in indices {
+                if value_index == key_index {
+                    continue;
+                }
+                let value = &lines[value_index];
+                if value.x0 <= key.x0 || value.column <= key.column {
+                    continue;
+                }
+                let tolerance = (0.3 * key.font_size.min(value.font_size)).max(2.0);
+                if (value.baseline - key.baseline).abs() > tolerance {
+                    continue;
+                }
+                let key_width = super::rows::advance_est(key.text.trim(), key.font_size);
+                let value_width = super::rows::advance_est(value.text.trim(), value.font_size);
+                if value_width * 2.0 < key_width * 3.0 {
+                    continue;
+                }
+                let distance = value.x0 - key.x0;
+                if best.is_none_or(|(_, best_distance)| distance < best_distance) {
+                    best = Some((value_index, distance));
+                }
+            }
+            if let Some((value_index, _)) = best {
+                let value = &lines[value_index];
+                let key_width = super::rows::advance_est(key.text.trim(), key.font_size);
+                let value_width = super::rows::advance_est(value.text.trim(), value.font_size);
+                rows.push((
+                    key_index,
+                    value_index,
+                    key.x0,
+                    value.x0,
+                    value_width / key_width.max(1.0),
+                ));
+            }
+        }
+        // The same two x positions must repeat on >=3 rows: a single title and
+        // subtitle pair is not enough evidence of a table.
+        let mut used = vec![false; rows.len()];
+        for start in 0..rows.len() {
+            if used[start] {
+                continue;
+            }
+            let (key_x, value_x) = (rows[start].2, rows[start].3);
+            let mut cluster = Vec::new();
+            for index in start..rows.len() {
+                if used[index] {
+                    continue;
+                }
+                if (rows[index].2 - key_x).abs() <= X_TOLERANCE
+                    && (rows[index].3 - value_x).abs() <= X_TOLERANCE
+                {
+                    used[index] = true;
+                    cluster.push(index);
+                }
+            }
+            let widest = cluster.iter().map(|&index| rows[index].4).fold(0.0f32, f32::max);
+            if cluster.len() >= 3 && widest >= 2.5 {
+                for index in cluster {
+                    marked.insert(rows[index].0);
+                    marked.insert(rows[index].1);
+                }
+            }
+        }
+    }
+    marked
+}
+
 #[allow(clippy::too_many_arguments)]
 fn is_block_break(
     prev: &Line,
@@ -286,11 +397,17 @@ fn is_block_break(
     capacities: &std::collections::HashMap<(usize, u8), usize>,
     body_size: f32,
     page_caps: &std::collections::HashMap<usize, usize>,
+    table_row: bool,
 ) -> bool {
     // A merged line's last page is where the flow currently stands.
     let prev_page = prev.pages.last().copied().unwrap_or(0);
     let same_flow = prev_page == cur.pages[0] && prev.column == cur.column;
     let capacity = capacities.get(&(cur.pages[0], cur.column)).copied().unwrap_or(28);
+    // A detected table row never merges with the next row: the right column
+    // of a spec table has no punctuation to stop the paragraph rule.
+    if table_row && same_flow {
+        return true;
+    }
     // A wrapping clause line ("第十条 坚持…") also starts with a heading
     // number; only a short, self-contained heading line ends a paragraph.
     let heading_line = is_heading_like(&prev.text)
@@ -1392,6 +1509,66 @@ mod tests {
         ];
         let texts = block_texts(&into_blocks(lines));
         assert_eq!(texts.len(), 2, "form rows merged: {texts:?}");
+    }
+
+    #[test]
+    fn spec_table_rows_stay_separate() {
+        // z.ofd: left column is a ragged key column (short identifiers), right
+        // column holds long descriptions on the same baselines, and one row
+        // is strongly asymmetric (width ratio >2.5).
+        let rows = [
+            ("CodePosition xs:int", "TextCode中字符编码的起始位置，从0开始 必选"),
+            ("CodeCount xs:int", "变换关系中字符的数量，该数值应大于或等于1，否则 可选"),
+            ("GlyphCount xs:int", "变换关系中字型索引的个数，该数值应大于或等于1， 可选"),
+            ("Glyphs ST_Array", "变换关系中字型索引列表 可选"),
+        ];
+        let mut lines = vec![make_line_col(
+            "这一行是页面里最长的正文行，用来确定页面的行容量，长度明显超过四十个字符。",
+            40.0,
+            800.0,
+            10.6,
+            0,
+            0,
+        )];
+        for (row, (key, value)) in rows.iter().enumerate() {
+            let baseline = 700.0 - row as f32 * 19.0;
+            lines.push(make_line_col(key, 74.2, baseline, 10.6, 0, 0));
+            lines.push(make_line_col(value, 213.4, baseline, 10.6, 1, 0));
+        }
+        let caps = page_capacities(&lines);
+        let marked = table_row_lines(&lines, &caps);
+        for index in 1..lines.len() {
+            assert!(marked.contains(&index), "row line {index} not marked: {marked:?}");
+        }
+        assert!(!marked.contains(&0), "prose line marked as a table row");
+    }
+
+    #[test]
+    fn two_column_prose_is_not_a_table() {
+        // intro-数科.ofd: both columns wrap at close to the page measure and
+        // no row is strongly asymmetric, so the key/value evidence must not
+        // mark the right column as table rows.
+        let rows = [
+            ("以澎思北京研究院和新加坡研究院为核", "澎思科技成熟的工业级团队具备丰富的"),
+            ("心的研发团队拥有全自研、全栈的计算", "行业积累和落地服务经验，推出了全系"),
+            ("机视觉、大数据和云计算等核心技术，", "列软件和硬件产品，推出了覆盖公共安"),
+        ];
+        let mut lines = vec![make_line_col(
+            "以澎思北京研究院和新加坡研究院为核心的研发团队拥有全自研全栈技术",
+            40.0,
+            800.0,
+            10.6,
+            0,
+            0,
+        )];
+        for (row, (left, right)) in rows.iter().enumerate() {
+            let baseline = 700.0 - row as f32 * 19.0;
+            lines.push(make_line_col(left, 205.3, baseline, 10.6, 0, 0));
+            lines.push(make_line_col(right, 376.8, baseline, 10.6, 1, 0));
+        }
+        let caps = page_capacities(&lines);
+        let marked = table_row_lines(&lines, &caps);
+        assert!(marked.is_empty(), "two-column prose marked as a table: {marked:?}");
     }
 
     #[test]
