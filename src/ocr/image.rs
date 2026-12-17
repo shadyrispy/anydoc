@@ -1,9 +1,15 @@
-//! Single-image frontend: decode → recognize → layout.
+//! Single-image frontend: decode → recognize → shared assembly.
+//!
+//! The recognized lines go through [`crate::ocr::assemble`] like every other
+//! OCR frontend, so a lone image gets the same paragraph flow, running-head and
+//! folio removal, and watermark filtering as a scanned PDF page. The old
+//! direct [`crate::ocr::text_layout`] call is gone: that layout is the form
+//! path inside the assembler, not a separate output.
 
 use std::path::Path;
 
+use crate::ocr::assemble;
 use crate::ocr::engine::{self, LocalOcr};
-use crate::ocr::text_layout;
 use crate::ocr::{OcrError, OcrLine, OcrOptions};
 
 /// Converts one image file to Markdown.
@@ -61,5 +67,5 @@ fn render(
         .into_iter()
         .filter(|line| line.confidence >= options.min_confidence)
         .collect();
-    Ok(text_layout::to_markdown(&lines, width as f32, height as f32))
+    Ok(assemble::assemble_page(lines, width as f32, height as f32, options.strip_furniture))
 }

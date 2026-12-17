@@ -46,8 +46,9 @@ struct Args {
     #[arg(long, default_value = "md", value_parser = parse_format)]
     format: String,
 
-    /// Keep repeated running heads/footers and page numbers instead of
-    /// stripping them from multi-page image batches.
+    /// Keep repeated running heads/footers and diagonal watermarks instead of
+    /// stripping them (single images included). Page numbers in the page
+    /// margins are always removed.
     #[arg(long)]
     keep_furniture: bool,
 

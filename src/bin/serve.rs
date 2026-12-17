@@ -984,9 +984,12 @@ fn recognize_page(
     }
     let rendered = match params.want {
         Want::Text => render_plain_text(&lines),
-        Want::Markdown => {
-            ocr::text_layout::to_markdown(&lines, request.width as f32, request.height as f32)
-        }
+        Want::Markdown => ocr::assemble::assemble_page(
+            lines,
+            request.width as f32,
+            request.height as f32,
+            options.strip_furniture,
+        ),
     };
     match &params.output {
         Some(path) => {

@@ -17,7 +17,7 @@
 //! height is used instead. Dash variants are folded to `-` so the furniture key
 //! matches across pages.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::layout::{self, PageRuns, TextRun};
 
@@ -52,6 +52,22 @@ pub fn assemble(pages: &[PageLines]) -> Vec<(u32, String)> {
     assemble_with(pages, true)
 }
 
+/// Assembles one standalone page — a single image, or a raw `--serve` frame —
+/// through the same normalization, furniture removal and paragraph flow as a
+/// multi-page document.
+///
+/// This is the shared post-processing entry every OCR input uses; callers must
+/// not render recognition lines with [`crate::ocr::text_layout`] directly.
+pub fn assemble_page(
+    lines: Vec<OcrLine>,
+    width: f32,
+    height: f32,
+    strip_furniture: bool,
+) -> String {
+    let pages = [PageLines { number: 1, width, height, lines }];
+    join_pages(assemble_with(&pages, strip_furniture))
+}
+
 /// Like [`assemble`], with page-furniture stripping switchable. When
 /// `strip_furniture` is false, repeated heads/footers stay inline; the CLI
 /// exposes this as `--keep-furniture` for consumers that prefer duplicates
@@ -71,18 +87,22 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
             lines: page.lines.clone(),
         })
         .collect();
+    let watermarks = watermark_plan(&pages, strip_furniture);
     let normalized: Vec<Vec<OcrLine>> = pages
         .iter()
-        .map(|page| {
+        .enumerate()
+        .map(|(index, page)| {
             let kept: Vec<OcrLine> = page
                 .lines
                 .iter()
-                .filter(|line| !line.text.trim().is_empty())
-                .filter(|line| {
+                .enumerate()
+                .filter(|(_, line)| !line.text.trim().is_empty())
+                .filter(|(_, line)| {
                     line.source != crate::layout::TextSource::Ocr
                         || !is_folio_in_margin(line, page.height)
                 })
-                .cloned()
+                .filter(|(slot, _)| !watermarks.get(index).is_some_and(|page| page[*slot]))
+                .map(|(_, line)| line.clone())
                 .collect();
             merge_runs(kept)
                 .into_iter()
@@ -253,6 +273,192 @@ pub(crate) fn is_folio_in_margin(line: &OcrLine, page_height: f32) -> bool {
     let band = page_height.max(1.0) * 0.06;
     let in_band = y0 < band || y1 > page_height.max(1.0) - band;
     in_band && looks_like_folio(&line.text)
+}
+
+/// 斜向水印的倾角范围：文字推进轴偏离水平 15°–75°。
+///
+/// 90°（竖排正文、旋转表头）与接近 0°（正常正文）都不在此列，所以竖排
+/// 文字不会被误删；整页扫描倾斜由 [`watermark_plan`] 的页级占比兜底。
+const WATERMARK_MIN_SKEW: f32 = 15.0;
+const WATERMARK_MAX_SKEW: f32 = 75.0;
+/// 水印字号通常是正文的 1.4 倍以上（扫描件实测）。
+const WATERMARK_SIZE_RATIO: f32 = 1.4;
+/// 斜行识别置信度低于此值且文字很短时按水印处理（淡化水印常读不全）。
+const WATERMARK_MAX_CONFIDENCE: f32 = 0.75;
+/// 淡色短文本的上限（字数，不含空白）。
+const WATERMARK_MAX_CHARS: usize = 12;
+/// 淡色水印还必须够宽（占页宽比例）：低置信度的单字/列表标记（实测把
+/// “h)”误识别成 45° 的“①”，置信度 0.11）不能被当成水印删掉。
+const WATERMARK_MIN_WIDTH_RATIO: f32 = 0.1;
+/// 水印被检测器拆出的残片：置信度极低、只有几个字。它们的 quad 可能被估成
+/// 近水平（实测 45° 水印的末字残片只有 6°），所以只在本页已确认有水印时按
+/// 这一条兜掉。
+const WATERMARK_FRAGMENT_MAX_CONFIDENCE: f32 = 0.6;
+const WATERMARK_FRAGMENT_MAX_CHARS: usize = 6;
+
+/// One line's advance axis angle from horizontal, in `0..=90` degrees.
+///
+/// Uses the longer of the top and bottom quad edges so a reversed quad still
+/// reports the same skew; vertical text reports 90, not 0.
+fn skew_degrees(line: &OcrLine) -> f32 {
+    let [p0, p1, _, p3] = line.quad;
+    let top = (p1[0] - p0[0], p1[1] - p0[1]);
+    let bottom = (p0[0] - p3[0], p0[1] - p3[1]);
+    let (dx, dy) = if top.0.hypot(top.1) >= bottom.0.hypot(bottom.1) { top } else { bottom };
+    let angle = dy.atan2(dx).to_degrees().rem_euclid(180.0);
+    angle.min(180.0 - angle)
+}
+
+fn is_diagonal_skew(degrees: f32) -> bool {
+    (WATERMARK_MIN_SKEW..=WATERMARK_MAX_SKEW).contains(&degrees)
+}
+
+/// The quad's advance length (the longer of the top and bottom edges).
+fn quad_advance(quad: &[[f32; 2]; 4]) -> f32 {
+    let top = (quad[1][0] - quad[0][0]).hypot(quad[1][1] - quad[0][1]);
+    let bottom = (quad[2][0] - quad[3][0]).hypot(quad[2][1] - quad[3][1]);
+    top.max(bottom)
+}
+
+/// The quad's perpendicular text height (the short edge), which is the only
+/// size measure recognition output has. A rotated line's axis-aligned bounding
+/// box would be far taller than its font.
+fn quad_thickness(quad: &[[f32; 2]; 4]) -> f32 {
+    let left = (quad[0][0] - quad[3][0]).hypot(quad[0][1] - quad[3][1]);
+    let right = (quad[1][0] - quad[2][0]).hypot(quad[1][1] - quad[2][1]);
+    ((left + right) * 0.5).max(1.0)
+}
+
+fn watermark_key(text: &str) -> String {
+    text.chars()
+        .filter(|c| !c.is_whitespace() && *c != '\u{3000}')
+        .collect::<String>()
+        .to_lowercase()
+}
+
+fn median_ocr_thickness(pages: &[PageLines]) -> f32 {
+    let mut heights: Vec<f32> = pages
+        .iter()
+        .flat_map(|page| page.lines.iter())
+        .filter(|line| {
+            line.source == crate::layout::TextSource::Ocr && !is_diagonal_skew(skew_degrees(line))
+        })
+        .map(|line| quad_thickness(&line.quad))
+        .collect();
+    if heights.is_empty() {
+        heights = pages
+            .iter()
+            .flat_map(|page| page.lines.iter())
+            .filter(|line| line.source == crate::layout::TextSource::Ocr)
+            .map(|line| quad_thickness(&line.quad))
+            .collect();
+    }
+    if heights.is_empty() {
+        return 1.0;
+    }
+    heights.sort_by(f32::total_cmp);
+    heights[heights.len() / 2].max(1.0)
+}
+
+/// Marks recognition lines that are a diagonal watermark, per page.
+///
+/// Three independent clues, any one of which is enough once the line is
+/// diagonal: the same text repeats on another page, its glyphs are much larger
+/// than the page's body text, or it is faint and short. A page whose lines are
+/// mostly diagonal is a skewed scan, not a watermark, and keeps everything.
+fn watermark_plan(pages: &[PageLines], enabled: bool) -> Vec<Vec<bool>> {
+    let mut plan: Vec<Vec<bool>> = pages.iter().map(|page| vec![false; page.lines.len()]).collect();
+    if !enabled {
+        return plan;
+    }
+    let mut pages_with_key: BTreeMap<String, usize> = BTreeMap::new();
+    for page in pages {
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for line in &page.lines {
+            if line.source == crate::layout::TextSource::Ocr && is_diagonal_skew(skew_degrees(line))
+            {
+                let key = watermark_key(&line.text);
+                if !key.is_empty() {
+                    seen.insert(key);
+                }
+            }
+        }
+        for key in seen {
+            *pages_with_key.entry(key).or_default() += 1;
+        }
+    }
+    let median = median_ocr_thickness(pages);
+    let mut stripped = 0usize;
+    for (index, page) in pages.iter().enumerate() {
+        let ocr_lines =
+            page.lines.iter().filter(|line| line.source == crate::layout::TextSource::Ocr).count();
+        let diagonal = page
+            .lines
+            .iter()
+            .filter(|line| {
+                line.source == crate::layout::TextSource::Ocr
+                    && is_diagonal_skew(skew_degrees(line))
+            })
+            .count();
+        // 斜行占三分之一以上：整页被拍歪/扫歪，删任何一行都会误伤正文。
+        if diagonal == 0 || diagonal * 3 >= ocr_lines {
+            continue;
+        }
+        let mut stripped_on_page = 0usize;
+        let mut watermark_quads: Vec<([[f32; 2]; 4], f32)> = Vec::new();
+        for (slot, line) in page.lines.iter().enumerate() {
+            if line.source != crate::layout::TextSource::Ocr
+                || !is_diagonal_skew(skew_degrees(line))
+            {
+                continue;
+            }
+            let repeated =
+                pages_with_key.get(&watermark_key(&line.text)).copied().unwrap_or(0) >= 2;
+            let thickness = quad_thickness(&line.quad);
+            let large = thickness >= WATERMARK_SIZE_RATIO * median;
+            let chars =
+                line.text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').count();
+            // 低置信度单独不足以判定水印：列表标记/单字被误识别时也是低置信度。
+            // 要求至少两个字并占到页宽 10% 以上。
+            let faint = line.confidence < WATERMARK_MAX_CONFIDENCE
+                && (2..=WATERMARK_MAX_CHARS).contains(&chars)
+                && quad_advance(&line.quad) >= WATERMARK_MIN_WIDTH_RATIO * page.width.max(1.0);
+            if repeated || large || faint {
+                plan[index][slot] = true;
+                stripped_on_page += 1;
+                watermark_quads.push((line.quad, thickness));
+            }
+        }
+        // 同一水印被 det 拆出来的低置信度短残片：它的 quad 角度可能已经失真
+        // （实测 45° 水印的末字只剩 6°），但位置仍贴着已确认的水印字形。
+        if !watermark_quads.is_empty() {
+            for (slot, line) in page.lines.iter().enumerate() {
+                if plan[index][slot] || line.source != crate::layout::TextSource::Ocr {
+                    continue;
+                }
+                let chars =
+                    line.text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').count();
+                if line.confidence >= WATERMARK_FRAGMENT_MAX_CONFIDENCE
+                    || chars > WATERMARK_FRAGMENT_MAX_CHARS
+                {
+                    continue;
+                }
+                let center = quad_center(&line.quad);
+                if watermark_quads
+                    .iter()
+                    .any(|(quad, thickness)| distance_to_quad(center, quad) <= 1.5 * thickness)
+                {
+                    plan[index][slot] = true;
+                    stripped_on_page += 1;
+                }
+            }
+        }
+        stripped += stripped_on_page;
+    }
+    if stripped > 0 {
+        log::info!("watermark: stripped {stripped} line(s)");
+    }
+    plan
 }
 
 fn lower_starts_http(t: &str) -> bool {
@@ -581,8 +787,7 @@ pub(crate) fn join_pages(pages: Vec<(u32, String)>) -> String {
     out
 }
 
-/// Full text normalization used by both assembly paths (and the single-image
-/// frontend, which calls text_layout directly).
+/// Full text normalization used by both assembly paths.
 pub(crate) fn normalize_line(text: &str) -> String {
     normalize_dashes(&normalize_spaces(text))
 }
@@ -631,6 +836,45 @@ fn quad_rect(quad: &[[f32; 2]; 4]) -> (f32, f32, f32, f32) {
         y1 = y1.max(*y);
     }
     (x0, y0, x1, y1)
+}
+
+fn quad_center(quad: &[[f32; 2]; 4]) -> [f32; 2] {
+    let (mut x, mut y) = (0.0, 0.0);
+    for [qx, qy] in quad {
+        x += qx;
+        y += qy;
+    }
+    [x / 4.0, y / 4.0]
+}
+
+/// Distance from `point` to a convex quad, 0 when inside.
+///
+/// A rotated watermark's axis-aligned bounding box covers a big diagonal area
+/// and would swallow unrelated text; measuring against the quad itself keeps
+/// the fragment rule next to the watermark's actual glyphs.
+fn distance_to_quad(point: [f32; 2], quad: &[[f32; 2]; 4]) -> f32 {
+    let cross = |a: [f32; 2], b: [f32; 2]| {
+        (b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0])
+    };
+    let signs: Vec<f32> = (0..4).map(|index| cross(quad[index], quad[(index + 1) % 4])).collect();
+    if signs.iter().all(|value| *value >= 0.0) || signs.iter().all(|value| *value <= 0.0) {
+        return 0.0;
+    }
+    (0..4)
+        .map(|index| point_segment_distance(point, quad[index], quad[(index + 1) % 4]))
+        .fold(f32::INFINITY, f32::min)
+}
+
+fn point_segment_distance(point: [f32; 2], a: [f32; 2], b: [f32; 2]) -> f32 {
+    let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+    let length_sq = dx * dx + dy * dy;
+    let t = if length_sq <= f32::EPSILON {
+        0.0
+    } else {
+        (((point[0] - a[0]) * dx + (point[1] - a[1]) * dy) / length_sq).clamp(0.0, 1.0)
+    };
+    let (px, py) = (a[0] + t * dx, a[1] + t * dy);
+    (point[0] - px).hypot(point[1] - py)
 }
 
 /// One run's geometry while grouping.
@@ -1169,6 +1413,158 @@ mod tests {
         assert!(!looks_like_folio("第 3 章 总则"));
         assert!(!looks_like_folio("2024 年"));
         assert!(!looks_like_folio("合计 20"));
+    }
+
+    /// A recognition box rotated `degrees` around its centre, the shape a
+    /// diagonal watermark arrives in.
+    fn rotated_line(
+        text: &str,
+        cx: f32,
+        cy: f32,
+        width: f32,
+        height: f32,
+        degrees: f32,
+    ) -> OcrLine {
+        let (sin, cos) = degrees.to_radians().sin_cos();
+        let corner = |dx: f32, dy: f32| [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
+        OcrLine {
+            text: text.to_string(),
+            confidence: 0.99,
+            quad: [
+                corner(-width / 2.0, -height / 2.0),
+                corner(width / 2.0, -height / 2.0),
+                corner(width / 2.0, height / 2.0),
+                corner(-width / 2.0, height / 2.0),
+            ],
+            size: None,
+            source: crate::layout::TextSource::Ocr,
+        }
+    }
+
+    fn body_lines(count: usize) -> Vec<OcrLine> {
+        (0..count)
+            .map(|index| {
+                let top = 100.0 + index as f32 * 24.0;
+                line(
+                    &format!("正文第{}行，用于填充页面。", index + 1),
+                    60.0,
+                    top,
+                    540.0,
+                    top + 16.0,
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn diagonal_watermark_is_stripped_from_a_single_page() {
+        let mut lines = body_lines(4);
+        lines.push(rotated_line("内部资料 仅供参考", 300.0, 400.0, 220.0, 48.0, 45.0));
+        let markdown = assemble_page(lines, 600.0, 800.0, true);
+        assert!(!markdown.contains("内部资料"), "watermark kept: {markdown}");
+        assert!(markdown.contains("正文第1行"), "body lost: {markdown}");
+    }
+
+    #[test]
+    fn vertical_text_and_rotated_table_headers_survive() {
+        let mut lines = body_lines(4);
+        // 90° vertical body text, even set larger than body text: never a
+        // watermark candidate because the advance axis stays vertical.
+        lines.push(rotated_line("竖排标题", 520.0, 400.0, 160.0, 48.0, 90.0));
+        lines.push(rotated_line("序号", 40.0, 300.0, 60.0, 48.0, 90.0));
+        let markdown = assemble_page(lines, 600.0, 800.0, true);
+        assert!(markdown.contains("竖排标题"), "vertical body text dropped: {markdown}");
+        assert!(markdown.contains("序号"), "rotated header dropped: {markdown}");
+    }
+
+    #[test]
+    fn a_skewed_page_is_not_mistaken_for_a_watermark() {
+        // Every line is rotated 20°: the page was scanned crooked, so all of
+        // it must survive.
+        let lines: Vec<OcrLine> = (0..6)
+            .map(|index| {
+                let top = 100.0 + index as f32 * 24.0;
+                rotated_line(
+                    &format!("倾斜页面的正文第{}行。", index + 1),
+                    300.0,
+                    top + 8.0,
+                    480.0,
+                    16.0,
+                    20.0,
+                )
+            })
+            .collect();
+        let markdown = assemble_page(lines, 600.0, 800.0, true);
+        for index in 1..=6 {
+            assert!(
+                markdown.contains(&format!("倾斜页面的正文第{index}行")),
+                "skewed body line {index} dropped: {markdown}"
+            );
+        }
+    }
+
+    #[test]
+    fn repeated_diagonal_mark_is_stripped_across_pages() {
+        // Normal-sized text, so size cannot be the clue; appearing on more
+        // than one page is.
+        let pages: Vec<PageLines> = (1..=2)
+            .map(|number| {
+                let mut lines = body_lines(4);
+                lines.push(rotated_line("内部资料", 300.0, 400.0, 120.0, 16.0, 45.0));
+                page(number, lines)
+            })
+            .collect();
+        let all: String =
+            assemble(&pages).iter().map(|(_, text)| text.as_str()).collect::<Vec<_>>().join("\n");
+        assert!(!all.contains("内部资料"), "repeated diagonal mark kept: {all}");
+        assert!(all.contains("正文第1行"));
+    }
+
+    #[test]
+    fn faint_diagonal_list_marker_is_kept() {
+        // nuaa_tupian.pdf page 12: det reports the "h)" marker as a 45° box
+        // misread as "①" with confidence 0.11. It is a one-character, narrow
+        // line, so low confidence alone must not call it a watermark.
+        let mut lines = body_lines(4);
+        let mut marker = rotated_line("①", 232.0, 560.0, 20.0, 20.0, 45.0);
+        marker.confidence = 0.11;
+        lines.push(marker);
+        let markdown = assemble_page(lines, 600.0, 800.0, true);
+        assert!(markdown.contains('①'), "list marker dropped as a watermark: {markdown}");
+        assert!(markdown.contains("正文第1行"));
+    }
+
+    #[test]
+    fn low_confidence_fragment_touching_a_watermark_is_stripped() {
+        // det sometimes splits the last glyph off a diagonal watermark and
+        // reports it as a near-horizontal, very low-confidence box.
+        let mut lines = body_lines(4);
+        lines.push(rotated_line("内部资料仅供参", 300.0, 400.0, 200.0, 48.0, 45.0));
+        let mut fragment = line("老", 380.0, 480.0, 400.0, 500.0);
+        fragment.confidence = 0.37;
+        lines.push(fragment);
+        let markdown = assemble_page(lines, 600.0, 800.0, true);
+        assert!(!markdown.contains('老'), "watermark fragment kept: {markdown}");
+        assert!(markdown.contains("正文第1行"));
+    }
+
+    #[test]
+    fn low_confidence_short_text_far_from_the_watermark_survives() {
+        let mut lines = body_lines(4);
+        lines.push(rotated_line("内部资料仅供参", 300.0, 400.0, 200.0, 48.0, 45.0));
+        let mut other = line("又", 40.0, 700.0, 60.0, 720.0);
+        other.confidence = 0.50;
+        lines.push(other);
+        let markdown = assemble_page(lines, 600.0, 800.0, true);
+        assert!(markdown.contains('又'), "unrelated short line dropped: {markdown}");
+    }
+
+    #[test]
+    fn keep_furniture_option_keeps_watermarks() {
+        let mut lines = body_lines(4);
+        lines.push(rotated_line("内部资料", 300.0, 400.0, 220.0, 48.0, 45.0));
+        let markdown = assemble_page(lines, 600.0, 800.0, false);
+        assert!(markdown.contains("内部资料"), "--keep-furniture must keep it: {markdown}");
     }
 }
 

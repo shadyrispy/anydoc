@@ -127,9 +127,10 @@ pub struct OcrOptions {
     pub min_confidence: f32,
     /// DPI used when a PDF page has to be rendered before OCR.
     pub dpi: f32,
-    /// Remove repeated running heads/footers and page numbers from multi-page
-    /// image batches. `false` (`--keep-furniture`) favors duplicates over any
-    /// chance of dropping body text.
+    /// Remove repeated running heads/footers, page numbers and diagonal
+    /// watermarks from recognized pages (single images included). `false`
+    /// (`--keep-furniture`) favors duplicates over any chance of dropping body
+    /// text.
     pub strip_furniture: bool,
 }
 

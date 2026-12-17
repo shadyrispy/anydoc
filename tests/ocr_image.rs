@@ -88,3 +88,102 @@ fn lines_below_min_confidence_are_dropped() {
     assert_eq!(markdown, "kept\n");
     assert!(!markdown.contains("faint"));
 }
+
+/// A committed 594×1252 page capture; only its dimensions matter here, the
+/// fake engine supplies the lines.
+const PAGE_PNG: &[u8] = include_bytes!("serve-data/page-text.png");
+
+/// A recognition box rotated `degrees` around its centre.
+fn rotated_line(text: &str, cx: f32, cy: f32, width: f32, height: f32, degrees: f32) -> OcrLine {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    let corner = |dx: f32, dy: f32| [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
+    OcrLine {
+        text: text.to_string(),
+        confidence: 0.99,
+        quad: [
+            corner(-width / 2.0, -height / 2.0),
+            corner(width / 2.0, -height / 2.0),
+            corner(width / 2.0, height / 2.0),
+            corner(-width / 2.0, height / 2.0),
+        ],
+        size: None,
+        source: anydoc::layout::TextSource::Ocr,
+    }
+}
+
+fn recognize(name: &str, lines: Vec<OcrLine>) -> String {
+    let dir = TempDir::new(name);
+    let path = dir.path().join("page.png");
+    std::fs::write(&path, PAGE_PNG).unwrap();
+    let engine = FakeOcr::new(lines);
+    to_markdown_with(&engine, &path, &OcrOptions::default()).unwrap()
+}
+
+fn body(width: f32) -> Vec<OcrLine> {
+    (0..4)
+        .map(|index| {
+            let top = 200.0 + index as f32 * 24.0;
+            line(
+                &format!("这是正文第{}行，用于填充页面内容。", index + 1),
+                0.99,
+                60.0,
+                top,
+                width,
+                top + 16.0,
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn prose_lines_merge_into_one_paragraph() {
+    // The single-image path now runs the assembler, so consecutive prose
+    // lines become a paragraph instead of one output line each.
+    let markdown = recognize("prose-merge", body(540.0));
+    assert_eq!(
+        markdown.trim(),
+        "这是正文第1行，用于填充页面内容。这是正文第2行，用于填充页面内容。\
+         这是正文第3行，用于填充页面内容。这是正文第4行，用于填充页面内容。"
+    );
+}
+
+#[test]
+fn page_number_in_the_bottom_margin_is_dropped() {
+    let mut lines = body(540.0);
+    lines.push(line("第 1 页 共 4 页", 0.99, 240.0, 1210.0, 360.0, 1226.0));
+    let markdown = recognize("folio", lines);
+    assert!(!markdown.contains("第 1 页"), "folio kept: {markdown}");
+    assert!(markdown.contains("这是正文第1行"));
+}
+
+#[test]
+fn diagonal_watermark_is_dropped_from_a_single_image() {
+    let mut lines = body(540.0);
+    lines.push(rotated_line("内部资料 仅供参考", 300.0, 600.0, 240.0, 48.0, 45.0));
+    let markdown = recognize("watermark", lines);
+    assert!(!markdown.contains("内部资料"), "watermark kept: {markdown}");
+    assert!(markdown.contains("这是正文第1行"));
+}
+
+#[test]
+fn table_image_keeps_its_row_bands() {
+    // Two-column table: four row bands, far-apart narrow cells. The form
+    // path must keep one line per band with a tab between cells.
+    let rows = [("项目", "金额"), ("合计", "100"), ("税额", "20"), ("价税", "120")];
+    let mut lines = Vec::new();
+    for (index, (left, right)) in rows.iter().enumerate() {
+        let top = 200.0 + index as f32 * 40.0;
+        lines.push(line(left, 0.99, 60.0, top, 160.0, top + 16.0));
+        lines.push(line(right, 0.99, 400.0, top, 500.0, top + 16.0));
+    }
+    let markdown = recognize("table", lines);
+    let out: Vec<&str> = markdown.lines().filter(|line| !line.trim().is_empty()).collect();
+    assert_eq!(out.len(), 4, "table rows were merged: {markdown:?}");
+    for (index, (left, right)) in rows.iter().enumerate() {
+        assert!(
+            out[index].contains(left) && out[index].contains(right),
+            "row {index} lost its cells: {markdown:?}"
+        );
+        assert!(out[index].contains('\t'), "row {index} lost its row band: {markdown:?}");
+    }
+}
