@@ -456,11 +456,21 @@ fn is_block_break(
     if starts_year(&cur.text) && starts_year(&prev.text) {
         return true;
     }
+    // A title wraps onto its second line as one display line, not a heading
+    // followed by body text. Two shapes reach here: the first line is wide
+    // enough to miss `is_centered`'s 0.75 width guard while the short second
+    // line is flagged (a 21-character line on a 26-character measure), or —
+    // image OCR — every line's size is the page median, so the width estimate
+    // is too small for the second line to be flagged centered at all. Both
+    // lines then look like a signature/date pair to the x0-shift rule below.
+    if !prev.centered && wraps_display_line(prev, cur, capacity) {
+        return false;
+    }
     if cur.centered != prev.centered {
-        // A wide CJK title line can miss centered detection while its short
-        // second line passes, so the one-way "uncentered -> centered" pair is
-        // not by itself a title/body break: keep two short lines of the same
-        // size together. The reverse (centered title -> flush body) is real.
+        // The one-way "uncentered -> centered" pair is not by itself a
+        // title/body break: keep two short lines of the same size together.
+        // (The wide-first-line case is handled above by the midpoint test.)
+        // The reverse (centered title -> flush body) is real.
         let short = |line: &Line| line.text.trim().chars().count() * 5 <= capacity * 4;
         let spurious = cur.centered
             && !prev.centered
@@ -566,6 +576,49 @@ fn is_block_break(
         return true;
     }
     gap > BLOCK_GAP_FACTOR * expected
+}
+
+/// True when `cur` is the wrapped second line of a display/title line.
+///
+/// The first line of a centered title often sits between 55% and 90% of the
+/// page measure: too wide for `is_centered` (0.75 guard) and for the "short
+/// line" tests, but short of a full prose measure. The second line is shorter
+/// and, being centered, starts at a very different x0 — which reads like a
+/// signature/date pair to the right-aligned rule. What tells them apart is the
+/// midpoint: both estimated midpoints sit on the same axis, while a signature
+/// and a date do not. Prose lines are flush left, so their midpoints differ by
+/// half the length difference and never qualify.
+fn wraps_display_line(prev: &Line, cur: &Line, capacity: usize) -> bool {
+    let capacity = capacity.max(16);
+    let prev_len = prev.text.trim().chars().count();
+    let cur_len = cur.text.trim().chars().count();
+    // 55%–90% of the measure: a wrapped title line, not a one-word label and
+    // not a full prose line. The lower bound is loose because image OCR takes
+    // every size as the page median, which under-estimates a larger title's
+    // character count on the same measure (21 characters here fill 96% of the
+    // column while a body line holds 32).
+    if prev_len * 20 < capacity * 11 || prev_len * 10 > capacity * 9 {
+        return false;
+    }
+    if cur_len == 0 || cur_len >= prev_len {
+        return false;
+    }
+    if (cur.font_size - prev.font_size).abs() > SIZE_BREAK {
+        return false;
+    }
+    if ends_terminal(&prev.text)
+        || is_heading_like(&prev.text)
+        || is_heading_like(&cur.text)
+        || starts_list_item(&cur.text)
+        || starts_note(&cur.text)
+        || starts_year(&cur.text)
+    {
+        return false;
+    }
+    let mid = |line: &Line| {
+        line.x0 + super::rows::advance_est(line.text.trim_end(), line.font_size) / 2.0
+    };
+    (mid(prev) - mid(cur)).abs() <= 0.05 * capacity as f32 * cur.font_size
 }
 
 /// Terminal punctuation test for the cross-break merge: closing quotes,
@@ -1307,6 +1360,40 @@ mod tests {
                 110.8,
                 531.9,
                 15.0,
+                false,
+            ),
+        ];
+        let blocks = into_blocks(lines);
+        assert_eq!(blocks.len(), 2, "title + body: {blocks:?}");
+        let title: String = blocks[0].lines.iter().map(|l| l.text.as_str()).collect();
+        assert_eq!(
+            title,
+            "乡村振兴（和美乡村建设及农村产业融合发展方向）中央预算内投资专项管理办法"
+        );
+    }
+
+    #[test]
+    fn wide_title_wrap_survives_a_short_page_capacity() {
+        // item 88 F3 (real-ndrc1, image OCR): every line's size is the page
+        // median, so the title cannot be told apart by size. The first title
+        // line is 21 characters on a 26-character measure — one character over
+        // the old short-line test — while the centered second line passes, so
+        // the mismatch used to split the title in two.
+        let lines = vec![
+            make_line("乡村振兴（和美乡村建设及农村产业融合发展方", 184.8, 1359.7, 31.0, false),
+            make_line("向）中央预算内投资专项管理办法", 303.8, 1288.2, 31.0, true),
+            make_line(
+                "第一条为加强和规范乡村振兴（和美乡村建设及农村产业融",
+                226.4,
+                1226.0,
+                31.0,
+                false,
+            ),
+            make_line(
+                "保项目顺利实施提高资金使用综合效益根据政府投资条例",
+                169.2,
+                1163.8,
+                31.0,
                 false,
             ),
         ];

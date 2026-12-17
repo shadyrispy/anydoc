@@ -19,27 +19,47 @@ use crate::ocr::OcrLine;
 /// `page_width` bounds where a column gutter may sit; `page_height` is part of
 /// the frontend seam but the rules above need only widths.
 pub fn to_markdown(lines: &[OcrLine], page_width: f32, page_height: f32) -> String {
+    to_markdown_ignoring(lines, &[], page_width, page_height)
+}
+
+/// Like [`to_markdown`], but `ignored` lines take part in the page-shape
+/// classification without being rendered.
+///
+/// The assembler passes the watermark lines it removed: a diagonal watermark
+/// crosses the column gutter of a borderless two-column form, and deleting it
+/// before classification turned those pages into column splits. Its geometry
+/// must still count when deciding "table/form by row bands" vs "two columns",
+/// exactly as if it had never been filtered.
+pub fn to_markdown_ignoring(
+    lines: &[OcrLine],
+    ignored: &[OcrLine],
+    page_width: f32,
+    page_height: f32,
+) -> String {
     let page_height = page_height.max(1.0);
     // 单图 OCR 直接走这里（不经过 assemble），页眉/页脚/页码要在这里滤掉，
     // 否则它们会污染列的左右边界，折行段落永远合不上。
-    let lines: Vec<&OcrLine> = lines
-        .iter()
-        .filter(|line| !line.text.trim().is_empty())
-        .filter(|line| !crate::ocr::assemble::is_folio_in_margin(line, page_height))
-        .collect();
+    let usable = |line: &&OcrLine| {
+        !line.text.trim().is_empty() && !crate::ocr::assemble::is_folio_in_margin(line, page_height)
+    };
+    let lines: Vec<&OcrLine> = lines.iter().filter(usable).collect();
+    let ignored: Vec<&OcrLine> = ignored.iter().filter(usable).collect();
     if lines.is_empty() {
         return String::new();
     }
     let height = median_height(&lines);
+    let mut shape: Vec<&OcrLine> = lines.clone();
+    shape.extend(ignored);
+    let shape_height = median_height(&shape);
     // 有线表格页：大量行带内有多条远隔格（每个 y 左右都有格）。表格的列缝
     // 与双栏栏缝同形（窄、居中、无行跨越），逐条缝隙判别会按下葫芦浮起瓢——
     // 拒掉合计列的缝，产品 B/C 之间的缝又冒出来。页面级判定：多格带 ≥ 3 条
     // 即整页按表格处理——不做栏拆分，行带内以 	 连接、行间不并段。
     // 真双栏正文页的多格带至多一两条（标题+副题、跨栏元素）。
     // 表格页不做栏拆分，直接整页单栏（行带渲染）。
-    let gutter_split = gutter(&lines, page_width, page_height);
-    let table_mode = table_page(&lines, height)
-        || (gutter_split.is_none() && gutterless_form_page(&lines, height, page_width));
+    let gutter_split = gutter(&shape, page_width, page_height);
+    let table_mode = table_page(&shape, shape_height)
+        || (gutter_split.is_none() && gutterless_form_page(&shape, shape_height, page_width));
     let split = if table_mode { None } else { gutter_split };
     let mut blocks: Vec<String> = Vec::new();
     match split {
@@ -900,6 +920,41 @@ mod tests {
         assert_eq!(band_lines(&[&title, &date], 9.0).len(), 2);
         let field = line("项目名称", 436.0, 30.4, 520.0, 39.7);
         assert_eq!(band_lines(&[&title, &field], 9.0).len(), 2);
+    }
+
+    #[test]
+    fn hidden_watermark_keeps_a_borderless_form_on_its_row_bands() {
+        // item 88 F1 (img3-form-watermark): a borderless two-column form whose
+        // 45-degree watermark crosses the gutter. The assembler removes the
+        // watermark as furniture; if it is also removed from the page geometry,
+        // the gutter is found and the form is emitted as two columns instead of
+        // row bands. Coordinates are the P20 recognition of that fixture.
+        let visible = vec![
+            line("费用报销单", 382.2, 83.7, 615.9, 135.0),
+            line("报销人：张三", 104.8, 245.7, 290.6, 283.1),
+            line("部门：财务部", 536.4, 245.7, 722.1, 283.1),
+            line("日期：2026年12月17日", 109.6, 331.5, 424.7, 368.2),
+            line("单据号：BX-2026-1217", 536.2, 327.4, 851.7, 368.2),
+            line("金额：￥1,280.00", 105.9, 412.1, 352.2, 453.7),
+            line("用途：差旅费", 534.5, 412.3, 716.4, 451.6),
+            line("审批：李四", 104.8, 500.3, 259.4, 538.0),
+            line("状态", 534.5, 500.3, 608.1, 537.9),
+        ];
+        let watermark = line("财务专用严禁复制", 298.8, 556.0, 942.4, 1199.2);
+
+        // Control: with the watermark deleted before classification the page
+        // splits into columns, left column first.
+        let split = to_markdown(&visible, 1000.0, 1400.0);
+        assert!(split.starts_with("报销人：张三\n日期"), "{split:?}");
+
+        // Hiding it must not change the page shape: row bands with tabs, and no
+        // watermark text in the output.
+        let md = to_markdown_ignoring(&visible, std::slice::from_ref(&watermark), 1000.0, 1400.0);
+        assert!(!md.contains("财务专用"), "{md:?}");
+        assert!(md.contains("报销人：张三\t部门：财务部"), "{md:?}");
+        assert!(md.contains("金额：￥1,280.00\t用途：差旅费"), "{md:?}");
+        assert!(md.contains("审批：李四\t状态"), "{md:?}");
+        assert_eq!(md.lines().filter(|row| !row.trim().is_empty()).count(), 5, "{md:?}");
     }
 
     #[test]

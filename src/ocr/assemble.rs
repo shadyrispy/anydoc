@@ -88,22 +88,29 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
         })
         .collect();
     let watermarks = watermark_plan(&pages, strip_furniture);
+    // 水印行不输出，但保留下来参与版面判定：它们跨过双栏表单的栏缝，
+    // 删掉后再分类会把“行带表单”误判成“双栏按列”（item 88 F1）。
+    let mut hidden: Vec<Vec<OcrLine>> = vec![Vec::new(); pages.len()];
     let normalized: Vec<Vec<OcrLine>> = pages
         .iter()
         .enumerate()
         .map(|(index, page)| {
-            let kept: Vec<OcrLine> = page
-                .lines
-                .iter()
-                .enumerate()
-                .filter(|(_, line)| !line.text.trim().is_empty())
-                .filter(|(_, line)| {
-                    line.source != crate::layout::TextSource::Ocr
-                        || !is_folio_in_margin(line, page.height)
-                })
-                .filter(|(slot, _)| !watermarks.get(index).is_some_and(|page| page[*slot]))
-                .map(|(_, line)| line.clone())
-                .collect();
+            let mut kept: Vec<OcrLine> = Vec::new();
+            for (slot, line) in page.lines.iter().enumerate() {
+                if line.text.trim().is_empty() {
+                    continue;
+                }
+                if line.source == crate::layout::TextSource::Ocr
+                    && is_folio_in_margin(line, page.height)
+                {
+                    continue;
+                }
+                if watermarks.get(index).is_some_and(|page| page[slot]) {
+                    hidden[index].push(line.clone());
+                    continue;
+                }
+                kept.push(line.clone());
+            }
             merge_runs(kept)
                 .into_iter()
                 .map(|line| OcrLine { text: normalize_for(line.source, &line.text), ..line })
@@ -120,8 +127,12 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
         return pages
             .iter()
             .zip(&normalized)
-            .map(|(page, lines)| {
-                (page.number, text_layout::to_markdown(lines, page.width, page.height))
+            .zip(&hidden)
+            .map(|((page, lines), hidden)| {
+                (
+                    page.number,
+                    text_layout::to_markdown_ignoring(lines, hidden, page.width, page.height),
+                )
             })
             .collect();
     }
@@ -158,15 +169,21 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
             pages.len()
         );
     }
+    // 版式分类要看到被隐藏的水印行，否则删水印会改变“表单/双栏”判定。
+    let shapes: Vec<Vec<OcrLine>> = normalized
+        .iter()
+        .zip(&hidden)
+        .map(|(lines, hidden)| lines.iter().chain(hidden).cloned().collect())
+        .collect();
     let gutters = pages
         .iter()
-        .zip(&normalized)
+        .zip(&shapes)
         .filter(|(page, lines)| text_layout::column_split(lines, page.width, page.height).is_some())
         .count();
     let form_mode = gutters * 2 >= pages.len();
 
     if form_mode {
-        assemble_form(&pages, &normalized, &layout)
+        assemble_form(&pages, &normalized, &hidden, &layout)
     } else {
         assemble_prose(&pages, &layout)
     }
@@ -176,6 +193,7 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
 fn assemble_form(
     pages: &[PageLines],
     normalized: &[Vec<OcrLine>],
+    hidden: &[Vec<OcrLine>],
     layout: &layout::Layout,
 ) -> Vec<(u32, String)> {
     let mut furniture: BTreeMap<usize, std::collections::HashSet<String>> = BTreeMap::new();
@@ -187,15 +205,21 @@ fn assemble_form(
     pages
         .iter()
         .zip(normalized)
+        .zip(hidden)
         .enumerate()
-        .map(|(index, (page, lines))| {
+        .map(|(index, ((page, lines), hidden))| {
             let kept: Vec<OcrLine> = match furniture.get(&index) {
                 Some(drop) => {
                     lines.iter().filter(|line| !drop.contains(&line.text)).cloned().collect()
                 }
                 None => lines.clone(),
             };
-            (page.number, text_layout::to_markdown(&kept, page.width, page.height))
+            (
+                page.number,
+                // 被删的水印仍参与版面判定：有它时该页是“行带表单”，
+                // 没有它会退化成按列排版（item 88 F1）。
+                text_layout::to_markdown_ignoring(&kept, hidden, page.width, page.height),
+            )
         })
         .collect()
 }
@@ -267,12 +291,32 @@ fn is_cjk(c: char) -> bool {
 /// 页边带的页码行：正文区之外的纯数字/罗马数字/“第N页”等。
 ///
 /// 运行头/页脚靠跨页重复检测，页码常常因为 OCR 变体（Ⅲ 与 ⅢI）匹配不上，
-/// 这里按位置（上下 6%）+ 形态兜一层；页码不会出现在正文带里。
+/// 这里按位置 + 形态兜一层；页码不会出现在正文带里。
+///
+/// 边带宽度按形态分：普通数字/罗马数字/“第N页”用 6%；带破折号的
+/// “—1—”“一1一”“-3一”用 10%（与版面管线的 `BOTTOM_BAND` 一致）。
+/// 扫描件底部留白大时这类页码会落到 8%–10%（item 88 F2 的 “一1一” 在
+/// 8.8%），但纯数字格子（表格的“7”“6”列）也常常落在底边 6%–10%，放宽
+/// 会误删正文/表格内容。
+const FOLIO_MARGIN: f32 = 0.06;
+const FOLIO_DASH_MARGIN: f32 = 0.10;
+
 pub(crate) fn is_folio_in_margin(line: &OcrLine, page_height: f32) -> bool {
     let (_, y0, _, y1) = bbox(line, page_height);
-    let band = page_height.max(1.0) * 0.06;
-    let in_band = y0 < band || y1 > page_height.max(1.0) - band;
+    let height = page_height.max(1.0);
+    let margin =
+        height * if dashed_folio_variant(&line.text) { FOLIO_DASH_MARGIN } else { FOLIO_MARGIN };
+    let in_band = y0 < margin || y1 > height - margin;
     in_band && looks_like_folio(&line.text)
+}
+
+/// True for “—1—”“一1一”“-3一”: dash-wrapped folios whose dashes OCR sees as
+/// 一/ー or mixes with ASCII hyphens. Checked before the generic dash trim so a
+/// clean “—1—” still widens the band.
+fn dashed_folio_variant(text: &str) -> bool {
+    let squeezed: String =
+        text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').collect();
+    dashed_folio(&squeezed)
 }
 
 /// 斜向水印的倾角范围：文字推进轴偏离水平 15°–75°。
@@ -476,6 +520,9 @@ pub(crate) fn looks_like_folio(text: &str) -> bool {
     if t.is_empty() {
         return false;
     }
+    if dashed_folio(t) {
+        return true;
+    }
     if t.chars().all(|c| c.is_ascii_digit()) && t.chars().count() <= 4 {
         return true;
     }
@@ -485,13 +532,21 @@ pub(crate) fn looks_like_folio(text: &str) -> bool {
     }) {
         return true;
     }
+    // “第3页”“第3页共20页”“第3页/共20页”。必须紧凑：正文行也会以
+    // “第1页第22行图像里的正文内容…”开头（native_text_scan.pdf 的页脚带
+    // 样本），只要求含“页”和数字会把整行正文当页码删掉。
     if let Some(rest) = t.strip_prefix('第')
-        && rest.contains('页')
-        && rest.chars().any(|c| c.is_ascii_digit())
+        && let Some((number, tail)) = rest.split_once('页')
+        && !number.is_empty()
+        && number.chars().all(|c| c.is_ascii_digit())
+        && page_count_tail(tail)
     {
         return true;
     }
-    if t.starts_with('共') && t.ends_with('页') && t.chars().any(|c| c.is_ascii_digit()) {
+    if let Some(mid) = t.strip_prefix('共').and_then(|rest| rest.strip_suffix('页'))
+        && !mid.is_empty()
+        && mid.chars().all(|c| c.is_ascii_digit())
+    {
         return true;
     }
     if let Some((a, b)) = t.split_once('/')
@@ -521,6 +576,44 @@ pub(crate) fn looks_like_folio(text: &str) -> bool {
         }
     }
     false
+}
+
+/// 页码后面允许出现的尾巴：空，“共20页”，“/20页”，“(20页)”等。去掉
+/// 分隔符、数字与“共”之后必须只剩一个“页”，否则就是正文（“第1页第22行
+/// 图像里的正文内容…”）。
+fn page_count_tail(tail: &str) -> bool {
+    fn separator(c: char) -> bool {
+        c.is_whitespace()
+            || matches!(
+                c,
+                '/' | '·' | '-' | '—' | '–' | ',' | '，' | '。' | '.' | '(' | ')' | '（' | '）'
+            )
+    }
+    let trimmed = tail.trim_matches(separator);
+    if trimmed.is_empty() {
+        return true;
+    }
+    // OCR scatters separators into the count ("共.40页", "共 40 页", "共/40页"),
+    // so separators are allowed anywhere between "共" and the trailing "页".
+    let rest = trimmed.trim_start_matches(|c: char| {
+        c.is_whitespace() || c == '共' || c.is_ascii_digit() || separator(c)
+    });
+    rest == "页"
+}
+
+/// 破折号页码的 OCR 变体：“—1—”“-3-”“一1一”“-3一”。
+///
+/// 横线常被识别成汉字“一”或片假名长音“ー”，两种混用（“-3一”）也有。要求
+/// 去掉两端横线后还剩 1–4 位数字，且真的去掉过横线——这样正文里的
+/// “一共20页”“第一章”“一、总则”不会因为以“一”开头被当成页码。
+fn dashed_folio(text: &str) -> bool {
+    const DASHES: [char; 8] = ['-', '—', '–', '－', 'ー', '一', '~', '～'];
+    let core = text.trim_matches(|c: char| DASHES.contains(&c));
+    if core.len() == text.len() || core.is_empty() {
+        return false;
+    }
+    let core: String = core.chars().filter(|c| !c.is_whitespace()).collect();
+    !core.is_empty() && core.chars().count() <= 4 && core.chars().all(|c| c.is_ascii_digit())
 }
 
 /// 文本归一化：折叠空白、去掉 CJK 字符间/中文标点旁的空格、修 "4. 1"。/// 文本归一化：折叠空白、去掉 CJK 字符间/中文标点旁的空格、修 "4. 1"。
@@ -1413,6 +1506,65 @@ mod tests {
         assert!(!looks_like_folio("第 3 章 总则"));
         assert!(!looks_like_folio("2024 年"));
         assert!(!looks_like_folio("合计 20"));
+        // Body text can start with a page-number phrase; the page form must be
+        // compact (native_text_scan.pdf has this line inside the footer band).
+        assert!(!looks_like_folio("第1页第22行图像里的正文内容甲乙丙丁戊己庚辛壬癸"));
+        assert!(!looks_like_folio("第1页的图像展示了版面结构"));
+        assert!(looks_like_folio("第3页共20页"));
+        assert!(looks_like_folio("第 3 页 / 共 20 页"));
+        // OCR scatters dots/separators into the total (zcy-contract footers).
+        assert!(looks_like_folio("第17页共.40页"));
+    }
+
+    #[test]
+    fn folio_patterns_cover_dash_ocr_variants() {
+        // item 88 F2: the dashes around a folio come back as 一 (U+4E00) or ー
+        // and mix with ASCII hyphens; they reached the paragraph tail because
+        // the trim set only knew punctuation dashes.
+        assert!(looks_like_folio("—1—"));
+        assert!(looks_like_folio("-3-"));
+        assert!(looks_like_folio("一1一"));
+        assert!(looks_like_folio("-3一"));
+        assert!(looks_like_folio("一 1 一"));
+        // Not folios: "一" must not turn any line that merely starts with it
+        // into a page number.
+        assert!(!looks_like_folio("一共20页"));
+        assert!(!looks_like_folio("第一章总则"));
+        assert!(!looks_like_folio("一、总则"));
+        assert!(!looks_like_folio("一"));
+    }
+
+    #[test]
+    fn folio_band_covers_a_low_bottom_margin() {
+        // item 88 F2: real-caijin1's "一1一" sits at 8.8% of the page height
+        // (larger bottom whitespace than the old 6% band allowed).
+        let folio = OcrLine {
+            text: "一1一".into(),
+            confidence: 0.92,
+            quad: [[410.0, 1571.0], [500.0, 1571.0], [500.0, 1600.0], [410.0, 1600.0]],
+            size: None,
+            source: crate::layout::TextSource::Ocr,
+        };
+        assert!(is_folio_in_margin(&folio, 1754.0));
+        // A bare digit at the same height is a table cell, not a folio: only
+        // dash-wrapped pages get the wider band.
+        let cell = OcrLine { text: "7".into(), ..folio.clone() };
+        assert!(!is_folio_in_margin(&cell, 1754.0));
+        // …but a bare digit in the ordinary 6% band is still a page number.
+        let low = OcrLine {
+            text: "7".into(),
+            confidence: 0.92,
+            quad: [[410.0, 1660.0], [440.0, 1660.0], [440.0, 1690.0], [410.0, 1690.0]],
+            size: None,
+            source: crate::layout::TextSource::Ocr,
+        };
+        assert!(is_folio_in_margin(&low, 1754.0));
+        // A body line in the same band stays.
+        let body = OcrLine {
+            text: "以及项目日常监管责任单位的投资项目建设实施日常监管责任。".into(),
+            ..folio.clone()
+        };
+        assert!(!is_folio_in_margin(&body, 1754.0));
     }
 
     /// A recognition box rotated `degrees` around its centre, the shape a
