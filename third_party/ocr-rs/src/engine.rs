@@ -119,6 +119,45 @@ fn bench_env_usize(name: &str) -> Option<usize> {
     std::env::var(name).ok()?.trim().parse::<usize>().ok().filter(|value| *value > 0)
 }
 
+/// Bench-only row-to-engine assignment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum BenchBalance {
+    /// Product behaviour: `index % engines`.
+    RoundRobin,
+    /// Longest-processing-time-first on the estimated recognition width.
+    Width,
+    /// Same greedy assignment using the box area.
+    Area,
+}
+
+/// Reads `OCR_RS_ENGINE_BALANCE` (`rr` default, `width`, `area`).
+fn bench_balance() -> BenchBalance {
+    match std::env::var("OCR_RS_ENGINE_BALANCE").as_deref() {
+        Ok("width") => BenchBalance::Width,
+        Ok("area") => BenchBalance::Area,
+        _ => BenchBalance::RoundRobin,
+    }
+}
+
+/// Per-page engine split trace, `OCR_RS_BENCH_TRACE=1`.
+fn bench_trace() -> bool {
+    std::env::var("OCR_RS_BENCH_TRACE").is_ok()
+}
+
+/// Estimated recognition cost of one box. Sensitivity: the rec canvas is
+/// 48 px tall and keeps the crop's aspect ratio, and each forward's runtime
+/// tracks the resized width, so `48 * w/h` is the natural cost proxy.
+fn bench_box_width(text_box: &TextBox) -> f32 {
+    let width = text_box.rect.width().max(1) as f32;
+    let height = text_box.rect.height().max(1) as f32;
+    48.0 * (width / height).max(1.0)
+}
+
+/// Alternative cost proxy: source-pixel area.
+fn bench_box_area(text_box: &TextBox) -> f32 {
+    (text_box.rect.width().max(1) as f32) * (text_box.rect.height().max(1) as f32)
+}
+
 fn select_region_recognition_strategy(
     enable_parallel: bool,
     region_count: usize,
@@ -744,40 +783,91 @@ impl OcrEngine {
         boxes: &[TextBox],
     ) -> OcrResult<Vec<RecognitionResult>> {
         let engines = self.parallel_rec_models.len();
-        let mut chunks: Vec<Vec<TextBox>> = (0..engines).map(|_| Vec::new()).collect();
-        for (index, text_box) in boxes.iter().enumerate() {
-            chunks[index % engines].push(text_box.clone());
+        let balance = bench_balance();
+        let weight = |text_box: &TextBox| match balance {
+            BenchBalance::Area => bench_box_area(text_box),
+            _ => bench_box_width(text_box),
+        };
+        // Assign rows to engines. Round-robin is the product behaviour; the
+        // balanced modes greedily place the widest row on the least-loaded
+        // engine (LPT). The original index is carried along so the result
+        // sequence is restored exactly regardless of assignment.
+        let mut chunk_indices: Vec<Vec<usize>> = (0..engines).map(|_| Vec::new()).collect();
+        let mut chunk_boxes: Vec<Vec<TextBox>> = (0..engines).map(|_| Vec::new()).collect();
+        match balance {
+            BenchBalance::RoundRobin => {
+                for (index, text_box) in boxes.iter().enumerate() {
+                    let engine_index = index % engines;
+                    chunk_indices[engine_index].push(index);
+                    chunk_boxes[engine_index].push(text_box.clone());
+                }
+            }
+            BenchBalance::Width | BenchBalance::Area => {
+                let mut order: Vec<usize> = (0..boxes.len()).collect();
+                order.sort_by(|a, b| {
+                    weight(&boxes[*b]).total_cmp(&weight(&boxes[*a])).then_with(|| a.cmp(b))
+                });
+                let mut loads = vec![0.0f32; engines];
+                for index in order {
+                    let engine_index = (0..engines)
+                        .min_by(|a, b| {
+                            loads[*a].total_cmp(&loads[*b]).then_with(|| a.cmp(b))
+                        })
+                        .expect("engines > 0");
+                    loads[engine_index] += weight(&boxes[index]);
+                    chunk_indices[engine_index].push(index);
+                    chunk_boxes[engine_index].push(boxes[index].clone());
+                }
+            }
         }
+        let loads: Vec<f32> = chunk_indices
+            .iter()
+            .map(|indices| indices.iter().map(|index| weight(&boxes[*index])).sum())
+            .collect();
+        let counts: Vec<usize> = chunk_indices.iter().map(Vec::len).collect();
         // Decode the page once; every engine reads the same RGB buffer.
         let source = image.to_rgb8();
+        let page_started = std::time::Instant::now();
         let outcomes = std::thread::scope(|scope| {
             let mut handles = Vec::with_capacity(engines);
-            for (engine_index, chunk) in chunks.into_iter().enumerate() {
+            for (engine_index, chunk) in chunk_boxes.into_iter().enumerate() {
                 let model = &self.parallel_rec_models[engine_index];
                 let source = &source;
                 let len = chunk.len();
+                let indices = std::mem::take(&mut chunk_indices[engine_index]);
                 handles.push((
                     engine_index,
                     len,
-                    scope.spawn(move || model.recognize_regions_rgb(source, &chunk)),
+                    indices,
+                    scope.spawn(move || {
+                        let started = std::time::Instant::now();
+                        let outcome = model.recognize_regions_rgb(source, &chunk);
+                        (started.elapsed().as_secs_f64() * 1000.0, outcome)
+                    }),
                 ));
             }
             handles
                 .into_iter()
-                .map(|(engine_index, len, handle)| {
-                    let outcome = match handle.join() {
+                .map(|(engine_index, len, indices, handle)| {
+                    let (engine_ms, outcome) = match handle.join() {
                         Ok(outcome) => outcome,
-                        Err(_) => Err(OcrError::InvalidParameter(
-                            "parallel recognition worker panicked".into(),
-                        )),
+                        Err(_) => (
+                            0.0,
+                            Err(OcrError::InvalidParameter(
+                                "parallel recognition worker panicked".into(),
+                            )),
+                        ),
                     };
-                    (engine_index, len, outcome)
+                    (engine_index, len, indices, engine_ms, outcome)
                 })
                 .collect::<Vec<_>>()
         });
+        let page_ms = page_started.elapsed().as_secs_f64() * 1000.0;
         let mut slots: Vec<Option<RecognitionResult>> =
             (0..boxes.len()).map(|_| None).collect();
-        for (engine_index, len, outcome) in outcomes {
+        let mut engine_ms: Vec<f64> = vec![0.0; engines];
+        for (engine_index, len, indices, ms, outcome) in outcomes {
+            engine_ms[engine_index] = ms;
             let results = outcome?;
             if results.len() != len {
                 return Err(OcrError::InvalidParameter(format!(
@@ -786,9 +876,20 @@ impl OcrEngine {
                     len
                 )));
             }
-            for (offset, result) in results.into_iter().enumerate() {
-                slots[engine_index + offset * engines] = Some(result);
+            for (result, index) in results.into_iter().zip(indices) {
+                slots[index] = Some(result);
             }
+        }
+        if bench_trace() {
+            eprintln!(
+                "[bench] balance={:?} engines={} counts={:?} loads={:?} engine_ms={:?} page_ms={:.2}",
+                balance,
+                engines,
+                counts,
+                loads.iter().map(|load| (load * 10.0).round() / 10.0).collect::<Vec<_>>(),
+                engine_ms.iter().map(|ms| (ms * 100.0).round() / 100.0).collect::<Vec<_>>(),
+                page_ms
+            );
         }
         Ok(slots
             .into_iter()

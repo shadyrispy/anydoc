@@ -13,6 +13,27 @@ use crate::mnn::{InferenceConfig, InferenceEngine};
 use crate::postprocess::TextBox;
 use crate::preprocess::{preprocess_for_rec, NormalizeParams};
 
+/// Bench-only width-bucketed batching.
+///
+/// `OCR_RS_WIDTH_BUCKETS=1` enables it; `OCR_RS_BUCKET_RATIO` (default 1.35)
+/// caps the max/min resized width inside one batch; `OCR_RS_BUCKET_LONG` (px)
+/// forces wider rows to run alone (default: 2x the page median width).
+fn bench_bucket_config() -> Option<(f32, Option<f32>)> {
+    if std::env::var("OCR_RS_WIDTH_BUCKETS").ok().as_deref() != Some("1") {
+        return None;
+    }
+    let ratio = std::env::var("OCR_RS_BUCKET_RATIO")
+        .ok()
+        .and_then(|value| value.trim().parse::<f32>().ok())
+        .filter(|value| *value > 1.0)
+        .unwrap_or(1.35);
+    let long = std::env::var("OCR_RS_BUCKET_LONG")
+        .ok()
+        .and_then(|value| value.trim().parse::<f32>().ok())
+        .filter(|value| *value > 0.0);
+    Some((ratio, long))
+}
+
 /// Recognition result
 #[derive(Debug, Clone)]
 pub struct RecognitionResult {
@@ -343,6 +364,112 @@ impl RecModel {
 
         let _prof = std::env::var("OCR_RS_PROFILE").is_ok();
         let _tp = std::time::Instant::now();
+
+        // Bench-only width bucketing: sort rows by their resized width, group
+        // near-equal widths into one batch and send long rows alone. Batches
+        // padded to a similar width forward faster than batches padded to the
+        // page's widest row, and the narrower padding changes fewer outputs.
+        // Results are written back through the original row index, so the
+        // returned sequence is unchanged.
+        if let Some((ratio, long_override)) = bench_bucket_config() {
+            if batch_size > 1 {
+                let target_height = self.options.target_height;
+                let crops = self.crop_regions(source, boxes)?;
+                let pad_min_h = crate::crop::REC_PAD_MIN_H;
+                let widths: Vec<f32> = crops
+                    .iter()
+                    .map(|crop| {
+                        (target_height as f32 * batch_ratio(crop, target_height, pad_min_h))
+                            .ceil()
+                            .max(REC_MIN_WIDTH as f32)
+                    })
+                    .collect();
+                let long_threshold = match long_override {
+                    Some(width) => width,
+                    None => {
+                        let mut sorted = widths.clone();
+                        sorted.sort_by(f32::total_cmp);
+                        let median = sorted[sorted.len() / 2].max(1.0);
+                        2.0 * median
+                    }
+                };
+                let mut order: Vec<usize> = (0..crops.len()).collect();
+                order.sort_by(|a, b| {
+                    widths[*a].total_cmp(&widths[*b]).then_with(|| a.cmp(b))
+                });
+                let mut groups: Vec<Vec<usize>> = Vec::new();
+                let mut cursor = 0;
+                while cursor < order.len() {
+                    let first = order[cursor];
+                    cursor += 1;
+                    if widths[first] > long_threshold {
+                        groups.push(vec![first]);
+                        continue;
+                    }
+                    let mut group = vec![first];
+                    while cursor < order.len() && group.len() < batch_size {
+                        let candidate = order[cursor];
+                        if widths[candidate] > long_threshold
+                            || widths[candidate] > widths[first] * ratio
+                        {
+                            break;
+                        }
+                        group.push(candidate);
+                        cursor += 1;
+                    }
+                    groups.push(group);
+                }
+                let mut slots: Vec<Option<RecognitionResult>> =
+                    (0..boxes.len()).map(|_| None).collect();
+                for group in &groups {
+                    let refs: Vec<&RgbImage> = group.iter().map(|index| &crops[*index]).collect();
+                    let _t0 = std::time::Instant::now();
+                    let batch_input = self.pack_crops_batch(&refs)?;
+                    let _pre = _t0.elapsed().as_secs_f64() * 1000.0;
+                    let _t1 = std::time::Instant::now();
+                    let batch_output = self.engine.run_dynamic(batch_input.view().into_dyn())?;
+                    let _run = _t1.elapsed().as_secs_f64() * 1000.0;
+                    let _t2 = std::time::Instant::now();
+                    let shape = batch_output.shape();
+                    if shape.len() != 3 {
+                        return Err(OcrError::PostprocessError(format!(
+                            "Region batch inference output shape error: {:?}",
+                            shape
+                        )));
+                    }
+                    for (offset, index) in group.iter().enumerate() {
+                        let sample_output = batch_output.index_axis(Axis(0), offset).into_dyn();
+                        slots[*index] = Some(self.decode_output_view(sample_output)?);
+                    }
+                    if _prof {
+                        eprintln!(
+                            "PROFILE rec batch={:?} group_first={:.1} group_max={:.1} pre={:.2} run={:.2} decode={:.2}",
+                            batch_input.shape(),
+                            widths[group[0]],
+                            widths[group[group.len() - 1]],
+                            _pre,
+                            _run,
+                            _t2.elapsed().as_secs_f64() * 1000.0
+                        );
+                    }
+                }
+                if _prof {
+                    eprintln!(
+                        "PROFILE rec_total boxes={} batches={} wall={:.2} ms bucket_ratio={:.2} long={:.1}",
+                        boxes.len(),
+                        groups.len(),
+                        _tp.elapsed().as_secs_f64() * 1000.0,
+                        ratio,
+                        long_threshold
+                    );
+                }
+                return Ok(slots
+                    .into_iter()
+                    .map(|slot| slot.expect("every bucketed recognition slot is filled"))
+                    .collect());
+            }
+        }
+
         for chunk in boxes.chunks(batch_size) {
             let _t0 = std::time::Instant::now();
             let batch_input = self.preprocess_regions_batch(source, chunk)?;
@@ -417,17 +544,14 @@ impl RecModel {
             )));
         }
 
-        if self.options.target_height == 0 {
-            return Err(OcrError::InvalidParameter(
-                "Recognition target height must be greater than 0".into(),
-            ));
-        }
+        let crops = self.crop_regions(source, boxes)?;
+        let refs: Vec<&RgbImage> = crops.iter().collect();
+        self.pack_crops_batch(&refs)
+    }
 
-        let target_height = self.options.target_height;
-
-        // Crop every box at native resolution first, exactly like qppocr's
-        // pipeline: perspective crop (with the vertical-strip rotation), then
-        // resize each crop into the shared batch canvas.
+    /// Crop every box at native resolution, exactly like qppocr's pipeline:
+    /// perspective crop (with the vertical-strip rotation).
+    fn crop_regions(&self, source: &RgbImage, boxes: &[TextBox]) -> OcrResult<Vec<RgbImage>> {
         let mut crops = Vec::with_capacity(boxes.len());
         for text_box in boxes {
             let points = source_points_for_text_box(text_box, source.width(), source.height())
@@ -439,7 +563,27 @@ impl RecModel {
                 })?;
             crops.push(crop_text_box(source, &points));
         }
+        Ok(crops)
+    }
 
+    /// Pack already-cropped rows into one batch canvas sized to the widest row.
+    fn pack_crops_batch(&self, crops: &[&RgbImage]) -> OcrResult<Array4<f32>> {
+        if crops.is_empty() {
+            return Ok(Array4::<f32>::zeros((
+                0,
+                3,
+                self.options.target_height as usize,
+                0,
+            )));
+        }
+
+        if self.options.target_height == 0 {
+            return Err(OcrError::InvalidParameter(
+                "Recognition target height must be greater than 0".into(),
+            ));
+        }
+
+        let target_height = self.options.target_height;
         let pad_min_h = crate::crop::REC_PAD_MIN_H;
         let max_ratio = crops
             .iter()
@@ -448,7 +592,7 @@ impl RecModel {
         let max_width = ((target_height as f32 * max_ratio) as u32)
             .max(REC_MIN_WIDTH)
             .max(1) as usize;
-        let batch_size = boxes.len();
+        let batch_size = crops.len();
         let target_height_usize = target_height as usize;
         let sample_size = 3 * target_height_usize * max_width;
 
