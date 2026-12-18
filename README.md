@@ -18,6 +18,14 @@ Built by [Firecrawl](https://firecrawl.dev) to turn any office document into LLM
 > `tiny` is the default, `--ocr-tier small` selects the larger pair);
 > the hosted-OCR options documented below are upstream behaviour and are not used by this
 > fork's CLI. Consumer: [ocrscan](https://github.com/shadyrispy/ocrscan).
+>
+> Scanned PDFs with five or more OCR pages can overlap one page's recognition with the next
+> page's detection through a bounded window: set `ANYDOC_CROSS_PAGE=auto` (or `on`) — it is
+> **off by default**. `ANYDOC_CROSS_PAGE_WINDOW` (3, clamped 2–4),
+> `ANYDOC_CROSS_PAGE_MIN_PAGES` (5) and `ANYDOC_CROSS_PAGE_BUDGET_MB` (192) tune it; see
+> [docs/cross-page-pipeline.md](docs/cross-page-pipeline.md). On a four-core device the
+> validated split is `--threads 1 --mnn-engines 3` (one detection thread, three recognition
+> engines). Output is byte-identical with the pipeline on or off.
 
 **[Try it in your browser](https://firecrawl.github.io/anydoc/)**: the demo page runs the library as WebAssembly, so files are converted locally and never leave your machine.
 

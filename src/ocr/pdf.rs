@@ -8,10 +8,11 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use firecrawl_pdfium::{PixelFormat, Pdfium, RenderConfig};
+use firecrawl_pdfium::{PdfDocument, Pdfium, PixelFormat, RenderConfig};
 use pdf_inspector::extract_pages_markdown_mem;
 
-use crate::ocr::{assemble, LocalOcr, OcrError, OcrOptions, RgbPage};
+use crate::ocr::engine::{PagePixels, PageSource};
+use crate::ocr::{assemble, LocalOcr, OcrError, OcrOptions, PagePipelineConfig};
 
 /// Converts a PDF file to Markdown.
 pub fn to_markdown(path: &Path, options: &OcrOptions) -> Result<String, OcrError> {
@@ -114,81 +115,7 @@ fn to_markdown_bytes_with_engine(
         // 之外我们还要 RGB 拷贝 + 引擎内拷贝，三个大缓冲一起会把容器顶到
         // 分配失败（abort，catch_unwind 接不住）。
         let config = RenderConfig::new().dpi(options.dpi).max_output_bytes(192 << 20);
-        if cross_page_pipeline_enabled() && flagged.len() > 1 {
-            // Bench-only: render the scanned pages first and hand the whole
-            // batch to the engine, which can recognize page N while detecting
-            // page N+1. Costs one extra RGB buffer per page in flight; the
-            // single-page path below stays the default.
-            let mut rendered_pages = Vec::with_capacity(flagged.len());
-            for &number in &flagged {
-                let index = (number as usize).saturating_sub(1);
-                let page = document
-                    .page(index)
-                    .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
-                let rendered = page
-                    .render(&config)
-                    .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
-                let (width, height) = (rendered.width(), rendered.height());
-                let rgb = to_rgb(
-                    rendered.pixels(),
-                    rendered.stride(),
-                    width,
-                    height,
-                    rendered.format(),
-                );
-                rendered_pages.push((number, width, height, rgb));
-            }
-            let batch: Vec<RgbPage<'_>> = rendered_pages
-                .iter()
-                .map(|(_, width, height, rgb)| RgbPage {
-                    width: *width,
-                    height: *height,
-                    rgb,
-                })
-                .collect();
-            let recognized = engine.recognize_rgb_pages(&batch)?;
-            for ((number, width, height, _rgb), lines) in
-                rendered_pages.into_iter().zip(recognized)
-            {
-                store_ocr_page(
-                    &mut pages,
-                    &boxes,
-                    number,
-                    width,
-                    height,
-                    lines,
-                    options.min_confidence,
-                );
-            }
-        } else {
-            for &number in &flagged {
-                let index = (number as usize).saturating_sub(1);
-                let page = document
-                    .page(index)
-                    .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
-                let rendered = page
-                    .render(&config)
-                    .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
-                let (width, height) = (rendered.width(), rendered.height());
-                let rgb = to_rgb(
-                    rendered.pixels(),
-                    rendered.stride(),
-                    width,
-                    height,
-                    rendered.format(),
-                );
-                let lines = engine.recognize_rgb(width, height, &rgb)?;
-                store_ocr_page(
-                    &mut pages,
-                    &boxes,
-                    number,
-                    width,
-                    height,
-                    lines,
-                    options.min_confidence,
-                );
-            }
-        }
+        recognize_scanned_pages(engine, &document, &config, &flagged, &boxes, &mut pages, options)?;
     }
 
     // Flow pages in order, empty ones included: the assembler needs the
@@ -475,13 +402,142 @@ fn store_ocr_page(
     );
 }
 
-/// Bench-only opt-in: hand all scanned pages to the engine in one batch so its
-/// recognition can overlap the next page's detection. Never set by products.
-fn cross_page_pipeline_enabled() -> bool {
-    matches!(
-        std::env::var("ANYDOC_CROSS_PAGE_PIPELINE").as_deref(),
-        Ok("1") | Ok("true") | Ok("on")
-    )
+/// Recognizes every scanned page, using the bounded cross-page det/rec
+/// pipeline when configured and falling back to page-at-a-time otherwise.
+///
+/// The pipeline is opt-in (`ANYDOC_CROSS_PAGE`); with it off — or for short
+/// documents, engines without cross-page support, or a window that would
+/// exceed the memory budget — this is exactly the previous serial path. A
+/// streaming failure discards the partial result and re-runs serially, so a
+/// fallback can never mix two runs.
+fn recognize_scanned_pages(
+    engine: &dyn LocalOcr,
+    document: &PdfDocument,
+    config: &RenderConfig,
+    flagged: &[u32],
+    boxes: &BTreeMap<u32, (f32, f32)>,
+    pages: &mut BTreeMap<u32, assemble::PageLines>,
+    options: &OcrOptions,
+) -> Result<(), OcrError> {
+    let pipeline = PagePipelineConfig::from_env();
+    let window_bytes = pipeline_window_bytes(boxes, flagged, options.dpi, pipeline.window);
+    let window = pipeline.plan(flagged.len(), engine.supports_page_pipeline(), window_bytes);
+    if let Some(window) = window {
+        let mut source = PdfPageSource::new(document, config, flagged);
+        let recognized = engine.recognize_pages_streaming(flagged.len(), window, &mut source);
+        let sizes = std::mem::take(&mut source.sizes);
+        match recognized {
+            Ok(recognized) if recognized.len() == flagged.len() => {
+                for (index, (number, lines)) in flagged.iter().zip(recognized).enumerate() {
+                    let (width, height) = sizes
+                        .get(index)
+                        .copied()
+                        .flatten()
+                        .unwrap_or_else(|| estimated_page_size(boxes, *number, options.dpi));
+                    store_ocr_page(
+                        pages,
+                        boxes,
+                        *number,
+                        width,
+                        height,
+                        lines,
+                        options.min_confidence,
+                    );
+                }
+                return Ok(());
+            }
+            Ok(recognized) => log::warn!(
+                "cross-page OCR returned {} pages for {}; falling back to one page at a time",
+                recognized.len(),
+                flagged.len()
+            ),
+            Err(error) => {
+                log::warn!("cross-page OCR failed ({error}); falling back to one page at a time")
+            }
+        }
+    }
+    for &number in flagged {
+        let (width, height, rgb) = render_page(document, config, number)?;
+        let lines = engine.recognize_rgb(width, height, &rgb)?;
+        store_ocr_page(pages, boxes, number, width, height, lines, options.min_confidence);
+    }
+    Ok(())
+}
+
+/// Renders one PDF page to tightly packed RGB.
+fn render_page(
+    document: &PdfDocument,
+    config: &RenderConfig,
+    number: u32,
+) -> Result<(u32, u32, Vec<u8>), OcrError> {
+    let index = (number as usize).saturating_sub(1);
+    let page = document
+        .page(index)
+        .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
+    let rendered = page
+        .render(config)
+        .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
+    let (width, height) = (rendered.width(), rendered.height());
+    let rgb = to_rgb(rendered.pixels(), rendered.stride(), width, height, rendered.format());
+    Ok((width, height, rgb))
+}
+
+/// Renders scanned pages on demand, so the cross-page pipeline keeps only its
+/// window of page buffers alive. Runs on the thread that drives recognition;
+/// the PDF document is never touched concurrently.
+struct PdfPageSource<'a> {
+    document: &'a PdfDocument,
+    config: &'a RenderConfig,
+    numbers: &'a [u32],
+    /// Rendered size per requested page, filled as pages are handed out.
+    sizes: Vec<Option<(u32, u32)>>,
+}
+
+impl<'a> PdfPageSource<'a> {
+    fn new(document: &'a PdfDocument, config: &'a RenderConfig, numbers: &'a [u32]) -> Self {
+        Self { document, config, numbers, sizes: vec![None; numbers.len()] }
+    }
+}
+
+impl PageSource for PdfPageSource<'_> {
+    fn page(&mut self, index: usize) -> Result<PagePixels, OcrError> {
+        let number = *self.numbers.get(index).ok_or_else(|| {
+            OcrError::Engine(format!("cross-page OCR asked for unknown page #{index}"))
+        })?;
+        let (width, height, rgb) = render_page(self.document, self.config, number)?;
+        self.sizes[index] = Some((width, height));
+        Ok(PagePixels { width, height, rgb })
+    }
+}
+
+/// Estimated RGB bytes one in-flight window holds: the largest scanned page at
+/// the configured DPI times the window.
+fn pipeline_window_bytes(
+    boxes: &BTreeMap<u32, (f32, f32)>,
+    flagged: &[u32],
+    dpi: f32,
+    window: usize,
+) -> usize {
+    let largest = flagged
+        .iter()
+        .map(|number| {
+            let (width, height) = estimated_page_size(boxes, *number, dpi);
+            (width as usize).saturating_mul(height as usize).saturating_mul(3)
+        })
+        .max()
+        .unwrap_or(0);
+    largest.saturating_mul(window)
+}
+
+/// Page size in pixels at `dpi`, falling back to A4 when the page box is
+/// unknown.
+fn estimated_page_size(boxes: &BTreeMap<u32, (f32, f32)>, number: u32, dpi: f32) -> (u32, u32) {
+    let (width, height) = boxes.get(&number).copied().unwrap_or((595.0, 842.0));
+    let scale = dpi.max(1.0) as f64 / 72.0;
+    let pixels = |points: f32| {
+        (f64::from(points.max(1.0)) * scale).ceil().clamp(1.0, f64::from(u32::MAX)) as u32
+    };
+    (pixels(width), pixels(height))
 }
 
 /// Keeps the native (text-layer) lines of a scanned page that the recognition

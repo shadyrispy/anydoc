@@ -48,8 +48,8 @@ struct Envelope {
     error: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     lines: Vec<LineOut>,
-    /// Bench-only batch response: one line list per requested page. Empty for
-    /// the single-page entry points.
+    /// Multi-page response: one line list per requested page. Empty for the
+    /// single-page entry points.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pages: Vec<Vec<LineOut>>,
 }
@@ -143,27 +143,56 @@ pub unsafe extern "C" fn anydoc_mnn_recognize_rgb(
     }))
 }
 
-/// Bench-only: recognizes several raw RGB pages with cross-page det/rec
-/// overlap (page N recognizes while page N+1 detects). Pages are returned in
-/// request order; each page's output equals the single-page call.
+/// Fetches one page as tightly packed RGB.
+///
+/// Called on the thread that entered
+/// [`anydoc_mnn_recognize_pages_stream`], at most once per page index and never
+/// concurrently. On success it writes the dimensions and byte length and
+/// returns an allocation owned by the embedder; the bridge copies the bytes and
+/// then releases the buffer through [`PageReleaseFn`]. On failure it returns a
+/// null pointer and writes a UTF-8 message into `error`.
+pub type PageFetchFn = unsafe extern "C" fn(
+    ctx: *mut std::ffi::c_void,
+    index: usize,
+    width: *mut u32,
+    height: *mut u32,
+    len: *mut usize,
+    error: *mut c_char,
+    error_len: usize,
+) -> *mut u8;
+
+/// Releases a page buffer returned by [`PageFetchFn`].
+pub type PageReleaseFn =
+    unsafe extern "C" fn(ctx: *mut std::ffi::c_void, data: *mut u8, len: usize);
+
+/// Recognizes `page_count` raw RGB pages with a bounded cross-page det/rec
+/// window (page N recognizes while page N+1 is fetched and detected).
+///
+/// Only `window` pages are in flight at once: the bridge calls `fetch` for page
+/// N+1 only after a whole page has finished recognition, so the embedder's
+/// rendered pixel buffers stay bounded. Pages are returned in request order in
+/// `pages`, and each page's output is identical to the single-page call.
 ///
 /// # Safety
-/// `engine` must come from [`anydoc_mnn_create`]; each `rgb[i]` must hold
-/// `widths[i] * heights[i] * 3` readable bytes. The four arrays must hold
-/// `count` entries.
+/// `engine` must come from [`anydoc_mnn_create`]; `fetch` and `release` must
+/// follow the ownership rules documented on their types; `ctx` is passed
+/// through untouched.
 #[no_mangle]
-pub unsafe extern "C" fn anydoc_mnn_recognize_rgb_batch(
+pub unsafe extern "C" fn anydoc_mnn_recognize_pages_stream(
     engine: *mut std::ffi::c_void,
-    count: usize,
-    widths: *const u32,
-    heights: *const u32,
-    rgb: *const *const u8,
-    lens: *const usize,
+    page_count: usize,
+    window: usize,
+    fetch: Option<PageFetchFn>,
+    release: Option<PageReleaseFn>,
+    ctx: *mut std::ffi::c_void,
 ) -> *mut c_char {
     let Some(handle) = (engine as *const Handle).as_ref() else {
         return into_c_string(Envelope::failure("null MNN engine handle"));
     };
-    if count == 0 {
+    let (Some(fetch), Some(release)) = (fetch, release) else {
+        return into_c_string(Envelope::failure("null page loader in stream request"));
+    };
+    if page_count == 0 {
         return into_c_string(Envelope {
             ok: true,
             error: None,
@@ -171,47 +200,50 @@ pub unsafe extern "C" fn anydoc_mnn_recognize_rgb_batch(
             pages: Vec::new(),
         });
     }
-    if count > 512 {
-        return into_c_string(Envelope::failure(format!("too many pages in one batch: {count}")));
-    }
-    if widths.is_null() || heights.is_null() || rgb.is_null() || lens.is_null() {
-        return into_c_string(Envelope::failure("null page array in batch request"));
-    }
-    let widths = std::slice::from_raw_parts(widths, count);
-    let heights = std::slice::from_raw_parts(heights, count);
-    let rgb = std::slice::from_raw_parts(rgb, count);
-    let lens = std::slice::from_raw_parts(lens, count);
-    let mut images = Vec::with_capacity(count);
-    for index in 0..count {
-        let expected =
-            (widths[index] as usize).saturating_mul(heights[index] as usize).saturating_mul(3);
-        if lens[index] < expected {
-            return into_c_string(Envelope::failure(format!(
-                "page {index} RGB buffer too short: got {}, need {expected}",
-                lens[index]
-            )));
+    let mut fetch_page = |index: usize| -> ocr_rs::OcrResult<DynamicImage> {
+        let mut width = 0u32;
+        let mut height = 0u32;
+        let mut len = 0usize;
+        let mut error = [0 as c_char; 512];
+        let data =
+            fetch(ctx, index, &mut width, &mut height, &mut len, error.as_mut_ptr(), error.len());
+        if data.is_null() {
+            let message = CStr::from_ptr(error.as_ptr()).to_string_lossy().into_owned();
+            return Err(ocr_rs::OcrError::InvalidParameter(if message.is_empty() {
+                format!("page {index}: loader returned no image")
+            } else {
+                message
+            }));
         }
-        if rgb[index].is_null() {
-            return into_c_string(Envelope::failure(format!("page {index} RGB buffer is null")));
-        }
-        let slice = std::slice::from_raw_parts(rgb[index], expected);
-        let Some(image) = RgbImage::from_raw(widths[index], heights[index], slice.to_vec()) else {
-            return into_c_string(Envelope::failure(format!(
-                "page {index} has invalid RGB dimensions"
+        let expected = (width as usize).saturating_mul(height as usize).saturating_mul(3);
+        let valid = expected > 0 && len >= expected;
+        let rgb =
+            if valid { Some(std::slice::from_raw_parts(data, expected).to_vec()) } else { None };
+        release(ctx, data, len);
+        let Some(rgb) = rgb else {
+            return Err(ocr_rs::OcrError::InvalidParameter(format!(
+                "page {index}: loader returned {len} bytes, need {expected}"
             )));
         };
-        images.push(DynamicImage::ImageRgb8(image));
-    }
-    into_c_string(run(|| recognize_batch(&handle.engine, &images)))
+        RgbImage::from_raw(width, height, rgb).map(DynamicImage::ImageRgb8).ok_or_else(|| {
+            ocr_rs::OcrError::InvalidParameter(format!("page {index} has invalid RGB dimensions"))
+        })
+    };
+    into_c_string(run(|| recognize_stream(&handle.engine, page_count, window, &mut fetch_page)))
 }
 
-fn recognize_batch(engine: &Mutex<OcrEngine>, images: &[DynamicImage]) -> Result<Envelope, String> {
+fn recognize_stream(
+    engine: &Mutex<OcrEngine>,
+    page_count: usize,
+    window: usize,
+    fetch: &mut dyn FnMut(usize) -> ocr_rs::OcrResult<DynamicImage>,
+) -> Result<Envelope, String> {
     let guard = engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     // MNN prints CPU feature groups to stdout on first use; keep NDJSON clean.
     let _stdout = StdoutToStderr::new();
     let pages = guard
-        .recognize_pages_pipelined(images)
-        .map_err(|error| format!("MNN batch inference: {error}"))?;
+        .recognize_pages_streaming(page_count, window, fetch)
+        .map_err(|error| format!("MNN stream inference: {error}"))?;
     Ok(Envelope {
         ok: true,
         error: None,

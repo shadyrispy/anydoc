@@ -2,6 +2,28 @@
 
 本仓库自上游 v0.2.5 fork 后自行递增版本；格式参照 Keep a Changelog。
 
+## Unreleased
+
+跨页 det/rec 有界流水线（item 126，默认关闭，未升版本）。
+
+### Added
+
+- 扫描 PDF 的跨页流水：页面 N 的识别与页面 N+1 的渲染/检测重叠，det/rec 最多
+  `ANYDOC_CROSS_PAGE_WINDOW`（默认 3，范围 2–4）页在途；页面像素缓冲随窗口有界。
+- 开关 `ANYDOC_CROSS_PAGE=off|auto|on`（默认 `off`），以及
+  `ANYDOC_CROSS_PAGE_MIN_PAGES`（默认 5）与 `ANYDOC_CROSS_PAGE_BUDGET_MB`
+  （默认 192）阈值/预算；`ANYDOC_CROSS_PAGE_PIPELINE` 作为别名。
+- MNN bridge 新增 `anydoc_mnn_recognize_pages_stream`（按需回调取页、窗口有界），
+  ocr-rs 新增 `recognize_pages_streaming`；旧 bridge 缺少符号时自动退回逐页路径。
+- 文档 `docs/cross-page-pipeline.md`：配置、回退条件、推荐 `--threads 1 --mnn-engines 3`。
+
+### Changed
+
+- 输出与逐页 baseline 逐字节一致；页序、表格、竖排、旋转页不变。
+- 页数不足、引擎不支持、估算缓冲超预算或流式调用异常时回退原串行路径，
+  回退会丢弃整批部分结果重跑，不混合两次运行。
+- CLI 与 `--serve` 字段不变，默认行为不变。
+
 ## 0.2.12 — 2026-12-17
 
 OCR 后处理统一包：图片与 `--serve` 原始帧也走整页装配（段落/页眉页脚/水印），

@@ -14,7 +14,7 @@ pub mod ofd;
 pub mod pdf;
 pub mod text_layout;
 
-pub use engine::{LocalOcr, QppOcrEngine, RgbPage};
+pub use engine::{LocalOcr, PagePixels, PageSource, QppOcrEngine};
 pub use models::{ModelError, ModelPaths, Tier};
 
 use std::path::PathBuf;
@@ -218,6 +218,118 @@ pub fn enabled() -> bool {
     }
 }
 
+/// How the PDF front-end schedules recognition across scanned pages.
+///
+/// The default keeps the released page-at-a-time behaviour; the cross-page
+/// pipeline is opt-in while it gathers deployment evidence.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CrossPageMode {
+    /// One page at a time (default).
+    #[default]
+    Off,
+    /// Cross-page for long documents when the engine supports it and the
+    /// estimated buffers fit the budget.
+    Auto,
+    /// Cross-page from [`PagePipelineConfig::min_pages`] upwards, still
+    /// falling back when the engine or the memory budget says no.
+    On,
+}
+
+impl CrossPageMode {
+    /// Parses `off`/`auto`/`on` (and the usual boolean spellings).
+    pub fn parse(value: &str) -> Option<Self> {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "off" | "0" | "false" | "no" | "" => Some(Self::Off),
+            "auto" => Some(Self::Auto),
+            "on" | "1" | "true" | "yes" => Some(Self::On),
+            _ => None,
+        }
+    }
+}
+
+/// Knobs for the bounded cross-page det/rec pipeline.
+///
+/// Read from the environment by [`PagePipelineConfig::from_env`]. The pipeline
+/// is off unless [`CrossPageMode`] says otherwise, so a default deployment
+/// behaves exactly as before.
+#[derive(Debug, Clone, Copy)]
+pub struct PagePipelineConfig {
+    /// Off / auto / on.
+    pub mode: CrossPageMode,
+    /// Pages the detection/recognition pipeline may keep in flight (2–4).
+    pub window: usize,
+    /// Documents with fewer OCR pages stay page-at-a-time.
+    pub min_pages: usize,
+    /// Upper bound for the estimated in-flight RGB page buffers.
+    pub budget_bytes: usize,
+}
+
+impl Default for PagePipelineConfig {
+    fn default() -> Self {
+        Self { mode: CrossPageMode::Off, window: 3, min_pages: 5, budget_bytes: 192 << 20 }
+    }
+}
+
+impl PagePipelineConfig {
+    /// Reads the cross-page knobs:
+    ///
+    /// - `ANYDOC_CROSS_PAGE`: `off` (default), `auto` or `on`;
+    ///   `ANYDOC_CROSS_PAGE_PIPELINE` is accepted as an alias.
+    /// - `ANYDOC_CROSS_PAGE_WINDOW`: pages in flight, clamped to `2..=4`
+    ///   (default 3).
+    /// - `ANYDOC_CROSS_PAGE_MIN_PAGES`: shorter OCR runs stay page-at-a-time
+    ///   (default 5).
+    /// - `ANYDOC_CROSS_PAGE_BUDGET_MB`: estimated in-flight buffer ceiling in
+    ///   MiB (default 192).
+    pub fn from_env() -> Self {
+        let mut config = Self::default();
+        let mode = std::env::var("ANYDOC_CROSS_PAGE")
+            .or_else(|_| std::env::var("ANYDOC_CROSS_PAGE_PIPELINE"));
+        if let Ok(value) = mode {
+            match CrossPageMode::parse(&value) {
+                Some(parsed) => config.mode = parsed,
+                None => log::warn!(
+                    "ignoring unknown ANYDOC_CROSS_PAGE value {value:?} (use off, auto or on)"
+                ),
+            }
+        }
+        if let Ok(value) = std::env::var("ANYDOC_CROSS_PAGE_WINDOW")
+            && let Ok(window) = value.parse::<usize>()
+        {
+            config.window = window.clamp(2, 4);
+        }
+        if let Ok(value) = std::env::var("ANYDOC_CROSS_PAGE_MIN_PAGES")
+            && let Ok(min_pages) = value.parse::<usize>()
+        {
+            config.min_pages = min_pages.max(2);
+        }
+        if let Ok(value) = std::env::var("ANYDOC_CROSS_PAGE_BUDGET_MB")
+            && let Ok(mib) = value.parse::<usize>()
+        {
+            config.budget_bytes = mib.max(1) << 20;
+        }
+        config
+    }
+
+    /// Returns the window to use, or `None` to keep the page-at-a-time path.
+    ///
+    /// `supported` is the engine's
+    /// [`LocalOcr::supports_page_pipeline`](engine::LocalOcr::supports_page_pipeline);
+    /// `window_bytes` estimates the RGB buffers one window would hold.
+    pub fn plan(&self, pages: usize, supported: bool, window_bytes: usize) -> Option<usize> {
+        if self.mode == CrossPageMode::Off || !supported {
+            return None;
+        }
+        if pages < self.min_pages || pages < 2 {
+            return None;
+        }
+        if window_bytes > self.budget_bytes {
+            return None;
+        }
+        Some(self.window.clamp(1, pages))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -254,5 +366,53 @@ mod tests {
     #[test]
     fn furniture_switch_defaults_on_and_env_can_disable_it() {
         assert!(OcrOptions::default().strip_furniture);
+    }
+
+    #[test]
+    fn cross_page_mode_parses_spellings_and_defaults_off() {
+        assert_eq!(CrossPageMode::parse("off"), Some(CrossPageMode::Off));
+        assert_eq!(CrossPageMode::parse(" AUTO "), Some(CrossPageMode::Auto));
+        assert_eq!(CrossPageMode::parse("on"), Some(CrossPageMode::On));
+        assert_eq!(CrossPageMode::parse("1"), Some(CrossPageMode::On));
+        assert_eq!(CrossPageMode::parse("true"), Some(CrossPageMode::On));
+        assert_eq!(CrossPageMode::parse("maybe"), None);
+        assert_eq!(PagePipelineConfig::default().mode, CrossPageMode::Off);
+        assert_eq!(PagePipelineConfig::default().window, 3);
+        assert_eq!(PagePipelineConfig::default().min_pages, 5);
+    }
+
+    #[test]
+    fn cross_page_plan_requires_support_pages_and_budget() {
+        let config = PagePipelineConfig {
+            mode: CrossPageMode::Auto,
+            window: 3,
+            min_pages: 5,
+            budget_bytes: 192 << 20,
+        };
+        assert_eq!(config.plan(13, true, 30 << 20), Some(3));
+        // Short runs keep the serial path even when the engine supports it.
+        assert_eq!(config.plan(4, true, 30 << 20), None);
+        assert_eq!(config.plan(1, true, 30 << 20), None);
+        // An engine without cross-page support never engages.
+        assert_eq!(config.plan(13, false, 30 << 20), None);
+        // A window that cannot fit the budget falls back.
+        assert_eq!(config.plan(13, true, 193 << 20), None);
+        // Off is the default regardless.
+        let off = PagePipelineConfig { mode: CrossPageMode::Off, ..config };
+        assert_eq!(off.plan(13, true, 1), None);
+    }
+
+    #[test]
+    fn cross_page_window_never_exceeds_page_count() {
+        let config = PagePipelineConfig {
+            mode: CrossPageMode::On,
+            window: 4,
+            min_pages: 5,
+            budget_bytes: 192 << 20,
+        };
+        assert_eq!(config.plan(5, true, 0), Some(4));
+        assert_eq!(config.plan(6, true, 0), Some(4));
+        let short_window = PagePipelineConfig { window: 2, ..config };
+        assert_eq!(short_window.plan(13, true, 0), Some(2));
     }
 }
