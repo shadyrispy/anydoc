@@ -348,14 +348,40 @@ impl DetModel {
             .collect())
     }
 
+    /// Bench-only variant of [`Self::detect_expanded`] with an explicit
+    /// maximum side. Used by the page pipeline to detect horizontal bands at
+    /// the same pixel scale the whole page would use, so text size at the
+    /// detector input does not change when the page is split.
+    pub(crate) fn detect_expanded_with_max_side(
+        &self,
+        image: &DynamicImage,
+        max_side_len: u32,
+    ) -> OcrResult<Vec<TextBox>> {
+        let boxes = self.detect_fast_with_max_side(image, max_side_len)?;
+        let (width, height) = image.dimensions();
+
+        Ok(boxes
+            .into_iter()
+            .map(|text_box| text_box.expand(self.options.box_border, width, height))
+            .collect())
+    }
+
     /// Fast detection (single inference)
     fn detect_fast(&self, image: &DynamicImage) -> OcrResult<Vec<TextBox>> {
+        self.detect_fast_with_max_side(image, self.options.max_side_len)
+    }
+
+    fn detect_fast_with_max_side(
+        &self,
+        image: &DynamicImage,
+        max_side_len: u32,
+    ) -> OcrResult<Vec<TextBox>> {
         let (original_width, original_height) = image.dimensions();
 
         let _prof = std::env::var("OCR_RS_PROFILE").is_ok();
         let _t0 = std::time::Instant::now();
         // Scale image
-        let scaled = self.scale_image(image)?;
+        let scaled = resize_to_max_side(image, max_side_len)?;
         let (scaled_width, scaled_height) = scaled.dimensions();
 
         // ppocr's `use_vertical_padding`: extremely wide or short strips are
@@ -425,12 +451,6 @@ impl DetModel {
         }
 
         Ok(boxes)
-    }
-
-    /// Balanced mode detection (multi-scale)
-    /// Scale image to maximum side length limit
-    fn scale_image(&self, image: &DynamicImage) -> OcrResult<DynamicImage> {
-        resize_to_max_side(image, self.options.max_side_len)
     }
 
     /// Post-process inference output

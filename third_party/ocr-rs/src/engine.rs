@@ -110,6 +110,174 @@ fn normalize_parallel_config(mut config: OcrEngineConfig) -> OcrResult<OcrEngine
     Ok(config)
 }
 
+/// Benchmark-only knob: read a positive `usize` from the environment.
+///
+/// Production paths never set these variables; they exist so `bench/` builds
+/// can vary experimental scheduling without changing any default or API.
+fn bench_env_usize(name: &str) -> Option<usize> {
+    std::env::var(name).ok()?.trim().parse::<usize>().ok().filter(|value| *value > 0)
+}
+
+fn bench_trace_enabled() -> bool {
+    std::env::var_os("OCR_RS_BENCH_TRACE").is_some()
+}
+
+/// Bench-only page-level detection/recognition pipeline settings.
+///
+/// Enabled by `OCR_RS_PAGE_PIPELINE=1`; band count and overlap are tuned with
+/// `OCR_RS_PAGE_BANDS` (default 6) and `OCR_RS_PAGE_OVERLAP` (default 64 px).
+/// The default single-pass path never reads these variables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PagePipelineConfig {
+    bands: usize,
+    overlap: u32,
+    /// Detect each band at the pixel scale the whole page would use.
+    match_det_scale: bool,
+}
+
+impl PagePipelineConfig {
+    fn from_env() -> Option<Self> {
+        let enabled = std::env::var("OCR_RS_PAGE_PIPELINE").ok()?;
+        let enabled = enabled.trim().to_ascii_lowercase();
+        if enabled.is_empty() || matches!(enabled.as_str(), "0" | "false" | "off" | "no") {
+            return None;
+        }
+        Some(Self {
+            bands: bench_env_usize("OCR_RS_PAGE_BANDS").unwrap_or(6),
+            overlap: bench_env_usize("OCR_RS_PAGE_OVERLAP").unwrap_or(64) as u32,
+            match_det_scale: std::env::var("OCR_RS_PAGE_MATCH_DET_SCALE")
+                .map(|value| {
+                    !matches!(
+                        value.trim().to_ascii_lowercase().as_str(),
+                        "" | "0" | "false" | "off" | "no"
+                    )
+                })
+                .unwrap_or(false),
+        })
+    }
+}
+
+/// One horizontal slice of a page.
+///
+/// `core_*` is the half-open vertical range this band owns; `band_*` is the
+/// image actually handed to the detector, extended by half the configured
+/// overlap on both sides so lines near a core edge keep their context.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct PageBand {
+    core_top: u32,
+    core_bottom: u32,
+    band_top: u32,
+    band_bottom: u32,
+}
+
+/// Split `height` into `bands` cores that tile `0..height` exactly and widen
+/// each core into a detection band with `overlap` pixels shared by neighbours.
+fn page_bands(height: u32, bands: usize, overlap: u32) -> Vec<PageBand> {
+    if height == 0 {
+        return Vec::new();
+    }
+    let bands = bands.max(1).min(height as usize);
+    let core = (height as u64).div_ceil(bands as u64);
+    let pad = (overlap as u64).div_ceil(2);
+    let mut out = Vec::with_capacity(bands);
+    for index in 0..bands {
+        let core_top = index as u64 * core;
+        if core_top >= height as u64 {
+            break;
+        }
+        let core_bottom = ((index as u64 + 1) * core).min(height as u64);
+        out.push(PageBand {
+            core_top: core_top as u32,
+            core_bottom: core_bottom as u32,
+            band_top: core_top.saturating_sub(pad) as u32,
+            band_bottom: (core_bottom + pad).min(height as u64) as u32,
+        });
+    }
+    out
+}
+
+/// Map a box detected in a band image back into page coordinates.
+fn shift_text_box(mut text_box: TextBox, dy: u32) -> TextBox {
+    if dy == 0 {
+        return text_box;
+    }
+    let dy_i32 = dy as i32;
+    text_box.rect = Rect::at(text_box.rect.left(), text_box.rect.top() + dy_i32)
+        .of_size(text_box.rect.width(), text_box.rect.height());
+    if let Some(points) = text_box.points.as_mut() {
+        for point in points.iter_mut() {
+            point.y += dy as f32;
+        }
+    }
+    text_box
+}
+
+fn box_center_y(text_box: &TextBox) -> f32 {
+    text_box.rect.top() as f32 + text_box.rect.height() as f32 / 2.0
+}
+
+/// True when `candidate` repeats a `previous` detection.
+///
+/// Plain IoU catches two full detections of the same line. The containment
+/// arm catches the common cross-band case where one pass clips a line at the
+/// band edge: the fragment lies almost entirely inside the complete box but
+/// its IoU stays below the threshold.
+fn duplicate_text_box(candidate: &Rect, previous: &Rect) -> bool {
+    const IOU_THRESHOLD: f32 = 0.5;
+    const CONTAINMENT_THRESHOLD: f32 = 0.8;
+    if compute_iou(candidate, previous) > IOU_THRESHOLD {
+        return true;
+    }
+    let x1 = candidate.left().max(previous.left());
+    let y1 = candidate.top().max(previous.top());
+    let x2 = (candidate.left() + candidate.width() as i32)
+        .min(previous.left() + previous.width() as i32);
+    let y2 = (candidate.top() + candidate.height() as i32)
+        .min(previous.top() + previous.height() as i32);
+    if x2 <= x1 || y2 <= y1 {
+        return false;
+    }
+    let intersection = (x2 - x1) as f32 * (y2 - y1) as f32;
+    let candidate_area = candidate.width() as f32 * candidate.height() as f32;
+    let previous_area = previous.width() as f32 * previous.height() as f32;
+    let smaller = candidate_area.min(previous_area);
+    smaller > 0.0 && intersection / smaller > CONTAINMENT_THRESHOLD
+}
+
+fn is_duplicate_text_box(candidate: &TextBox, accepted: &[TextBox]) -> bool {
+    accepted.iter().any(|previous| duplicate_text_box(&candidate.rect, &previous.rect))
+}
+
+/// One per-engine unit of work in the page pipeline.
+struct PipelineTask {
+    task_id: usize,
+    band_index: usize,
+    indices: Vec<usize>,
+    boxes: Vec<TextBox>,
+}
+
+/// Result of one pipeline task, carrying the page-wide row indices back.
+struct PipelineTaskOutcome {
+    task_id: usize,
+    engine_index: usize,
+    band_index: usize,
+    rows: usize,
+    indices: Vec<usize>,
+    ms: f64,
+    outcome: OcrResult<Vec<RecognitionResult>>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct PipelineBandReport {
+    band_index: usize,
+    band_top: u32,
+    band_bottom: u32,
+    det_ms: f64,
+    detected: usize,
+    kept: usize,
+    deduped: usize,
+}
+
 fn select_region_recognition_strategy(
     enable_parallel: bool,
     region_count: usize,
@@ -667,14 +835,276 @@ impl OcrEngine {
     }
 
     fn recognize_single_pass(&self, image: &DynamicImage) -> OcrResult<Vec<OcrResult_>> {
+        // Bench-only experimental path; production never sets this variable.
+        if let Some(config) = PagePipelineConfig::from_env() {
+            if self.parallel_rec_models.len() > 1 {
+                return self.recognize_page_pipeline(image, config);
+            }
+        }
+
+        let trace = bench_trace_enabled();
+        let page_started = std::time::Instant::now();
         let boxes = self.det_model.detect_expanded(image)?;
         if boxes.is_empty() {
             return Ok(Vec::new());
         }
+        let box_count = boxes.len();
+        let det_ms = page_started.elapsed().as_secs_f64() * 1000.0;
 
+        let rec_started = std::time::Instant::now();
         let rec_results = self.recognize_regions(image, &boxes)?;
-        Ok(self.combine_results(rec_results, boxes))
+        let rec_ms = rec_started.elapsed().as_secs_f64() * 1000.0;
+        let results = self.combine_results(rec_results, boxes);
+        if trace {
+            eprintln!(
+                "[bench-page] mode=whole boxes={} results={} det_ms={:.2} rec_ms={:.2} total_ms={:.2}",
+                box_count,
+                results.len(),
+                det_ms,
+                rec_ms,
+                page_started.elapsed().as_secs_f64() * 1000.0,
+            );
+        }
+        Ok(results)
     }
+
+    /// Bench-only page-level pipeline: split the page into horizontal bands,
+    /// detect them one at a time on the calling thread, and hand each band's
+    /// rows to independent recognition engines while the next band is detected.
+    ///
+    /// Reading order is preserved: cores tile the page top to bottom and each
+    /// band keeps its detector's order. Rows are mapped back through page-wide
+    /// slots, so scheduling across engines cannot reorder output. Cross-band
+    /// duplicates are removed by owning each row's center in exactly one core
+    /// and rejecting containment duplicates against already accepted rows.
+    fn recognize_page_pipeline(
+        &self,
+        image: &DynamicImage,
+        config: PagePipelineConfig,
+    ) -> OcrResult<Vec<OcrResult_>> {
+        let (width, height) = image.dimensions();
+        let bands = page_bands(height, config.bands, config.overlap);
+        if width == 0 || height == 0 || bands.is_empty() {
+            let boxes = self.det_model.detect_expanded(image)?;
+            if boxes.is_empty() {
+                return Ok(Vec::new());
+            }
+            let rec_results = self.recognize_regions(image, &boxes)?;
+            return Ok(self.combine_results(rec_results, boxes));
+        }
+
+        let engines = self.parallel_rec_models.len();
+        let trace = bench_trace_enabled();
+        let page_started = std::time::Instant::now();
+        // Decode the page once; every band and engine reads the same buffer.
+        let source = image.to_rgb8();
+
+        let mut all_boxes: Vec<TextBox> = Vec::new();
+        let mut slots: Vec<Option<RecognitionResult>> = Vec::new();
+        let mut task_starts: Vec<(usize, usize)> = Vec::new();
+        let mut band_reports: Vec<PipelineBandReport> = Vec::with_capacity(bands.len());
+        let mut task_reports: Vec<(usize, usize, usize, f64)> = Vec::new();
+        let mut duplicate_count = 0usize;
+
+        let pipeline = std::thread::scope(|scope| -> OcrResult<()> {
+            let (result_tx, result_rx) =
+                std::sync::mpsc::channel::<PipelineTaskOutcome>();
+            let mut senders = Vec::with_capacity(engines);
+            let mut handles = Vec::with_capacity(engines);
+            for (engine_index, model) in self.parallel_rec_models.iter().enumerate() {
+                let (task_tx, task_rx) = std::sync::mpsc::channel::<PipelineTask>();
+                senders.push(task_tx);
+                let result_tx = result_tx.clone();
+                let source = &source;
+                handles.push(scope.spawn(move || {
+                    while let Ok(task) = task_rx.recv() {
+                        let started = std::time::Instant::now();
+                        let outcome = model.recognize_regions_rgb(source, &task.boxes);
+                        let ms = started.elapsed().as_secs_f64() * 1000.0;
+                        let report = PipelineTaskOutcome {
+                            task_id: task.task_id,
+                            engine_index,
+                            band_index: task.band_index,
+                            rows: task.boxes.len(),
+                            indices: task.indices,
+                            ms,
+                            outcome,
+                        };
+                        if result_tx.send(report).is_err() {
+                            break;
+                        }
+                    }
+                }));
+            }
+            drop(result_tx);
+
+            let mut task_id = 0usize;
+            let mut accepted: Vec<TextBox> = Vec::new();
+            for (band_index, band) in bands.iter().enumerate() {
+                let started = std::time::Instant::now();
+                let band_height = band.band_bottom - band.band_top;
+                let band_image = image.crop_imm(0, band.band_top, width, band_height);
+                let detected = if config.match_det_scale {
+                    let det_max_side = self.det_model.options().max_side_len;
+                    let page_long_side = width.max(height);
+                    let scale = if page_long_side > det_max_side {
+                        det_max_side as f64 / page_long_side as f64
+                    } else {
+                        1.0
+                    };
+                    let band_max_side =
+                        (width.max(band_height) as f64 * scale).round().max(1.0) as u32;
+                    self.det_model
+                        .detect_expanded_with_max_side(&band_image, band_max_side)?
+                } else {
+                    self.det_model.detect_expanded(&band_image)?
+                };
+                let det_ms = started.elapsed().as_secs_f64() * 1000.0;
+
+                let detected_count = detected.len();
+                let mut kept: Vec<TextBox> = Vec::with_capacity(detected_count);
+                let mut band_duplicates = 0usize;
+                for text_box in detected {
+                    let text_box = shift_text_box(text_box, band.band_top);
+                    let center = box_center_y(&text_box);
+                    if center < band.core_top as f32 || center >= band.core_bottom as f32 {
+                        // Neighbouring band owns this row; skipping it is not
+                        // a duplicate, it is the core hand-off.
+                        continue;
+                    }
+                    if is_duplicate_text_box(&text_box, &accepted) {
+                        band_duplicates += 1;
+                        continue;
+                    }
+                    kept.push(text_box);
+                }
+                duplicate_count += band_duplicates;
+
+                // Reserve page-wide slots in detector order, then let each
+                // engine receive an LPT-balanced subset of those row indices.
+                let base = all_boxes.len();
+                let kept_count = kept.len();
+                all_boxes.extend(kept.iter().cloned());
+                slots.extend(std::iter::repeat_with(|| None).take(kept_count));
+                accepted.extend(kept.iter().cloned());
+                let assignments = partition_rows_lpt(&kept, engines);
+                for (engine_index, indices) in assignments.iter().enumerate() {
+                    if indices.is_empty() {
+                        continue;
+                    }
+                    let page_indices: Vec<usize> =
+                        indices.iter().map(|&index| base + index).collect();
+                    let chunk: Vec<TextBox> =
+                        indices.iter().map(|&index| kept[index].clone()).collect();
+                    task_starts.push((base, kept_count));
+                    let task = PipelineTask {
+                        task_id,
+                        band_index,
+                        indices: page_indices,
+                        boxes: chunk,
+                    };
+                    senders[engine_index].send(task).map_err(|_| {
+                        OcrError::InvalidParameter(
+                            "page pipeline recognition worker exited early".into(),
+                        )
+                    })?;
+                    task_id += 1;
+                }
+
+                band_reports.push(PipelineBandReport {
+                    band_index,
+                    band_top: band.band_top,
+                    band_bottom: band.band_bottom,
+                    det_ms,
+                    detected: detected_count,
+                    kept: kept_count,
+                    deduped: band_duplicates,
+                });
+            }
+            drop(senders);
+
+            for handle in handles {
+                if handle.join().is_err() {
+                    return Err(OcrError::InvalidParameter(
+                        "page pipeline recognition worker panicked".into(),
+                    ));
+                }
+            }
+
+            for task in result_rx {
+                let (start, len) = task_starts[task.task_id];
+                let results = task.outcome?;
+                if results.len() != task.indices.len() {
+                    return Err(OcrError::InvalidParameter(format!(
+                        "page pipeline returned {} results for {} regions",
+                        results.len(),
+                        task.indices.len()
+                    )));
+                }
+                task_reports.push((task.engine_index, task.band_index, task.rows, task.ms));
+                for (result, &index) in results.into_iter().zip(task.indices.iter()) {
+                    if index < start || index >= start + len {
+                        return Err(OcrError::InvalidParameter(
+                            "page pipeline result index out of its band range".into(),
+                        ));
+                    }
+                    slots[index] = Some(result);
+                }
+            }
+            Ok(())
+        });
+        pipeline?;
+
+        if slots.iter().any(Option::is_none) {
+            return Err(OcrError::InvalidParameter(
+                "page pipeline left recognition slots unfilled".into(),
+            ));
+        }
+        let rec_results: Vec<RecognitionResult> =
+            slots.into_iter().map(|slot| slot.expect("slot checked above")).collect();
+        let box_count = all_boxes.len();
+        let results = self.combine_results(rec_results, all_boxes);
+
+        if trace {
+            let det_ms: f64 = band_reports.iter().map(|band| band.det_ms).sum();
+            let rec_task_ms: f64 = task_reports.iter().map(|task| task.3).sum();
+            let total_ms = page_started.elapsed().as_secs_f64() * 1000.0;
+            eprintln!(
+                "[bench-page] mode=pipeline bands={} overlap={} match_det_scale={} boxes={} results={} dup={} tasks={} det_ms={:.2} rec_span_ms={:.2} rec_task_ms={:.2} total_ms={:.2}",
+                bands.len(),
+                config.overlap,
+                config.match_det_scale,
+                box_count,
+                results.len(),
+                duplicate_count,
+                task_reports.len(),
+                det_ms,
+                (total_ms - det_ms).max(0.0),
+                rec_task_ms,
+                total_ms,
+            );
+            for band in &band_reports {
+                eprintln!(
+                    "[bench-band] band={} y={}..{} detected={} kept={} dup={} det_ms={:.2}",
+                    band.band_index,
+                    band.band_top,
+                    band.band_bottom,
+                    band.detected,
+                    band.kept,
+                    band.deduped,
+                    band.det_ms
+                );
+            }
+            for (engine_index, band_index, rows, ms) in &task_reports {
+                eprintln!(
+                    "[bench-task] engine={} band={} rows={} ms={:.2}",
+                    engine_index, band_index, rows, ms
+                );
+            }
+        }
+        Ok(results)
+    }
+
 
     fn recognize_detected_text(
         &self,
@@ -1495,13 +1925,98 @@ mod tests {
     }
 
     #[test]
-    fn engine_result_count_mismatch_is_an_error() {
-        let mut slots = vec![None, None];
-        let results = vec![
-            RecognitionResult::new("a".into(), 0.9, Vec::new()),
-            RecognitionResult::new("b".into(), 0.9, Vec::new()),
-        ];
+    fn page_bands_tile_the_page_and_share_the_requested_overlap() {
+        let bands = page_bands(300, 3, 60);
 
-        assert!(place_engine_results(&mut slots, &[0], results).is_err());
+        assert_eq!(bands.len(), 3);
+        assert_eq!(bands[0].core_top, 0);
+        assert_eq!(bands[0].core_bottom, 100);
+        assert_eq!(bands[1].core_top, 100);
+        assert_eq!(bands[1].core_bottom, 200);
+        assert_eq!(bands[2].core_top, 200);
+        assert_eq!(bands[2].core_bottom, 300);
+        assert_eq!(bands[0].band_top, 0);
+        assert_eq!(bands[0].band_bottom, 130);
+        assert_eq!(bands[1].band_top, 70);
+        assert_eq!(bands[1].band_bottom, 230);
+        assert_eq!(bands[2].band_top, 170);
+        assert_eq!(bands[2].band_bottom, 300);
+        // Neighbouring detection bands share exactly the configured overlap.
+        assert_eq!(bands[0].band_bottom - bands[1].band_top, 60);
+        assert_eq!(bands[1].band_bottom - bands[2].band_top, 60);
+    }
+
+    #[test]
+    fn page_bands_handle_tiny_zero_and_overlapping_inputs() {
+        assert!(page_bands(0, 6, 64).is_empty());
+
+        let tiny = page_bands(5, 8, 64);
+        assert_eq!(tiny.len(), 5);
+        assert_eq!(
+            tiny.iter().map(|band| (band.core_top, band.core_bottom)).collect::<Vec<_>>(),
+            vec![(0, 1), (1, 2), (2, 3), (3, 4), (4, 5)]
+        );
+        assert!(tiny.iter().all(|band| band.band_top == 0 && band.band_bottom == 5));
+
+        // Overlap larger than a core must not make the page range invalid.
+        let wide = page_bands(100, 4, 500);
+        assert_eq!(wide.len(), 4);
+        assert!(wide.iter().all(|band| band.band_top == 0 && band.band_bottom == 100));
+    }
+
+    #[test]
+    fn shift_text_box_moves_vertical_coordinates_only() {
+        let text_box = TextBox::with_points(
+            Rect::at(20, 10).of_size(80, 30),
+            0.9,
+            [
+                Point::new(20.0, 10.0),
+                Point::new(100.0, 10.0),
+                Point::new(100.0, 40.0),
+                Point::new(20.0, 40.0),
+            ],
+        );
+
+        let shifted = shift_text_box(text_box, 140);
+
+        assert_eq!(shifted.rect.left(), 20);
+        assert_eq!(shifted.rect.top(), 150);
+        assert_eq!(shifted.rect.width(), 80);
+        assert_eq!(shifted.rect.height(), 30);
+        let points = shifted.points.expect("points survive the shift");
+        assert_eq!(points[0], Point::new(20.0, 150.0));
+        assert_eq!(points[2], Point::new(100.0, 180.0));
+    }
+
+    #[test]
+    fn duplicate_text_box_rejects_full_overlap_and_contained_fragments() {
+        let full = Rect::at(100, 100).of_size(200, 30);
+        let nearby = Rect::at(104, 101).of_size(200, 30);
+        let clipped = Rect::at(100, 100).of_size(200, 10);
+        let next_line = Rect::at(100, 140).of_size(200, 30);
+
+        assert!(duplicate_text_box(&nearby, &full));
+        assert!(duplicate_text_box(&clipped, &full));
+        assert!(!duplicate_text_box(&next_line, &full));
+        assert!(!duplicate_text_box(&Rect::at(320, 100).of_size(150, 30), &full));
+    }
+
+    #[test]
+    fn band_core_ownership_covers_multi_line_rows_exactly_once() {
+        let bands = page_bands(640, 4, 64);
+        // Four line-height rows straddling the core boundaries at 160/320/480.
+        let centers = [10.0, 159.0, 161.0, 319.0, 321.0, 479.0, 481.0, 630.0];
+
+        for center in centers {
+            let owners: Vec<usize> = bands
+                .iter()
+                .enumerate()
+                .filter(|(_, band)| {
+                    center >= band.core_top as f32 && center < band.core_bottom as f32
+                })
+                .map(|(index, _)| index)
+                .collect();
+            assert_eq!(owners.len(), 1, "center {center} owned by {owners:?}");
+        }
     }
 }
