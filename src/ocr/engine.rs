@@ -8,6 +8,16 @@ use std::sync::{Arc, Mutex, OnceLock};
 use crate::ocr::models::{self, ModelError, ModelPaths, Tier};
 use crate::ocr::{EngineChoice, OcrError, OcrLine, OcrOptions};
 
+/// One raw RGB page handed to a batch recognizer.
+pub struct RgbPage<'a> {
+    /// Page width in pixels.
+    pub width: u32,
+    /// Page height in pixels.
+    pub height: u32,
+    /// `width * height * 3` row-major RGB bytes.
+    pub rgb: &'a [u8],
+}
+
 /// Recognizes positioned text from an encoded image or raw RGB pixels.
 pub trait LocalOcr: Send + Sync {
     /// Engine/model identity, for logs and provenance.
@@ -18,6 +28,16 @@ pub trait LocalOcr: Send + Sync {
 
     /// Recognizes raw RGB pixels, `width * height * 3` bytes, row-major.
     fn recognize_rgb(&self, width: u32, height: u32, rgb: &[u8]) -> Result<Vec<OcrLine>, OcrError>;
+
+    /// Recognizes several pages, preserving page order. Backends that can
+    /// overlap one page's recognition with the next page's detection override
+    /// this; the default keeps the one-page-at-a-time behaviour.
+    fn recognize_rgb_pages(&self, pages: &[RgbPage<'_>]) -> Result<Vec<Vec<OcrLine>>, OcrError> {
+        pages
+            .iter()
+            .map(|page| self.recognize_rgb(page.width, page.height, page.rgb))
+            .collect()
+    }
 }
 
 /// PP-OCRv6 through qppocr; loads the tier once and keeps it for the process.

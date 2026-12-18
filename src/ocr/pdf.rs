@@ -11,7 +11,7 @@ use std::path::Path;
 use firecrawl_pdfium::{PixelFormat, Pdfium, RenderConfig};
 use pdf_inspector::extract_pages_markdown_mem;
 
-use crate::ocr::{assemble, LocalOcr, OcrError, OcrOptions};
+use crate::ocr::{assemble, LocalOcr, OcrError, OcrOptions, RgbPage};
 
 /// Converts a PDF file to Markdown.
 pub fn to_markdown(path: &Path, options: &OcrOptions) -> Result<String, OcrError> {
@@ -114,34 +114,80 @@ fn to_markdown_bytes_with_engine(
         // 之外我们还要 RGB 拷贝 + 引擎内拷贝，三个大缓冲一起会把容器顶到
         // 分配失败（abort，catch_unwind 接不住）。
         let config = RenderConfig::new().dpi(options.dpi).max_output_bytes(192 << 20);
-        for &number in &flagged {
-            let index = (number as usize).saturating_sub(1);
-            let page = document
-                .page(index)
-                .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
-            let rendered = page
-                .render(&config)
-                .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
-            let (width, height) = (rendered.width(), rendered.height());
-            let rgb = to_rgb(rendered.pixels(), rendered.stride(), width, height, rendered.format());
-            let mut lines = engine.recognize_rgb(width, height, &rgb)?;
-            lines.retain(|line| line.confidence >= options.min_confidence);
-            // A scanned page can still carry real native text (a summary block
-            // or header note written by the scanning tool) besides the stray
-            // watermark lines. Keep every native line the recognition did not
-            // already read, mapped into the rendered pixel space, so a page is
-            // never "OCR *or* text layer" (PR #61's richer-reading idea).
-            let native = pages.get(&number).map(|page| page.lines.as_slice()).unwrap_or(&[]);
-            let merged = merge_native_into_ocr(native, lines, (width, height), boxes.get(&number).copied());
-            pages.insert(
-                number,
-                assemble::PageLines {
+        if cross_page_pipeline_enabled() && flagged.len() > 1 {
+            // Bench-only: render the scanned pages first and hand the whole
+            // batch to the engine, which can recognize page N while detecting
+            // page N+1. Costs one extra RGB buffer per page in flight; the
+            // single-page path below stays the default.
+            let mut rendered_pages = Vec::with_capacity(flagged.len());
+            for &number in &flagged {
+                let index = (number as usize).saturating_sub(1);
+                let page = document
+                    .page(index)
+                    .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
+                let rendered = page
+                    .render(&config)
+                    .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
+                let (width, height) = (rendered.width(), rendered.height());
+                let rgb = to_rgb(
+                    rendered.pixels(),
+                    rendered.stride(),
+                    width,
+                    height,
+                    rendered.format(),
+                );
+                rendered_pages.push((number, width, height, rgb));
+            }
+            let batch: Vec<RgbPage<'_>> = rendered_pages
+                .iter()
+                .map(|(_, width, height, rgb)| RgbPage {
+                    width: *width,
+                    height: *height,
+                    rgb,
+                })
+                .collect();
+            let recognized = engine.recognize_rgb_pages(&batch)?;
+            for ((number, width, height, _rgb), lines) in
+                rendered_pages.into_iter().zip(recognized)
+            {
+                store_ocr_page(
+                    &mut pages,
+                    &boxes,
                     number,
-                    width: width as f32,
-                    height: height as f32,
-                    lines: merged,
-                },
-            );
+                    width,
+                    height,
+                    lines,
+                    options.min_confidence,
+                );
+            }
+        } else {
+            for &number in &flagged {
+                let index = (number as usize).saturating_sub(1);
+                let page = document
+                    .page(index)
+                    .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
+                let rendered = page
+                    .render(&config)
+                    .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
+                let (width, height) = (rendered.width(), rendered.height());
+                let rgb = to_rgb(
+                    rendered.pixels(),
+                    rendered.stride(),
+                    width,
+                    height,
+                    rendered.format(),
+                );
+                let lines = engine.recognize_rgb(width, height, &rgb)?;
+                store_ocr_page(
+                    &mut pages,
+                    &boxes,
+                    number,
+                    width,
+                    height,
+                    lines,
+                    options.min_confidence,
+                );
+            }
         }
     }
 
@@ -396,6 +442,46 @@ fn consecutive_runs(pages: &[assemble::PageLines]) -> Vec<&[assemble::PageLines]
         runs.push(&pages[start..]);
     }
     runs
+}
+
+/// Keeps the native (text-layer) lines of a recognized scanned page that the
+/// recognition missed, alongside the recognized lines.
+fn store_ocr_page(
+    pages: &mut BTreeMap<u32, assemble::PageLines>,
+    page_boxes: &BTreeMap<u32, (f32, f32)>,
+    number: u32,
+    width: u32,
+    height: u32,
+    mut lines: Vec<crate::ocr::OcrLine>,
+    min_confidence: f32,
+) {
+    lines.retain(|line| line.confidence >= min_confidence);
+    // A scanned page can still carry real native text (a summary block or
+    // header note written by the scanning tool) besides the stray watermark
+    // lines. Keep every native line the recognition did not already read,
+    // mapped into the rendered pixel space, so a page is never "OCR *or* text
+    // layer" (PR #61's richer-reading idea).
+    let native = pages.get(&number).map(|page| page.lines.as_slice()).unwrap_or(&[]);
+    let merged =
+        merge_native_into_ocr(native, lines, (width, height), page_boxes.get(&number).copied());
+    pages.insert(
+        number,
+        assemble::PageLines {
+            number,
+            width: width as f32,
+            height: height as f32,
+            lines: merged,
+        },
+    );
+}
+
+/// Bench-only opt-in: hand all scanned pages to the engine in one batch so its
+/// recognition can overlap the next page's detection. Never set by products.
+fn cross_page_pipeline_enabled() -> bool {
+    matches!(
+        std::env::var("ANYDOC_CROSS_PAGE_PIPELINE").as_deref(),
+        Ok("1") | Ok("true") | Ok("on")
+    )
 }
 
 /// Keeps the native (text-layer) lines of a scanned page that the recognition

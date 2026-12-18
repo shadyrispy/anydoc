@@ -14,7 +14,7 @@ pub mod ofd;
 pub mod pdf;
 pub mod text_layout;
 
-pub use engine::{LocalOcr, QppOcrEngine};
+pub use engine::{LocalOcr, QppOcrEngine, RgbPage};
 pub use models::{ModelError, ModelPaths, Tier};
 
 use std::path::PathBuf;

@@ -48,11 +48,15 @@ struct Envelope {
     error: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     lines: Vec<LineOut>,
+    /// Bench-only batch response: one line list per requested page. Empty for
+    /// the single-page entry points.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pages: Vec<Vec<LineOut>>,
 }
 
 impl Envelope {
     fn failure(message: impl Into<String>) -> Self {
-        Self { ok: false, error: Some(message.into()), lines: Vec::new() }
+        Self { ok: false, error: Some(message.into()), lines: Vec::new(), pages: Vec::new() }
     }
 }
 
@@ -137,6 +141,83 @@ pub unsafe extern "C" fn anydoc_mnn_recognize_rgb(
             .ok_or_else(|| "invalid RGB dimensions".to_string())?;
         recognize(&handle.engine, &DynamicImage::ImageRgb8(image))
     }))
+}
+
+/// Bench-only: recognizes several raw RGB pages with cross-page det/rec
+/// overlap (page N recognizes while page N+1 detects). Pages are returned in
+/// request order; each page's output equals the single-page call.
+///
+/// # Safety
+/// `engine` must come from [`anydoc_mnn_create`]; each `rgb[i]` must hold
+/// `widths[i] * heights[i] * 3` readable bytes. The four arrays must hold
+/// `count` entries.
+#[no_mangle]
+pub unsafe extern "C" fn anydoc_mnn_recognize_rgb_batch(
+    engine: *mut std::ffi::c_void,
+    count: usize,
+    widths: *const u32,
+    heights: *const u32,
+    rgb: *const *const u8,
+    lens: *const usize,
+) -> *mut c_char {
+    let Some(handle) = (engine as *const Handle).as_ref() else {
+        return into_c_string(Envelope::failure("null MNN engine handle"));
+    };
+    if count == 0 {
+        return into_c_string(Envelope {
+            ok: true,
+            error: None,
+            lines: Vec::new(),
+            pages: Vec::new(),
+        });
+    }
+    if count > 512 {
+        return into_c_string(Envelope::failure(format!("too many pages in one batch: {count}")));
+    }
+    if widths.is_null() || heights.is_null() || rgb.is_null() || lens.is_null() {
+        return into_c_string(Envelope::failure("null page array in batch request"));
+    }
+    let widths = std::slice::from_raw_parts(widths, count);
+    let heights = std::slice::from_raw_parts(heights, count);
+    let rgb = std::slice::from_raw_parts(rgb, count);
+    let lens = std::slice::from_raw_parts(lens, count);
+    let mut images = Vec::with_capacity(count);
+    for index in 0..count {
+        let expected =
+            (widths[index] as usize).saturating_mul(heights[index] as usize).saturating_mul(3);
+        if lens[index] < expected {
+            return into_c_string(Envelope::failure(format!(
+                "page {index} RGB buffer too short: got {}, need {expected}",
+                lens[index]
+            )));
+        }
+        if rgb[index].is_null() {
+            return into_c_string(Envelope::failure(format!("page {index} RGB buffer is null")));
+        }
+        let slice = std::slice::from_raw_parts(rgb[index], expected);
+        let Some(image) = RgbImage::from_raw(widths[index], heights[index], slice.to_vec()) else {
+            return into_c_string(Envelope::failure(format!(
+                "page {index} has invalid RGB dimensions"
+            )));
+        };
+        images.push(DynamicImage::ImageRgb8(image));
+    }
+    into_c_string(run(|| recognize_batch(&handle.engine, &images)))
+}
+
+fn recognize_batch(engine: &Mutex<OcrEngine>, images: &[DynamicImage]) -> Result<Envelope, String> {
+    let guard = engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    // MNN prints CPU feature groups to stdout on first use; keep NDJSON clean.
+    let _stdout = StdoutToStderr::new();
+    let pages = guard
+        .recognize_pages_pipelined(images)
+        .map_err(|error| format!("MNN batch inference: {error}"))?;
+    Ok(Envelope {
+        ok: true,
+        error: None,
+        lines: Vec::new(),
+        pages: pages.into_iter().map(|page| page.into_iter().map(line_out).collect()).collect(),
+    })
 }
 
 /// Destroys an engine created by [`anydoc_mnn_create`].
@@ -298,7 +379,12 @@ fn recognize(engine: &Mutex<OcrEngine>, image: &DynamicImage) -> Result<Envelope
     // stderr for the duration of the native calls.
     let _stdout = StdoutToStderr::new();
     let results = guard.recognize(image).map_err(|error| format!("MNN inference: {error}"))?;
-    Ok(Envelope { ok: true, error: None, lines: results.into_iter().map(line_out).collect() })
+    Ok(Envelope {
+        ok: true,
+        error: None,
+        lines: results.into_iter().map(line_out).collect(),
+        pages: Vec::new(),
+    })
 }
 
 fn line_out(result: OcrResult_) -> LineOut {

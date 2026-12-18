@@ -42,6 +42,14 @@ type RecognizeRgbFn = unsafe extern "C" fn(
 ) -> *mut c_char;
 type DestroyFn = unsafe extern "C" fn(engine: *mut c_void);
 type FreeStringFn = unsafe extern "C" fn(text: *mut c_char);
+type RecognizeRgbBatchFn = unsafe extern "C" fn(
+    engine: *mut c_void,
+    count: usize,
+    widths: *const u32,
+    heights: *const u32,
+    rgb: *const *const u8,
+    lens: *const usize,
+) -> *mut c_char;
 
 /// MNN engine front-end: loads the bridge once and serializes inference.
 pub struct MnnOcrEngine {
@@ -52,6 +60,8 @@ pub struct MnnOcrEngine {
     destroy: DestroyFn,
     recognize_encoded: RecognizeEncodedFn,
     recognize_rgb: RecognizeRgbFn,
+    /// Optional bench-only multi-page entry point; older bridges lack it.
+    recognize_rgb_batch: Option<RecognizeRgbBatchFn>,
     /// Raw bridge handle. `Mutex` serializes access: MNN interpreters are not
     /// thread-safe, and `LocalOcr` requires `Send + Sync`.
     engine: Mutex<*mut c_void>,
@@ -86,24 +96,38 @@ impl MnnOcrEngine {
         })?;
         // Function pointers outlive the symbol values; `_library` keeps the
         // mapping alive for the whole engine lifetime.
-        let (create, recognize_encoded, recognize_rgb, destroy, free_string) = unsafe {
-            let create: CreateFn = *library
-                .get(b"anydoc_mnn_create\0")
-                .map_err(|error| bridge_symbol("anydoc_mnn_create", error))?;
-            let recognize_encoded: RecognizeEncodedFn = *library
-                .get(b"anydoc_mnn_recognize_encoded\0")
-                .map_err(|error| bridge_symbol("anydoc_mnn_recognize_encoded", error))?;
-            let recognize_rgb: RecognizeRgbFn = *library
-                .get(b"anydoc_mnn_recognize_rgb\0")
-                .map_err(|error| bridge_symbol("anydoc_mnn_recognize_rgb", error))?;
-            let destroy: DestroyFn = *library
-                .get(b"anydoc_mnn_destroy\0")
-                .map_err(|error| bridge_symbol("anydoc_mnn_destroy", error))?;
-            let free_string: FreeStringFn = *library
-                .get(b"anydoc_mnn_free_string\0")
-                .map_err(|error| bridge_symbol("anydoc_mnn_free_string", error))?;
-            (create, recognize_encoded, recognize_rgb, destroy, free_string)
-        };
+        let (create, recognize_encoded, recognize_rgb, recognize_rgb_batch, destroy, free_string) =
+            unsafe {
+                let create: CreateFn = *library
+                    .get(b"anydoc_mnn_create\0")
+                    .map_err(|error| bridge_symbol("anydoc_mnn_create", error))?;
+                let recognize_encoded: RecognizeEncodedFn = *library
+                    .get(b"anydoc_mnn_recognize_encoded\0")
+                    .map_err(|error| bridge_symbol("anydoc_mnn_recognize_encoded", error))?;
+                let recognize_rgb: RecognizeRgbFn = *library
+                    .get(b"anydoc_mnn_recognize_rgb\0")
+                    .map_err(|error| bridge_symbol("anydoc_mnn_recognize_rgb", error))?;
+                // Bench-only optional symbol: an older bridge still works,
+                // `recognize_rgb_pages` then falls back to one page at a time.
+                let recognize_rgb_batch = library
+                    .get::<RecognizeRgbBatchFn>(b"anydoc_mnn_recognize_rgb_batch\0")
+                    .ok()
+                    .map(|symbol| *symbol);
+                let destroy: DestroyFn = *library
+                    .get(b"anydoc_mnn_destroy\0")
+                    .map_err(|error| bridge_symbol("anydoc_mnn_destroy", error))?;
+                let free_string: FreeStringFn = *library
+                    .get(b"anydoc_mnn_free_string\0")
+                    .map_err(|error| bridge_symbol("anydoc_mnn_free_string", error))?;
+                (
+                    create,
+                    recognize_encoded,
+                    recognize_rgb,
+                    recognize_rgb_batch,
+                    destroy,
+                    free_string,
+                )
+            };
 
         let det = path_cstring(&paths.det)?;
         let rec = path_cstring(&paths.rec)?;
@@ -132,6 +156,7 @@ impl MnnOcrEngine {
             destroy,
             recognize_encoded,
             recognize_rgb,
+            recognize_rgb_batch,
             engine: Mutex::new(engine),
             identity: if parallel_engines > 1 {
                 format!("mnn ocr-rs 2.4.1/{tier}/{parallel_engines}eng")
@@ -143,6 +168,14 @@ impl MnnOcrEngine {
 
     /// Runs one bridge call and parses its JSON envelope.
     fn run(&self, call: impl FnOnce(*mut c_void) -> *mut c_char) -> Result<Vec<OcrLine>, OcrError> {
+        parse_envelope(&self.call_json(call)?)
+    }
+
+    /// Runs one bridge call and returns its JSON string.
+    fn call_json(
+        &self,
+        call: impl FnOnce(*mut c_void) -> *mut c_char,
+    ) -> Result<String, OcrError> {
         let guard = self.engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let raw = call(*guard);
         if raw.is_null() {
@@ -154,7 +187,7 @@ impl MnnOcrEngine {
             OcrError::Engine(format!("MNN bridge returned invalid UTF-8: {error}"))
         });
         unsafe { (self.free_string)(raw) };
-        parse_envelope(&json?)
+        json
     }
 }
 
@@ -182,6 +215,36 @@ impl crate::ocr::LocalOcr for MnnOcrEngine {
         self.run(|engine| unsafe {
             (self.recognize_rgb)(engine, width, height, rgb.as_ptr(), rgb.len())
         })
+    }
+
+    fn recognize_rgb_pages(
+        &self,
+        pages: &[crate::ocr::RgbPage<'_>],
+    ) -> Result<Vec<Vec<OcrLine>>, OcrError> {
+        let Some(batch) = self.recognize_rgb_batch else {
+            return pages
+                .iter()
+                .map(|page| self.recognize_rgb(page.width, page.height, page.rgb))
+                .collect();
+        };
+        if pages.is_empty() {
+            return Ok(Vec::new());
+        }
+        let widths: Vec<u32> = pages.iter().map(|page| page.width).collect();
+        let heights: Vec<u32> = pages.iter().map(|page| page.height).collect();
+        let lens: Vec<usize> = pages.iter().map(|page| page.rgb.len()).collect();
+        let pointers: Vec<*const u8> = pages.iter().map(|page| page.rgb.as_ptr()).collect();
+        let json = self.call_json(|engine| unsafe {
+            batch(
+                engine,
+                pages.len(),
+                widths.as_ptr(),
+                heights.as_ptr(),
+                pointers.as_ptr(),
+                lens.as_ptr(),
+            )
+        })?;
+        parse_batch_envelope(&json, pages.len())
     }
 }
 
@@ -260,8 +323,38 @@ fn parse_envelope(json: &str) -> Result<Vec<OcrLine>, OcrError> {
             envelope.error.unwrap_or_else(|| "MNN inference failed".to_string()),
         ));
     }
-    Ok(envelope
-        .lines
+    Ok(bridge_lines(envelope.lines))
+}
+
+/// Bench-only batch envelope: one line list per page, in request order.
+#[derive(Deserialize)]
+struct BatchEnvelope {
+    ok: bool,
+    #[serde(default)]
+    error: Option<String>,
+    #[serde(default)]
+    pages: Vec<Vec<BridgeLine>>,
+}
+
+fn parse_batch_envelope(json: &str, expected: usize) -> Result<Vec<Vec<OcrLine>>, OcrError> {
+    let envelope: BatchEnvelope = serde_json::from_str(json)
+        .map_err(|error| OcrError::Engine(format!("decoding MNN bridge response: {error}")))?;
+    if !envelope.ok {
+        return Err(OcrError::Engine(
+            envelope.error.unwrap_or_else(|| "MNN batch inference failed".to_string()),
+        ));
+    }
+    if envelope.pages.len() != expected {
+        return Err(OcrError::Engine(format!(
+            "MNN bridge returned {} pages for {expected} requests",
+            envelope.pages.len()
+        )));
+    }
+    Ok(envelope.pages.into_iter().map(bridge_lines).collect())
+}
+
+fn bridge_lines(lines: Vec<BridgeLine>) -> Vec<OcrLine> {
+    lines
         .into_iter()
         .filter(|line| !line.text.trim().is_empty())
         .map(|line| OcrLine {
@@ -271,7 +364,7 @@ fn parse_envelope(json: &str) -> Result<Vec<OcrLine>, OcrError> {
             size: None,
             source: crate::layout::TextSource::Ocr,
         })
-        .collect())
+        .collect()
 }
 
 #[cfg(test)]
