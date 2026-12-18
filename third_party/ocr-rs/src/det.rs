@@ -17,6 +17,83 @@ use crate::postprocess::{
 };
 use crate::preprocess::{preprocess_for_det, resize_to_max_side, NormalizeParams};
 
+/// Bench-only detection ROI: crop away page margins before detection.
+///
+/// Enabled with `OCR_RS_DET_ROI=1`. The crop is expanded by
+/// `OCR_RS_DET_ROI_MARGIN` pixels (default 24) and boxes are mapped back to
+/// full-page coordinates, so recognition still crops from the original page.
+fn det_roi_enabled() -> bool {
+    matches!(std::env::var("OCR_RS_DET_ROI").as_deref(), Ok("1"))
+}
+
+fn det_roi_env_u32(name: &str, default: u32) -> u32 {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+        .unwrap_or(default)
+}
+
+/// Bounding box of non-background pixels, ignoring isolated speckles.
+///
+/// Returns `(x, y, width, height)` in page coordinates, or `None` when the
+/// page is blank or the content box covers (almost) the whole page.
+fn content_bbox(image: &DynamicImage, threshold: u8, margin: u32) -> Option<(u32, u32, u32, u32)> {
+    let rgb = image.to_rgb8();
+    let (width, height) = rgb.dimensions();
+    if width == 0 || height == 0 {
+        return None;
+    }
+    let mut row_counts = vec![0u32; height as usize];
+    let mut col_counts = vec![0u32; width as usize];
+    let raw = rgb.as_raw();
+    let stride = width as usize * 3;
+    for y in 0..height as usize {
+        let row = &raw[y * stride..(y + 1) * stride];
+        let mut count = 0u32;
+        for x in 0..width as usize {
+            let pixel = &row[x * 3..x * 3 + 3];
+            if pixel[0].min(pixel[1]).min(pixel[2]) < threshold {
+                count += 1;
+                col_counts[x] += 1;
+            }
+        }
+        row_counts[y] = count;
+    }
+    let min_row = 2u32.max(width / 400);
+    let min_col = 2u32.max(height / 400);
+    let y0 = row_counts.iter().position(|&count| count >= min_row)?;
+    let y1 = row_counts.iter().rposition(|&count| count >= min_row)?;
+    let x0 = col_counts.iter().position(|&count| count >= min_col)?;
+    let x1 = col_counts.iter().rposition(|&count| count >= min_col)?;
+    let x0 = (x0 as u32).saturating_sub(margin);
+    let y0 = (y0 as u32).saturating_sub(margin);
+    let x1 = ((x1 as u32) + margin).min(width - 1);
+    let y1 = ((y1 as u32) + margin).min(height - 1);
+    let crop_w = x1 - x0 + 1;
+    let crop_h = y1 - y0 + 1;
+    // A crop that keeps nearly the whole page only adds work.
+    if crop_w.saturating_mul(crop_h) as f64 > 0.985 * (width as f64 * height as f64) {
+        return None;
+    }
+    Some((x0, y0, crop_w, crop_h))
+}
+
+/// Shift a box from cropped-image coordinates back into full-page coordinates.
+fn translate_box(text_box: TextBox, dx: i32, dy: i32, max_width: u32, max_height: u32) -> TextBox {
+    let left = (text_box.rect.left() + dx).max(0) as u32;
+    let top = (text_box.rect.top() + dy).max(0) as u32;
+    let width = text_box.rect.width().min(max_width.saturating_sub(left));
+    let height = text_box.rect.height().min(max_height.saturating_sub(top));
+    let points = text_box.points.map(|points| {
+        points.map(|point| Point::new(point.x + dx as f32, point.y + dy as f32))
+    });
+    TextBox {
+        rect: Rect::at(left as i32, top as i32).of_size(width, height),
+        score: text_box.score,
+        points,
+    }
+}
+
 /// Detection precision mode
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum DetPrecisionMode {
@@ -350,12 +427,33 @@ impl DetModel {
 
     /// Fast detection (single inference)
     fn detect_fast(&self, image: &DynamicImage) -> OcrResult<Vec<TextBox>> {
-        let (original_width, original_height) = image.dimensions();
+        let (full_width, full_height) = image.dimensions();
 
         let _prof = std::env::var("OCR_RS_PROFILE").is_ok();
         let _t0 = std::time::Instant::now();
+        // Bench-only ROI: detect on the content box so page margins do not
+        // pay for the detector. The crop is mapped back after post-processing.
+        let roi = if det_roi_enabled() {
+            let threshold = det_roi_env_u32("OCR_RS_DET_ROI_THRESHOLD", 230) as u8;
+            let margin = det_roi_env_u32("OCR_RS_DET_ROI_MARGIN", 24);
+            content_bbox(image, threshold, margin)
+                .map(|(x, y, w, h)| (x, y, w, h, image.crop_imm(x, y, w, h)))
+        } else {
+            None
+        };
+        let source = roi.as_ref().map(|(_, _, _, _, cropped)| cropped).unwrap_or(image);
+        let (original_width, original_height) = source.dimensions();
+        // Keep the same detector pixel scale as a full-page run, so only the
+        // amount of processed pixels shrinks.
+        let max_side = if roi.is_some() {
+            let full_long = full_width.max(full_height).max(1) as f64;
+            let crop_long = original_width.max(original_height) as f64;
+            ((self.options.max_side_len as f64 * crop_long / full_long).round() as u32).max(1)
+        } else {
+            self.options.max_side_len
+        };
         // Scale image
-        let scaled = self.scale_image(image)?;
+        let scaled = resize_to_max_side(source, max_side)?;
         let (scaled_width, scaled_height) = scaled.dimensions();
 
         // ppocr's `use_vertical_padding`: extremely wide or short strips are
@@ -417,10 +515,21 @@ impl DetModel {
                 })
                 .collect();
         }
+        if let Some((roi_x, roi_y, _, _, _)) = &roi {
+            let (dx, dy) = (*roi_x as i32, *roi_y as i32);
+            boxes = boxes
+                .into_iter()
+                .map(|text_box| translate_box(text_box, dx, dy, full_width, full_height))
+                .collect();
+        }
         if _prof {
             eprintln!(
-                "PROFILE det input={:?} pre={:.2} run={:.2} post={:.2}",
-                input.shape(), _t_pre, _t_run, _t2.elapsed().as_secs_f64() * 1000.0
+                "PROFILE det input={:?} roi={} pre={:.2} run={:.2} post={:.2}",
+                input.shape(),
+                if roi.is_some() { "on" } else { "off" },
+                _t_pre,
+                _t_run,
+                _t2.elapsed().as_secs_f64() * 1000.0
             );
         }
 

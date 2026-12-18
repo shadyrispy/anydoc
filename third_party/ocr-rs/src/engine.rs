@@ -23,6 +23,98 @@ fn bench_trace_enabled() -> bool {
     matches!(std::env::var("OCR_RS_BENCH_TRACE").as_deref(), Ok("1"))
 }
 
+/// Bench-only cross-page layout reuse, off unless explicitly enabled.
+fn layout_reuse_enabled() -> bool {
+    matches!(std::env::var("OCR_RS_DET_REUSE_LAYOUT").as_deref(), Ok("1"))
+}
+
+fn reuse_env_f32(name: &str, default: f32) -> f32 {
+    std::env::var(name)
+        .ok()
+        .and_then(|value| value.parse::<f32>().ok())
+        .unwrap_or(default)
+}
+
+/// Coarse ink grid used to check that two pages share the same layout.
+struct LayoutReference {
+    width: u32,
+    height: u32,
+    boxes: Vec<TextBox>,
+    grid: Vec<bool>,
+}
+
+const LAYOUT_GRID_ROWS: usize = 48;
+const LAYOUT_GRID_COLS: usize = 24;
+
+/// Marks grid cells that contain ink. Cell granularity is a couple of text
+/// lines high, which tolerates scan noise but not a moved or missing line.
+fn ink_grid(image: &DynamicImage) -> Vec<bool> {
+    let rgb = image.to_rgb8();
+    let (width, height) = rgb.dimensions();
+    let raw = rgb.as_raw();
+    let stride = width as usize * 3;
+    let mut cells = vec![0u32; LAYOUT_GRID_ROWS * LAYOUT_GRID_COLS];
+    for y in 0..height as usize {
+        let row = &raw[y * stride..(y + 1) * stride];
+        let grid_y = y * LAYOUT_GRID_ROWS / height as usize;
+        for x in 0..width as usize {
+            let pixel = &row[x * 3..x * 3 + 3];
+            if pixel[0].min(pixel[1]).min(pixel[2]) < 230 {
+                let grid_x = x * LAYOUT_GRID_COLS / width as usize;
+                cells[grid_y * LAYOUT_GRID_COLS + grid_x] += 1;
+            }
+        }
+    }
+    let cell_width = (width as usize / LAYOUT_GRID_COLS).max(1);
+    let cell_height = (height as usize / LAYOUT_GRID_ROWS).max(1);
+    let min_ink = (cell_width * cell_height / 200).max(3) as u32;
+    cells.into_iter().map(|count| count >= min_ink).collect()
+}
+
+/// Checks whether `image` still has the same ink layout as `reference`.
+///
+/// Compares a coarse ink grid rather than row profiles so two-column pages
+/// work; a page whose line count or block positions moved fails and falls
+/// back to detection.
+fn layout_matches(image: &DynamicImage, reference: &LayoutReference) -> bool {
+    let (width, height) = image.dimensions();
+    let debug = matches!(std::env::var("OCR_RS_REUSE_DEBUG").as_deref(), Ok("1"));
+    if width != reference.width || height != reference.height || reference.boxes.len() < 3 {
+        if debug {
+            eprintln!(
+                "[bench-reuse-dbg] guard dims={width}x{height} ref={}x{} boxes={}",
+                reference.width,
+                reference.height,
+                reference.boxes.len()
+            );
+        }
+        return false;
+    }
+    let grid = ink_grid(image);
+    let keep_min = reuse_env_f32("OCR_RS_REUSE_CELL_KEEP_MIN", 0.97);
+    let new_max = reuse_env_f32("OCR_RS_REUSE_CELL_NEW_MAX", 0.03);
+    let (mut ref_ink, mut kept, mut new_ink) = (0usize, 0usize, 0usize);
+    for (was_ink, is_ink) in reference.grid.iter().zip(grid.iter()) {
+        if *was_ink {
+            ref_ink += 1;
+            if *is_ink {
+                kept += 1;
+            }
+        } else if *is_ink {
+            new_ink += 1;
+        }
+    }
+    let blank = reference.grid.len().saturating_sub(ref_ink);
+    let kept_ratio = kept as f32 / ref_ink.max(1) as f32;
+    let new_ratio = new_ink as f32 / blank.max(1) as f32;
+    if debug {
+        eprintln!(
+            "[bench-reuse-dbg] grid ref_ink={ref_ink} kept={kept_ratio:.3} new={new_ratio:.3}"
+        );
+    }
+    ref_ink > 0 && kept_ratio >= keep_min && new_ratio <= new_max
+}
+
 /// Strategy for recognizing text whose baseline is rotated by 90 or 270 degrees.
 ///
 /// This is independent of the optional document-orientation model. The latter
@@ -941,8 +1033,11 @@ impl OcrEngine {
         let mut page_start_ms: Vec<f64> = vec![0.0; page_count];
         let mut page_done_ms: Vec<f64> = vec![0.0; page_count];
         let mut page_det_ms: Vec<f64> = vec![0.0; page_count];
+        let mut page_reused: Vec<bool> = vec![false; page_count];
         let mut task_count = 0usize;
         let mut task_ms_total = 0.0f64;
+        let reuse_layout = layout_reuse_enabled();
+        let mut layout_reference: Option<LayoutReference> = None;
 
         std::thread::scope(|scope| -> OcrResult<()> {
             let (outcome_tx, outcome_rx) = std::sync::mpsc::channel::<PageOutcome>();
@@ -972,8 +1067,40 @@ impl OcrEngine {
             for (page, image) in images.iter().enumerate() {
                 page_start_ms[page] = elapsed_ms();
                 let det_started = Instant::now();
-                let boxes = self.det_model.detect_expanded(image)?;
+                let mut reused = false;
+                let boxes = if reuse_layout {
+                    if let Some(reference) = &layout_reference {
+                        if layout_matches(image, reference) {
+                            reused = true;
+                            reference.boxes.clone()
+                        } else {
+                            self.det_model.detect_expanded(image)?
+                        }
+                    } else {
+                        self.det_model.detect_expanded(image)?
+                    }
+                } else {
+                    self.det_model.detect_expanded(image)?
+                };
+                if !reused && reuse_layout {
+                    let (width, height) = image.dimensions();
+                    layout_reference = Some(LayoutReference {
+                        width,
+                        height,
+                        boxes: boxes.clone(),
+                        grid: ink_grid(image),
+                    });
+                }
                 page_det_ms[page] = det_started.elapsed().as_secs_f64() * 1000.0;
+                page_reused[page] = reused;
+                if trace && reuse_layout {
+                    eprintln!(
+                        "[bench-reuse] page={} reused={} boxes={}",
+                        page + 1,
+                        if reused { 1 } else { 0 },
+                        boxes.len()
+                    );
+                }
                 if boxes.is_empty() {
                     page_results[page] = Some(Vec::new());
                     page_done_ms[page] = elapsed_ms();
@@ -1067,9 +1194,10 @@ impl OcrEngine {
             if trace {
                 eprintln!(
                     "[bench-page] mode=cross_page page={} boxes={box_count} results={} \
-                     det_ms={:.2} rec_ms={rec_ms:.2} total_ms={page_total:.2}",
+                     reused={} det_ms={:.2} rec_ms={rec_ms:.2} total_ms={page_total:.2}",
                     page + 1,
                     results.len(),
+                    if page_reused[page] { 1 } else { 0 },
                     page_det_ms[page]
                 );
             }

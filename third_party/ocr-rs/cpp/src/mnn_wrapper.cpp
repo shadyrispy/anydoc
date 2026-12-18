@@ -126,6 +126,38 @@ static void init_schedule_config(MNN::ScheduleConfig &schedule, MNN::BackendConf
             break;
         }
     }
+
+    // Bench-only A/B switches: MNN CPU power and memory hints.
+    if (const char *power = std::getenv("MNNR_POWER_MODE"))
+    {
+        if (std::strcmp(power, "high") == 0 || std::strcmp(power, "1") == 0)
+        {
+            backend.power = MNN::BackendConfig::Power_High;
+        }
+        else if (std::strcmp(power, "low") == 0 || std::strcmp(power, "2") == 0)
+        {
+            backend.power = MNN::BackendConfig::Power_Low;
+        }
+        else
+        {
+            backend.power = MNN::BackendConfig::Power_Normal;
+        }
+    }
+    if (const char *memory = std::getenv("MNNR_MEMORY_MODE"))
+    {
+        if (std::strcmp(memory, "high") == 0 || std::strcmp(memory, "1") == 0)
+        {
+            backend.memory = MNN::BackendConfig::Memory_High;
+        }
+        else if (std::strcmp(memory, "low") == 0 || std::strcmp(memory, "2") == 0)
+        {
+            backend.memory = MNN::BackendConfig::Memory_Low;
+        }
+        else
+        {
+            backend.memory = MNN::BackendConfig::Memory_Normal;
+        }
+    }
     schedule.backendConfig = &backend;
 }
 
