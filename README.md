@@ -19,9 +19,10 @@ Built by [Firecrawl](https://firecrawl.dev) to turn any office document into LLM
 > the hosted-OCR options documented below are upstream behaviour and are not used by this
 > fork's CLI. Consumer: [ocrscan](https://github.com/shadyrispy/ocrscan).
 >
-> Scanned PDFs with five or more OCR pages can overlap one page's recognition with the next
-> page's detection through a bounded window: set `ANYDOC_CROSS_PAGE=auto` (or `on`) — it is
-> **off by default**. `ANYDOC_CROSS_PAGE_WINDOW` (3, clamped 2–4),
+> Scanned PDFs with five or more OCR pages overlap one page's recognition with the next
+> page's detection through a bounded window; this is the default (`ANYDOC_CROSS_PAGE=auto`).
+> Shorter documents stay page-at-a-time. Set `ANYDOC_CROSS_PAGE=off` to force the serial
+> path or `on` to select it explicitly. `ANYDOC_CROSS_PAGE_WINDOW` (3, clamped 2–4),
 > `ANYDOC_CROSS_PAGE_MIN_PAGES` (5) and `ANYDOC_CROSS_PAGE_BUDGET_MB` (192) tune it; see
 > [docs/cross-page-pipeline.md](docs/cross-page-pipeline.md). On a four-core device the
 > validated split is `--threads 1 --mnn-engines 3` (one detection thread, three recognition

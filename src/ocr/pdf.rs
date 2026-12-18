@@ -405,8 +405,8 @@ fn store_ocr_page(
 /// Recognizes every scanned page, using the bounded cross-page det/rec
 /// pipeline when configured and falling back to page-at-a-time otherwise.
 ///
-/// The pipeline is opt-in (`ANYDOC_CROSS_PAGE`); with it off — or for short
-/// documents, engines without cross-page support, or a window that would
+/// The pipeline defaults to `auto` (`ANYDOC_CROSS_PAGE`); with it off — or for
+/// short documents, engines without cross-page support, or a window that would
 /// exceed the memory budget — this is exactly the previous serial path. A
 /// streaming failure discards the partial result and re-runs serially, so a
 /// fallback can never mix two runs.

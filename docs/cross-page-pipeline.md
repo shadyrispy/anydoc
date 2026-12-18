@@ -7,14 +7,17 @@ as soon as that page is detected, so page N's recognition overlaps page N+1's
 render and detection. Recognition results are still assembled per page in page
 order, so Markdown is byte-identical to the page-at-a-time path.
 
-The pipeline is **off by default**. Nothing changes unless one of the switches
-below is set.
+The pipeline is **on by default for documents with at least five scanned
+pages** (`ANYDOC_CROSS_PAGE=auto`). Short documents, engines without cross-page
+support, a window over the memory budget, or a streaming error keep the
+page-at-a-time path, so small jobs behave exactly as before. Set
+`ANYDOC_CROSS_PAGE=off` to force the serial path or `on` to opt in explicitly.
 
 ## Switches
 
 | Variable | Values | Default | Meaning |
 |---|---|---|---|
-| `ANYDOC_CROSS_PAGE` | `off`, `auto`, `on` (also `1`/`0`, `true`/`false`) | `off` | Master switch. `auto` and `on` behave the same today; both keep every fallback below. `ANYDOC_CROSS_PAGE_PIPELINE` is accepted as an alias. |
+| `ANYDOC_CROSS_PAGE` | `auto`, `off`, `on` (also `1`/`0`, `true`/`false`) | `auto` | Master switch. `auto` engages at `MIN_PAGES` and keeps every fallback below; `on` engages under the same conditions; `off` forces page-at-a-time. `ANYDOC_CROSS_PAGE_PIPELINE` is accepted as an alias. |
 | `ANYDOC_CROSS_PAGE_WINDOW` | `2`–`4` | `3` | Pages that may be detected-but-not-fully-recognized at once. This is also the bound on live page pixel buffers. |
 | `ANYDOC_CROSS_PAGE_MIN_PAGES` | integer ≥ 2 | `5` | Documents with fewer OCR pages stay page-at-a-time; there is not enough work to hide the pipeline start-up. |
 | `ANYDOC_CROSS_PAGE_BUDGET_MB` | MiB | `192` | Ceiling for the estimated in-flight RGB buffers (largest page at the configured DPI × window). Over budget falls back to page-at-a-time. |

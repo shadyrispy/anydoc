@@ -4,13 +4,13 @@
 
 ## Unreleased
 
-跨页 det/rec 有界流水线（item 126，默认关闭，未升版本）。
+跨页 det/rec 有界流水线（item 126/135，默认 `auto`，未升版本）。
 
 ### Added
 
 - 扫描 PDF 的跨页流水：页面 N 的识别与页面 N+1 的渲染/检测重叠，det/rec 最多
   `ANYDOC_CROSS_PAGE_WINDOW`（默认 3，范围 2–4）页在途；页面像素缓冲随窗口有界。
-- 开关 `ANYDOC_CROSS_PAGE=off|auto|on`（默认 `off`），以及
+- 开关 `ANYDOC_CROSS_PAGE=auto|off|on`（默认 `auto`），以及
   `ANYDOC_CROSS_PAGE_MIN_PAGES`（默认 5）与 `ANYDOC_CROSS_PAGE_BUDGET_MB`
   （默认 192）阈值/预算；`ANYDOC_CROSS_PAGE_PIPELINE` 作为别名。
 - MNN bridge 新增 `anydoc_mnn_recognize_pages_stream`（按需回调取页、窗口有界），
@@ -22,7 +22,8 @@
 - 输出与逐页 baseline 逐字节一致；页序、表格、竖排、旋转页不变。
 - 页数不足、引擎不支持、估算缓冲超预算或流式调用异常时回退原串行路径，
   回退会丢弃整批部分结果重跑，不混合两次运行。
-- CLI 与 `--serve` 字段不变，默认行为不变。
+- CLI 与 `--serve` 字段不变；≥5 页扫描文档默认走流水线，短文档与各回退路径
+  行为不变。
 
 ## 0.2.12 — 2026-12-17
 

@@ -220,15 +220,18 @@ pub fn enabled() -> bool {
 
 /// How the PDF front-end schedules recognition across scanned pages.
 ///
-/// The default keeps the released page-at-a-time behaviour; the cross-page
-/// pipeline is opt-in while it gathers deployment evidence.
+/// The default is [`CrossPageMode::Auto`]: documents with at least
+/// [`PagePipelineConfig::min_pages`] scanned pages use the bounded pipeline
+/// when the engine supports it and the estimated buffers fit the budget;
+/// shorter documents and every other fallback keep the page-at-a-time path.
+/// `off` and `on` remain available through the environment.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CrossPageMode {
-    /// One page at a time (default).
-    #[default]
+    /// One page at a time; forces the serial path.
     Off,
     /// Cross-page for long documents when the engine supports it and the
-    /// estimated buffers fit the budget.
+    /// estimated buffers fit the budget (default).
+    #[default]
     Auto,
     /// Cross-page from [`PagePipelineConfig::min_pages`] upwards, still
     /// falling back when the engine or the memory budget says no.
@@ -249,9 +252,10 @@ impl CrossPageMode {
 
 /// Knobs for the bounded cross-page det/rec pipeline.
 ///
-/// Read from the environment by [`PagePipelineConfig::from_env`]. The pipeline
-/// is off unless [`CrossPageMode`] says otherwise, so a default deployment
-/// behaves exactly as before.
+/// Read from the environment by [`PagePipelineConfig::from_env`]. The default
+/// mode is [`CrossPageMode::Auto`], which only engages for documents of at
+/// least [`Self::min_pages`] pages on a supporting engine within the memory
+/// budget; short documents keep the page-at-a-time path.
 #[derive(Debug, Clone, Copy)]
 pub struct PagePipelineConfig {
     /// Off / auto / on.
@@ -266,14 +270,14 @@ pub struct PagePipelineConfig {
 
 impl Default for PagePipelineConfig {
     fn default() -> Self {
-        Self { mode: CrossPageMode::Off, window: 3, min_pages: 5, budget_bytes: 192 << 20 }
+        Self { mode: CrossPageMode::Auto, window: 3, min_pages: 5, budget_bytes: 192 << 20 }
     }
 }
 
 impl PagePipelineConfig {
     /// Reads the cross-page knobs:
     ///
-    /// - `ANYDOC_CROSS_PAGE`: `off` (default), `auto` or `on`;
+    /// - `ANYDOC_CROSS_PAGE`: `auto` (default), `off` or `on`;
     ///   `ANYDOC_CROSS_PAGE_PIPELINE` is accepted as an alias.
     /// - `ANYDOC_CROSS_PAGE_WINDOW`: pages in flight, clamped to `2..=4`
     ///   (default 3).
@@ -369,16 +373,18 @@ mod tests {
     }
 
     #[test]
-    fn cross_page_mode_parses_spellings_and_defaults_off() {
+    fn cross_page_mode_parses_spellings_and_defaults_auto() {
         assert_eq!(CrossPageMode::parse("off"), Some(CrossPageMode::Off));
         assert_eq!(CrossPageMode::parse(" AUTO "), Some(CrossPageMode::Auto));
         assert_eq!(CrossPageMode::parse("on"), Some(CrossPageMode::On));
         assert_eq!(CrossPageMode::parse("1"), Some(CrossPageMode::On));
         assert_eq!(CrossPageMode::parse("true"), Some(CrossPageMode::On));
         assert_eq!(CrossPageMode::parse("maybe"), None);
-        assert_eq!(PagePipelineConfig::default().mode, CrossPageMode::Off);
+        assert_eq!(CrossPageMode::default(), CrossPageMode::Auto);
+        assert_eq!(PagePipelineConfig::default().mode, CrossPageMode::Auto);
         assert_eq!(PagePipelineConfig::default().window, 3);
         assert_eq!(PagePipelineConfig::default().min_pages, 5);
+        assert_eq!(PagePipelineConfig::default().budget_bytes, 192 << 20);
     }
 
     #[test]
@@ -390,16 +396,24 @@ mod tests {
             budget_bytes: 192 << 20,
         };
         assert_eq!(config.plan(13, true, 30 << 20), Some(3));
-        // Short runs keep the serial path even when the engine supports it.
+        // The default policy engages at the threshold and stays serial below.
+        let defaults = PagePipelineConfig::default();
+        assert_eq!(defaults.plan(5, true, 30 << 20), Some(3));
+        assert_eq!(defaults.plan(4, true, 30 << 20), None);
         assert_eq!(config.plan(4, true, 30 << 20), None);
         assert_eq!(config.plan(1, true, 30 << 20), None);
         // An engine without cross-page support never engages.
         assert_eq!(config.plan(13, false, 30 << 20), None);
         // A window that cannot fit the budget falls back.
         assert_eq!(config.plan(13, true, 193 << 20), None);
-        // Off is the default regardless.
+        // `off` forces the serial path regardless of the other knobs.
         let off = PagePipelineConfig { mode: CrossPageMode::Off, ..config };
         assert_eq!(off.plan(13, true, 1), None);
+        // `on` keeps every fallback but does not require anything extra.
+        let on = PagePipelineConfig { mode: CrossPageMode::On, ..config };
+        assert_eq!(on.plan(5, true, 30 << 20), Some(3));
+        assert_eq!(on.plan(4, true, 30 << 20), None);
+        assert_eq!(on.plan(13, false, 30 << 20), None);
     }
 
     #[test]
