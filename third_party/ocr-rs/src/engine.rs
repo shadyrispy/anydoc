@@ -110,6 +110,15 @@ fn normalize_parallel_config(mut config: OcrEngineConfig) -> OcrResult<OcrEngine
     Ok(config)
 }
 
+/// Benchmark-only knob: read a positive usize from the environment.
+///
+/// Production paths never set these variables; they exist so a benchmark can
+/// vary recognition batching and per-engine thread counts without changing
+/// any default or public API.
+fn bench_env_usize(name: &str) -> Option<usize> {
+    std::env::var(name).ok()?.trim().parse::<usize>().ok().filter(|value| *value > 0)
+}
+
 fn select_region_recognition_strategy(
     enable_parallel: bool,
     region_count: usize,
@@ -437,7 +446,13 @@ impl OcrEngine {
 
         // Optimization: Directly move the configuration to avoid multiple clones
         let det_options = config.det_options.clone();
-        let rec_options = config.rec_options.clone();
+        let mut rec_options = config.rec_options.clone();
+        // Bench-only: override the serial recognition batch (B/C variants).
+        if let Some(batch) = bench_env_usize("OCR_RS_REC_BATCH") {
+            rec_options.batch_size = batch;
+            rec_options.enable_batch = batch > 1;
+            eprintln!("[bench] serial_rec_batch={batch}");
+        }
 
         let det_model = DetModel::from_bytes(det_model_bytes, Some(inference_config.clone()))?
             .with_options(det_options);
@@ -451,9 +466,18 @@ impl OcrEngine {
 
         let parallel_rec_models = if config.parallel_engines > 1 {
             let mut per_engine = inference_config;
-            per_engine.thread_count = 1;
+            // Bench-only: per-engine thread count (default stays 1).
+            per_engine.thread_count =
+                bench_env_usize("OCR_RS_ENGINE_THREADS").unwrap_or(1) as i32;
             let mut per_engine_options = config.rec_options.clone();
-            per_engine_options.batch_size = 1;
+            // Bench-only: per-engine recognition batch (default stays 1).
+            let per_engine_batch = bench_env_usize("OCR_RS_ENGINE_BATCH").unwrap_or(1);
+            per_engine_options.batch_size = per_engine_batch;
+            per_engine_options.enable_batch = per_engine_batch > 1;
+            eprintln!(
+                "[bench] engines={} per_engine_threads={} per_engine_batch={}",
+                config.parallel_engines, per_engine.thread_count, per_engine_batch
+            );
             let mut models = Vec::with_capacity(config.parallel_engines);
             for _ in 0..config.parallel_engines {
                 models.push(
