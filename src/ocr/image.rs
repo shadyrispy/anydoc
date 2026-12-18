@@ -10,6 +10,7 @@ use std::path::Path;
 
 use crate::ocr::assemble;
 use crate::ocr::engine::{self, LocalOcr};
+use crate::ocr::timing::millis;
 use crate::ocr::{OcrError, OcrLine, OcrOptions};
 
 /// Converts one image file to Markdown.
@@ -38,11 +39,7 @@ pub fn lines_for(
     let (width, height) = dimensions(path)?;
     let bytes = std::fs::read(path)
         .map_err(|error| OcrError::Image(format!("{}: {error}", path.display())))?;
-    let lines: Vec<OcrLine> = engine
-        .recognize(&bytes)?
-        .into_iter()
-        .filter(|line| line.confidence >= options.min_confidence)
-        .collect();
+    let lines = recognize_bytes(engine, &bytes, options, &path.display().to_string())?;
     Ok((width, height, lines))
 }
 
@@ -62,10 +59,34 @@ fn render(
 ) -> Result<String, OcrError> {
     let bytes = std::fs::read(path)
         .map_err(|error| OcrError::Image(format!("{}: {error}", path.display())))?;
-    let lines: Vec<OcrLine> = engine
-        .recognize(&bytes)?
+    let lines = recognize_bytes(engine, &bytes, options, &path.display().to_string())?;
+    Ok(assemble::assemble_page(lines, width as f32, height as f32, options.strip_furniture))
+}
+
+/// Recognizes one encoded image and applies the confidence floor; with
+/// `options.timing`, logs the stage breakdown under `label`.
+fn recognize_bytes(
+    engine: &dyn LocalOcr,
+    bytes: &[u8],
+    options: &OcrOptions,
+    label: &str,
+) -> Result<Vec<OcrLine>, OcrError> {
+    let started = std::time::Instant::now();
+    let (lines, mut timings) = if options.timing {
+        let (lines, timings) = engine.recognize_timed(bytes)?;
+        (lines, Some(timings))
+    } else {
+        (engine.recognize(bytes)?, None)
+    };
+    let lines: Vec<OcrLine> = lines
         .into_iter()
         .filter(|line| line.confidence >= options.min_confidence)
         .collect();
-    Ok(assemble::assemble_page(lines, width as f32, height as f32, options.strip_furniture))
+    if let Some(timings) = timings.as_mut() {
+        let total = millis(started.elapsed());
+        let ocr_ms = timings.ocr_ms;
+        *timings = timings.with_post(total - ocr_ms);
+        log::info!("OCR timing {label}: {}", timings.describe());
+    }
+    Ok(lines)
 }

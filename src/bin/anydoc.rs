@@ -56,6 +56,11 @@ struct Args {
     #[arg(long)]
     text_only: bool,
 
+    /// Log per-page OCR stage timings to stderr (`--serve` also accepts a
+    /// per-request `"timings": true`).
+    #[arg(long)]
+    timing: bool,
+
     /// Model directory override.
     #[arg(long)]
     models_dir: Option<PathBuf>,
@@ -117,6 +122,12 @@ fn main() -> ExitCode {
     // The flag wins; otherwise `ANYDOC_ENGINE`, whose default is `auto`.
     let engine = args.ocr_engine.unwrap_or_else(|| ocr::OcrOptions::from_env().engine);
 
+    if args.timing {
+        // SAFETY: single-threaded at this point, before any engine starts.
+        // `OcrOptions::from_env` turns this into `options.timing`.
+        unsafe { std::env::set_var("ANYDOC_TIMING", "1") };
+    }
+
     if args.serve {
         return serve::run(args.models_dir.clone(), engine);
     }
@@ -151,6 +162,7 @@ fn main() -> ExitCode {
         mnn_parallel: args.mnn_engines.or_else(|| ocr::OcrOptions::from_env().mnn_parallel),
         keep_furniture: args.keep_furniture,
         text_only: args.text_only,
+        timing: args.timing,
         models_dir: args.models_dir.clone(),
         // 一次性 CLI 不导出附件：目录批处理语义下附件目录无从约定，
         // 保持现有 alt-only 行为。

@@ -11,6 +11,7 @@ use std::path::Path;
 use firecrawl_pdfium::{PixelFormat, Pdfium, RenderConfig};
 use pdf_inspector::extract_pages_markdown_mem;
 
+use crate::ocr::timing::millis;
 use crate::ocr::{assemble, LocalOcr, OcrError, OcrOptions};
 
 /// Converts a PDF file to Markdown.
@@ -124,7 +125,13 @@ fn to_markdown_bytes_with_engine(
                 .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
             let (width, height) = (rendered.width(), rendered.height());
             let rgb = to_rgb(rendered.pixels(), rendered.stride(), width, height, rendered.format());
-            let mut lines = engine.recognize_rgb(width, height, &rgb)?;
+            let page_started = std::time::Instant::now();
+            let (mut lines, mut timings) = if options.timing {
+                let (lines, timings) = engine.recognize_rgb_timed(width, height, &rgb)?;
+                (lines, Some(timings))
+            } else {
+                (engine.recognize_rgb(width, height, &rgb)?, None)
+            };
             lines.retain(|line| line.confidence >= options.min_confidence);
             // A scanned page can still carry real native text (a summary block
             // or header note written by the scanning tool) besides the stray
@@ -133,6 +140,12 @@ fn to_markdown_bytes_with_engine(
             // never "OCR *or* text layer" (PR #61's richer-reading idea).
             let native = pages.get(&number).map(|page| page.lines.as_slice()).unwrap_or(&[]);
             let merged = merge_native_into_ocr(native, lines, (width, height), boxes.get(&number).copied());
+            if let Some(timings) = timings.as_mut() {
+                let total = millis(page_started.elapsed());
+                let ocr_ms = timings.ocr_ms;
+                *timings = timings.with_post(total - ocr_ms);
+                log::info!("OCR timing page {number}: {}", timings.describe());
+            }
             pages.insert(
                 number,
                 assemble::PageLines {

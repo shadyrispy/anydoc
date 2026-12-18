@@ -13,9 +13,11 @@ pub mod models;
 pub mod ofd;
 pub mod pdf;
 pub mod text_layout;
+pub mod timing;
 
 pub use engine::{LocalOcr, QppOcrEngine};
 pub use models::{ModelError, ModelPaths, Tier};
+pub use timing::StageTimings;
 
 use std::path::PathBuf;
 
@@ -132,6 +134,9 @@ pub struct OcrOptions {
     /// (`--keep-furniture`) favors duplicates over any chance of dropping body
     /// text.
     pub strip_furniture: bool,
+    /// Record and log per-page stage timings (`--timing`). Purely
+    /// observational; it does not change recognition or layout.
+    pub timing: bool,
 }
 
 impl Default for OcrOptions {
@@ -145,13 +150,14 @@ impl Default for OcrOptions {
             min_confidence: 0.0,
             dpi: 150.0,
             strip_furniture: true,
+            timing: false,
         }
     }
 }
 
 impl OcrOptions {
     /// Reads `ANYDOC_OCR_TIER`, `ANYDOC_ENGINE`, `ANYDOC_MODELS`,
-    /// `ANYDOC_THREADS`, `ANYDOC_DPI`.
+    /// `ANYDOC_THREADS`, `ANYDOC_DPI`, `ANYDOC_TIMING`.
     pub fn from_env() -> Self {
         let mut options = Self::default();
         if let Ok(tier) = std::env::var("ANYDOC_OCR_TIER")
@@ -188,6 +194,12 @@ impl OcrOptions {
             options.strip_furniture = !matches!(
                 value.trim().to_ascii_lowercase().as_str(),
                 "off" | "0" | "false" | "keep"
+            );
+        }
+        if let Ok(value) = std::env::var("ANYDOC_TIMING") {
+            options.timing = !matches!(
+                value.trim().to_ascii_lowercase().as_str(),
+                "off" | "0" | "false"
             );
         }
         options
