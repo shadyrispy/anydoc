@@ -121,6 +121,66 @@ fn select_region_recognition_strategy(
     }
 }
 
+/// Estimated recognition cost of one text row.
+///
+/// The recognition canvas is 48 px high and keeps the crop's aspect ratio, so a
+/// forward pass costs roughly proportional to the resized width. Rows narrower
+/// than tall are padded to the canvas width, hence the lower bound of 1.0.
+fn recognition_row_cost(text_box: &TextBox) -> f32 {
+    let width = text_box.rect.width().max(1) as f32;
+    let height = text_box.rect.height().max(1) as f32;
+    48.0 * (width / height).max(1.0)
+}
+
+/// Assign row indices to `engines` buckets with LPT (longest processing time
+/// first): visit rows by descending estimated cost and append each to the
+/// engine with the smallest current load. Returns one index list per engine;
+/// concatenating the lists is a permutation of `0..boxes.len()`.
+fn partition_rows_lpt(boxes: &[TextBox], engines: usize) -> Vec<Vec<usize>> {
+    let mut chunks: Vec<Vec<usize>> = (0..engines).map(|_| Vec::new()).collect();
+    if engines == 0 {
+        return chunks;
+    }
+    let mut order: Vec<usize> = (0..boxes.len()).collect();
+    order.sort_by(|&a, &b| {
+        recognition_row_cost(&boxes[b])
+            .total_cmp(&recognition_row_cost(&boxes[a]))
+            .then_with(|| a.cmp(&b))
+    });
+    let mut loads = vec![0.0f32; engines];
+    for index in order {
+        let engine_index = (0..engines)
+            .min_by(|&a, &b| loads[a].total_cmp(&loads[b]).then_with(|| a.cmp(&b)))
+            .expect("engines > 0");
+        loads[engine_index] += recognition_row_cost(&boxes[index]);
+        chunks[engine_index].push(index);
+    }
+    chunks
+}
+
+/// Write one engine's results back into the page-wide row slots.
+///
+/// `indices[i]` is the original row index of `results[i]`, so the final page
+/// order follows the input boxes regardless of how rows were scheduled. The
+/// length check keeps a misbehaving engine from silently shifting later rows.
+fn place_engine_results(
+    slots: &mut [Option<RecognitionResult>],
+    indices: &[usize],
+    results: Vec<RecognitionResult>,
+) -> OcrResult<()> {
+    if results.len() != indices.len() {
+        return Err(OcrError::InvalidParameter(format!(
+            "parallel recognition returned {} results for {} regions",
+            results.len(),
+            indices.len()
+        )));
+    }
+    for (result, &index) in results.into_iter().zip(indices) {
+        slots[index] = Some(result);
+    }
+    Ok(())
+}
+
 /// OCR result
 #[derive(Debug, Clone)]
 pub struct OcrResult_ {
@@ -720,10 +780,15 @@ impl OcrEngine {
         boxes: &[TextBox],
     ) -> OcrResult<Vec<RecognitionResult>> {
         let engines = self.parallel_rec_models.len();
-        let mut chunks: Vec<Vec<TextBox>> = (0..engines).map(|_| Vec::new()).collect();
-        for (index, text_box) in boxes.iter().enumerate() {
-            chunks[index % engines].push(text_box.clone());
-        }
+        // Balance independent engines by estimated recognition cost instead of
+        // round-robin: pages are dense, so `index % engines` can leave one
+        // engine with every long row. The original row index travels with each
+        // chunk so results are restored to input order below.
+        let assignments = partition_rows_lpt(boxes, engines);
+        let chunks: Vec<Vec<TextBox>> = assignments
+            .iter()
+            .map(|indices| indices.iter().map(|&index| boxes[index].clone()).collect())
+            .collect();
         // Decode the page once; every engine reads the same RGB buffer.
         let source = image.to_rgb8();
         let outcomes = std::thread::scope(|scope| {
@@ -731,40 +796,28 @@ impl OcrEngine {
             for (engine_index, chunk) in chunks.into_iter().enumerate() {
                 let model = &self.parallel_rec_models[engine_index];
                 let source = &source;
-                let len = chunk.len();
                 handles.push((
                     engine_index,
-                    len,
                     scope.spawn(move || model.recognize_regions_rgb(source, &chunk)),
                 ));
             }
             handles
                 .into_iter()
-                .map(|(engine_index, len, handle)| {
+                .map(|(engine_index, handle)| {
                     let outcome = match handle.join() {
                         Ok(outcome) => outcome,
                         Err(_) => Err(OcrError::InvalidParameter(
                             "parallel recognition worker panicked".into(),
                         )),
                     };
-                    (engine_index, len, outcome)
+                    (engine_index, outcome)
                 })
                 .collect::<Vec<_>>()
         });
         let mut slots: Vec<Option<RecognitionResult>> =
             (0..boxes.len()).map(|_| None).collect();
-        for (engine_index, len, outcome) in outcomes {
-            let results = outcome?;
-            if results.len() != len {
-                return Err(OcrError::InvalidParameter(format!(
-                    "parallel recognition returned {} results for {} regions",
-                    results.len(),
-                    len
-                )));
-            }
-            for (offset, result) in results.into_iter().enumerate() {
-                slots[engine_index + offset * engines] = Some(result);
-            }
+        for (engine_index, outcome) in outcomes {
+            place_engine_results(&mut slots, &assignments[engine_index], outcome?)?;
         }
         Ok(slots
             .into_iter()
@@ -1335,5 +1388,120 @@ mod tests {
         assert_eq!(results.len(), 1);
         assert_eq!(results[0].text, "高");
         assert_eq!(results[0].confidence, 0.9);
+    }
+
+    fn row_box(width: u32, height: u32) -> TextBox {
+        TextBox::new(Rect::at(0, 0).of_size(width, height), 0.9)
+    }
+
+    fn chunk_load(boxes: &[TextBox], indices: &[usize]) -> f32 {
+        indices
+            .iter()
+            .map(|&index| recognition_row_cost(&boxes[index]))
+            .sum()
+    }
+
+    #[test]
+    fn lpt_balances_estimated_width_across_engines() {
+        let boxes: Vec<TextBox> = [100, 80, 60, 40, 20]
+            .into_iter()
+            .map(|width| row_box(width, 10))
+            .collect();
+
+        let chunks = partition_rows_lpt(&boxes, 2);
+
+        assert_eq!(chunks.len(), 2);
+        assert!(chunks.iter().all(|chunk| !chunk.is_empty()));
+        let loads: Vec<f32> = chunks
+            .iter()
+            .map(|chunk| chunk_load(&boxes, chunk))
+            .collect();
+        // LPT leaves at most the cost of the last (shortest) row unmatched.
+        assert!((loads[0] - loads[1]).abs() <= recognition_row_cost(&boxes[4]));
+    }
+
+    #[test]
+    fn lpt_assigns_the_widest_row_first() {
+        let boxes = vec![row_box(10, 10), row_box(100, 10)];
+
+        let chunks = partition_rows_lpt(&boxes, 2);
+
+        assert_eq!(chunks[0], vec![1]);
+        assert_eq!(chunks[1], vec![0]);
+    }
+
+    #[test]
+    fn lpt_visits_rows_in_descending_cost_for_a_single_engine() {
+        let boxes = vec![row_box(30, 10), row_box(100, 10), row_box(50, 10)];
+
+        let chunks = partition_rows_lpt(&boxes, 1);
+
+        assert_eq!(chunks, vec![vec![1, 2, 0]]);
+    }
+
+    #[test]
+    fn lpt_handles_empty_single_and_asymmetric_pages() {
+        assert!(partition_rows_lpt(&[], 4).iter().all(Vec::is_empty));
+        assert!(partition_rows_lpt(&[], 0).is_empty());
+
+        let boxes = vec![row_box(10, 10), row_box(1, 500), row_box(3, 400)];
+        for engines in [1, 2, 4] {
+            let chunks = partition_rows_lpt(&boxes, engines);
+            assert_eq!(chunks.len(), engines);
+            let mut assigned: Vec<usize> = chunks.into_iter().flatten().collect();
+            assigned.sort_unstable();
+            assert_eq!(assigned, vec![0, 1, 2], "engines={engines}");
+        }
+        // A tall thin row is padded to the 48 px canvas rather than costing
+        // less than a short one.
+        assert_eq!(recognition_row_cost(&row_box(1, 500)), 48.0);
+    }
+
+    #[test]
+    fn lpt_partitions_cover_every_row_exactly_once() {
+        let boxes: Vec<TextBox> = (0..17)
+            .map(|index| row_box(7 + (index * 13) % 61, 8 + (index * 5) % 23))
+            .collect();
+
+        for engines in [1, 2, 3, 4, 8] {
+            let chunks = partition_rows_lpt(&boxes, engines);
+            let mut assigned: Vec<usize> = chunks.into_iter().flatten().collect();
+            assigned.sort_unstable();
+            assert_eq!(assigned, (0..boxes.len()).collect::<Vec<_>>(), "engines={engines}");
+        }
+    }
+
+    #[test]
+    fn engine_results_are_restored_to_input_row_order() {
+        let boxes: Vec<TextBox> = (0..9).map(|index| row_box(10 + index * 9, 10)).collect();
+        let chunks = partition_rows_lpt(&boxes, 4);
+        let mut slots: Vec<Option<RecognitionResult>> =
+            (0..boxes.len()).map(|_| None).collect();
+
+        for indices in &chunks {
+            let results = indices
+                .iter()
+                .map(|&index| RecognitionResult::new(format!("row-{index}"), 0.9, Vec::new()))
+                .collect();
+            place_engine_results(&mut slots, indices, results).unwrap();
+        }
+
+        let texts: Vec<String> = slots
+            .into_iter()
+            .map(|slot| slot.expect("all rows filled").text)
+            .collect();
+        let expected: Vec<String> = (0..boxes.len()).map(|index| format!("row-{index}")).collect();
+        assert_eq!(texts, expected);
+    }
+
+    #[test]
+    fn engine_result_count_mismatch_is_an_error() {
+        let mut slots = vec![None, None];
+        let results = vec![
+            RecognitionResult::new("a".into(), 0.9, Vec::new()),
+            RecognitionResult::new("b".into(), 0.9, Vec::new()),
+        ];
+
+        assert!(place_engine_results(&mut slots, &[0], results).is_err());
     }
 }
