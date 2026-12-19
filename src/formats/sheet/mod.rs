@@ -210,3 +210,42 @@ mod tests {
         assert!(matches!(parse(&bytes), Err(ConvertError::Malformed { .. })));
     }
 }
+
+#[cfg(test)]
+pub(super) mod testutil {
+    //! Assertions shared by the three workbook readers' inline tests.
+
+    use crate::model::{Block, CellSlot, Document, Table, inlines_to_plain_text};
+
+    pub(super) fn first_table(doc: &Document) -> &Table {
+        match doc.blocks.iter().find_map(|b| match b {
+            Block::Table(t) => Some(t),
+            _ => None,
+        }) {
+            Some(t) => t,
+            None => panic!("expected a table, got {:?}", doc.blocks),
+        }
+    }
+
+    pub(super) fn texts(table: &Table) -> Vec<Vec<String>> {
+        table
+            .grid
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .map(|slot| match slot {
+                        CellSlot::Origin(cell) => cell
+                            .blocks
+                            .iter()
+                            .filter_map(|b| match b {
+                                Block::Paragraph(i) => Some(inlines_to_plain_text(i)),
+                                _ => None,
+                            })
+                            .collect(),
+                        CellSlot::Covered { .. } => "<covered>".to_string(),
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+}

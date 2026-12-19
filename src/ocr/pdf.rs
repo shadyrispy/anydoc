@@ -24,6 +24,17 @@ pub fn to_markdown_bytes(bytes: &[u8], options: &OcrOptions) -> Result<String, O
     to_markdown_bytes_with_engine(bytes, options, None)
 }
 
+/// Pages the OCR frontend renders.
+///
+/// The whole-document review in [`to_markdown_bytes_with_engine`] decides;
+/// the text-only fallback in [`crate::formats::pdf`] must never feed this
+/// list. Its partial-OCR downgrade (upstream #166) applies only where no OCR
+/// runs, so a page that needs recognition here is still recognised, not
+/// silently dropped.
+fn pages_to_recognize(extraction: &pdf_inspector::PagesExtractionResult) -> Vec<u32> {
+    extraction.pages_needing_ocr.clone()
+}
+
 /// Converts PDF bytes with a caller-provided OCR engine (the shared engine
 /// cache of the server path).
 pub fn to_markdown_bytes_with(
@@ -43,7 +54,7 @@ fn to_markdown_bytes_with_engine(
         .map_err(|error| OcrError::Engine(format!("pdf-inspector: {error}")))?;
     let page_count = extraction.pages.len() as u32;
     let boxes = page_boxes(bytes, page_count);
-    let flagged: Vec<u32> = extraction.pages_needing_ocr.clone();
+    let flagged = pages_to_recognize(&extraction);
     // Pages pdf-inspector recognised as tables keep its table Markdown: the
     // flow pipeline models paragraphs only and would flatten a table into an
     // unreadable run of cells.
@@ -756,5 +767,31 @@ mod tests {
         let ocr = vec![box_line("图像正文", 20.0, 200.0, 180.0, 230.0)];
         let merged = merge_native_into_ocr(&[box_line("native", 1.0, 1.0, 5.0, 5.0)], ocr, (200, 400), None);
         assert_eq!(merged.len(), 1);
+    }
+
+    #[test]
+    fn partial_ocr_page_still_reaches_recognition() {
+        // Upstream #166 lets the text-only path keep a document's readable
+        // pages when one page needs OCR. The OCR frontend must not inherit
+        // that downgrade: the same page still has to be recognised, or its
+        // content would vanish silently whenever OCR is on.
+        let bytes = std::fs::read(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/pdf/handmade-partial-ocr.pdf"
+        ))
+        .unwrap();
+        let extraction = extract_pages_markdown_mem(&bytes, None).unwrap();
+        let flagged = pages_to_recognize(&extraction);
+        assert!(
+            flagged.contains(&4),
+            "the undecodable page must still be sent to OCR: {flagged:?}"
+        );
+
+        let text = crate::formats::pdf::to_markdown_text_only(&bytes).unwrap();
+        let readable_blocks = text
+            .split("\n\n")
+            .filter(|block| block.contains("substantial born digital text"))
+            .count();
+        assert_eq!(readable_blocks, 7, "text-only keeps the readable pages: {text:?}");
     }
 }

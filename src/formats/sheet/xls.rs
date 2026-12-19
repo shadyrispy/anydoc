@@ -839,8 +839,9 @@ fn string_reader<'a>(segs: &'a [&'a [u8]], skip: usize) -> Option<SegReader<'a>>
 
 #[cfg(test)]
 mod tests {
+    use super::super::testutil::{first_table, texts};
     use super::*;
-    use crate::model::{CellSlot, Table, inlines_to_plain_text};
+    use crate::model::CellSlot;
     use std::io::Write;
 
     fn rec(rec_type: u16, body: &[u8]) -> Vec<u8> {
@@ -982,38 +983,6 @@ mod tests {
 
     fn one_sheet(records: Vec<u8>) -> Wb {
         Wb { xfs: vec![0], sheets: vec![("S", 0, records)], ..Wb::default() }
-    }
-
-    fn first_table(doc: &Document) -> &Table {
-        match doc.blocks.iter().find_map(|b| match b {
-            Block::Table(t) => Some(t),
-            _ => None,
-        }) {
-            Some(t) => t,
-            None => panic!("expected a table, got {:?}", doc.blocks),
-        }
-    }
-
-    fn texts(table: &Table) -> Vec<Vec<String>> {
-        table
-            .grid
-            .iter()
-            .map(|row| {
-                row.iter()
-                    .map(|slot| match slot {
-                        CellSlot::Origin(cell) => cell
-                            .blocks
-                            .iter()
-                            .filter_map(|b| match b {
-                                Block::Paragraph(i) => Some(inlines_to_plain_text(i)),
-                                _ => None,
-                            })
-                            .collect(),
-                        CellSlot::Covered { .. } => "<covered>".to_string(),
-                    })
-                    .collect()
-            })
-            .collect()
     }
 
     #[test]

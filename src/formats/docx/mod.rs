@@ -156,6 +156,21 @@ mod tests {
     }
 
     #[test]
+    fn bare_ampersand_in_body_text_stays_literal() {
+        // OOXML parts share package::xml, so upstream #158's leniency applies
+        // here too: "R&D" must neither drop its paragraph nor swallow the
+        // elements that follow it.
+        let document = format!(
+            r#"<w:document {W}><w:body>
+            <w:p><w:r><w:t>R&D budget</w:t></w:r></w:p>
+            <w:p><w:r><w:t>after</w:t></w:r></w:p>
+            </w:body></w:document>"#
+        );
+        let markdown = crate::to_markdown_bytes(&docx(&document, ""), crate::Format::Docx).unwrap();
+        assert_eq!(markdown, "R&D budget\n\nafter\n");
+    }
+
+    #[test]
     fn symbol_checkboxes_preserve_states_and_run_style() {
         for (font, empty, checked) in [
             ("Wingdings 2", "00A3", "0052"),

@@ -216,6 +216,26 @@ mod tests {
     use super::*;
     use std::io::{Cursor, Write};
 
+    fn epub<S: AsRef<str>>(parts: &[(&str, S)]) -> Vec<u8> {
+        let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, body) in parts {
+            w.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(body.as_ref().as_bytes()).unwrap();
+        }
+        w.finish().unwrap().into_inner()
+    }
+
+    /// Every paragraph's plain text, concatenated in reading order.
+    fn paragraph_text(doc: &crate::model::Document) -> String {
+        doc.blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Paragraph(inlines) => Some(crate::model::inlines_to_plain_text(inlines)),
+                _ => None,
+            })
+            .collect()
+    }
+
     #[test]
     fn url_destinations_survive_epub_conversion() {
         let parts = [
@@ -240,12 +260,7 @@ mod tests {
                 </body></html>"#,
             ),
         ];
-        let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        for (name, body) in parts {
-            w.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
-            w.write_all(body.as_bytes()).unwrap();
-        }
-        let bytes = w.finish().unwrap().into_inner();
+        let bytes = epub(&parts);
         let doc = crate::to_document(&bytes, crate::Format::Epub).unwrap();
         let Block::Paragraph(link) = &doc.blocks[1] else { panic!("expected a link") };
         assert!(matches!(&link[..], [Inline::Link { target: LinkTarget::External(url), .. }]
@@ -292,21 +307,48 @@ mod tests {
                     .to_string(),
             ),
         ];
-        let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        for (name, body) in &parts {
-            w.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
-            w.write_all(body.as_bytes()).unwrap();
-        }
-
-        let doc = parse(&w.finish().unwrap().into_inner()).unwrap();
-        let text = doc
-            .blocks
-            .iter()
-            .filter_map(|b| match b {
-                Block::Paragraph(inlines) => Some(crate::model::inlines_to_plain_text(inlines)),
-                _ => None,
-            })
-            .collect::<String>();
+        let doc = parse(&epub(&parts)).unwrap();
+        let text = paragraph_text(&doc);
         assert_eq!(text, "chapter text", "sixty-four itemrefs naming one part");
+    }
+
+    #[test]
+    fn a_title_page_with_a_bare_ampersand_is_still_read() {
+        // A chapter that is not well-formed XML used to be dropped whole, so
+        // a title page reading "Tom & Jerry" vanished and the book appeared
+        // to start at the following chapter.
+        // Ported from upstream firecrawl/anydoc#158.
+        let parts = [
+            (
+                "META-INF/container.xml",
+                r#"<?xml version="1.0"?>
+                <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+                <rootfiles><rootfile full-path="c.opf"
+                media-type="application/oebps-package+xml"/></rootfiles></container>"#,
+            ),
+            (
+                "c.opf",
+                r#"<?xml version="1.0"?>
+                <package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata/>
+                <manifest>
+                <item id="tp" href="title.xhtml" media-type="application/xhtml+xml"/>
+                <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+                </manifest>
+                <spine><itemref idref="tp"/><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "title.xhtml",
+                r#"<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml">
+                <body><p>Tom & Jerry (1940)</p></body></html>"#,
+            ),
+            (
+                "ch1.xhtml",
+                r#"<?xml version="1.0"?><html xmlns="http://www.w3.org/1999/xhtml">
+                <body><p>chapter one</p></body></html>"#,
+            ),
+        ];
+        let doc = parse(&epub(&parts)).unwrap();
+        let text = paragraph_text(&doc);
+        assert_eq!(text, "Tom & Jerry (1940)chapter one", "the title page opens the book");
     }
 }

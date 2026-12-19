@@ -1,45 +1,13 @@
 //! Image frontend driven by a fake engine: header probing, recognition, and
 //! confidence filtering.
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+mod common;
+
+use common::{PNG_4X4, TempDir};
 
 use anydoc::ocr::engine::FakeOcr;
 use anydoc::ocr::image::to_markdown_with;
 use anydoc::ocr::{OcrLine, OcrOptions};
-
-/// A valid 4x4 RGB PNG (solid `rgb(200, 40, 60)`), 73 bytes.
-const PNG_4X4: &[u8] = &[
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-    0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04, 0x08, 0x02, 0x00, 0x00, 0x00, 0x26, 0x93, 0x09,
-    0x29, 0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0x38, 0xa1, 0x61, 0x03,
-    0x47, 0x0c, 0xc4, 0x71, 0x00, 0xf0, 0x83, 0x12, 0xc1, 0xd1, 0x5f, 0xde, 0x61, 0x00, 0x00, 0x00,
-    0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
-];
-
-/// Minimal unique directory under the system temp dir; removed on drop.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(name: &str) -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir = std::env::temp_dir()
-            .join(format!("anydoc-ocr-image-{}-{name}-{id}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-
-    fn path(&self) -> &Path {
-        &self.0
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 /// A quad from its bounding box, corners TL/TR/BR/BL.
 fn line(text: &str, confidence: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> OcrLine {
@@ -54,7 +22,7 @@ fn line(text: &str, confidence: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> OcrL
 
 #[test]
 fn fake_engine_output_is_laid_out_from_its_own_lines() {
-    let dir = TempDir::new("render");
+    let dir = TempDir::new("ocr-image", "render");
     let path = dir.path().join("page.png");
     std::fs::write(&path, PNG_4X4).unwrap();
 
@@ -73,7 +41,7 @@ fn fake_engine_output_is_laid_out_from_its_own_lines() {
 
 #[test]
 fn lines_below_min_confidence_are_dropped() {
-    let dir = TempDir::new("confidence");
+    let dir = TempDir::new("ocr-image", "confidence");
     let path = dir.path().join("page.png");
     std::fs::write(&path, PNG_4X4).unwrap();
 
@@ -112,7 +80,7 @@ fn rotated_line(text: &str, cx: f32, cy: f32, width: f32, height: f32, degrees: 
 }
 
 fn recognize(name: &str, lines: Vec<OcrLine>) -> String {
-    let dir = TempDir::new(name);
+    let dir = TempDir::new("ocr-image", name);
     let path = dir.path().join("page.png");
     std::fs::write(&path, PAGE_PNG).unwrap();
     let engine = FakeOcr::new(lines);

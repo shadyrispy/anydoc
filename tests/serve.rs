@@ -1,47 +1,16 @@
 //! `anydoc --serve` protocol tests: one JSON request per line in, one JSON
 //! response per line out, and a loop that survives failing jobs.
 
+mod common;
+
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
+use common::{PNG_4X4, TempDir};
 use serde_json::{Value, json};
-
-/// A valid 4x4 RGB PNG (solid `rgb(200, 40, 60)`), 73 bytes.
-const PNG_4X4: &[u8] = &[
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-    0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x04, 0x08, 0x02, 0x00, 0x00, 0x00, 0x26, 0x93, 0x09,
-    0x29, 0x00, 0x00, 0x00, 0x10, 0x49, 0x44, 0x41, 0x54, 0x78, 0xda, 0x63, 0x38, 0xa1, 0x61, 0x03,
-    0x47, 0x0c, 0xc4, 0x71, 0x00, 0xf0, 0x83, 0x12, 0xc1, 0xd1, 0x5f, 0xde, 0x61, 0x00, 0x00, 0x00,
-    0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
-];
-
-/// Minimal unique directory under the system temp dir; removed on drop.
-struct TempDir(PathBuf);
-
-impl TempDir {
-    fn new(name: &str) -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(0);
-        let id = NEXT.fetch_add(1, Ordering::Relaxed);
-        let dir =
-            std::env::temp_dir().join(format!("anydoc-serve-{}-{name}-{id}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        Self(dir)
-    }
-
-    fn join(&self, name: &str) -> PathBuf {
-        self.0.join(name)
-    }
-}
-
-impl Drop for TempDir {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir_all(&self.0);
-    }
-}
 
 /// A running `anydoc --serve`, with a background stdout reader so a missing
 /// response cannot hang the test forever.
@@ -147,7 +116,7 @@ fn message(response: &Value) -> &str {
 
 #[test]
 fn serves_two_jobs_and_reports_errors() {
-    let dir = TempDir::new("two-jobs");
+    let dir = TempDir::new("serve", "two-jobs");
     let csv = dir.join("input.csv");
     std::fs::write(&csv, "a,b\n1,2\n").unwrap();
     let output = dir.join("input.md");
@@ -193,7 +162,7 @@ fn serves_two_jobs_and_reports_errors() {
 
 #[test]
 fn a_bad_job_does_not_kill_the_loop() {
-    let dir = TempDir::new("survives-bad-job");
+    let dir = TempDir::new("serve", "survives-bad-job");
     let csv = dir.join("page.csv");
     std::fs::write(&csv, "x,y\n5,6\n").unwrap();
     let bad = dir.join("nope.csv");
@@ -222,7 +191,7 @@ fn a_bad_job_does_not_kill_the_loop() {
 
 #[test]
 fn text_only_flag_is_per_request() {
-    let dir = TempDir::new("text-only-per-request");
+    let dir = TempDir::new("serve", "text-only-per-request");
     let png = dir.join("page.png");
     std::fs::write(&png, PNG_4X4).unwrap();
     let image_out = dir.join("page.md");
@@ -455,7 +424,7 @@ fn raw_frame_matches_the_png_path() {
     };
     let models = models.to_str().expect("utf-8 models path").to_string();
     let image = page_image();
-    let dir = TempDir::new("raw-vs-png");
+    let dir = TempDir::new("serve", "raw-vs-png");
     let png = dir.join("page.png");
     std::fs::write(&png, include_bytes!("serve-data/page-text.png")).unwrap();
     let out = dir.join("page.md");
@@ -545,11 +514,11 @@ fn model_errors_are_per_request() {
         eprintln!("skipping model-error test: ANYDOC_MODELS does not provide the small tier");
         return;
     };
-    let partial = TempDir::new("partial-models");
+    let partial = TempDir::new("serve", "partial-models");
     for name in SMALL_MODELS {
         std::os::unix::fs::symlink(models.join(name), partial.join(name)).unwrap();
     }
-    let partial_arg = partial.0.to_str().unwrap().to_string();
+    let partial_arg = partial.path().to_str().unwrap().to_string();
     let mut serve = Serve::spawn_with(&[], &["--models-dir", &partial_arg]);
 
     // tiny models are absent, so this page fails without ending the process.

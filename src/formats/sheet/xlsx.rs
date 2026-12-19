@@ -872,8 +872,9 @@ fn bool_attr(v: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{CellSlot, inlines_to_plain_text};
+    use crate::model::CellSlot;
     use std::io::Write;
+    use super::super::testutil::{first_table, texts};
 
     const SML: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -972,37 +973,12 @@ mod tests {
         Wb { sheets: vec![("S", "", body)], ..Wb::default() }
     }
 
-    fn first_table(doc: &Document) -> &Table {
-        match doc.blocks.iter().find_map(|b| match b {
-            Block::Table(t) => Some(t),
-            _ => None,
-        }) {
-            Some(t) => t,
-            None => panic!("expected a table, got {:?}", doc.blocks),
-        }
+    fn render(wb: &Wb) -> String {
+        let doc = parse(&wb.build()).unwrap();
+        crate::render::markdown::document_to_markdown(&doc)
     }
 
-    fn texts(table: &Table) -> Vec<Vec<String>> {
-        table
-            .grid
-            .iter()
-            .map(|row| {
-                row.iter()
-                    .map(|slot| match slot {
-                        CellSlot::Origin(cell) => cell
-                            .blocks
-                            .iter()
-                            .filter_map(|b| match b {
-                                Block::Paragraph(i) => Some(inlines_to_plain_text(i)),
-                                _ => None,
-                            })
-                            .collect(),
-                        CellSlot::Covered { .. } => "<covered>".to_string(),
-                    })
-                    .collect()
-            })
-            .collect()
-    }
+
 
     fn covered_count(table: &Table) -> usize {
         table.grid.iter().flatten().filter(|s| matches!(s, CellSlot::Covered { .. })).count()
@@ -1147,8 +1123,7 @@ mod tests {
             ..Wb::default()
         };
 
-        let doc = parse(&wb.build()).unwrap();
-        let markdown = crate::render::markdown::document_to_markdown(&doc);
+        let markdown = render(&wb);
 
         assert!(markdown.contains("[Jump1](#sheet1-b2)"), "{markdown}");
         assert!(markdown.contains("[Jump2](#sheet2-b2)"), "{markdown}");
@@ -1174,8 +1149,7 @@ mod tests {
             ..Wb::default()
         };
 
-        let doc = parse(&wb.build()).unwrap();
-        let markdown = crate::render::markdown::document_to_markdown(&doc);
+        let markdown = render(&wb);
 
         assert!(markdown.contains("[Jump](#sheet2-b2)"), "{markdown}");
         assert_eq!(markdown.matches("<a id=\"sheet2-b2\"></a>").count(), 1, "{markdown}");
@@ -1202,8 +1176,7 @@ mod tests {
             ..Wb::default()
         };
 
-        let doc = parse(&wb.build()).unwrap();
-        let markdown = crate::render::markdown::document_to_markdown(&doc);
+        let markdown = render(&wb);
 
         assert!(markdown.contains("<a id=\"sheet2-a1\"></a>[Target](#sheet1-a1)"), "{markdown}");
         assert!(markdown.contains("<a id=\"sheet1-a1\"></a>[Jump](#sheet2-a1)"), "{markdown}");
@@ -1237,8 +1210,7 @@ mod tests {
             ..Wb::default()
         };
 
-        let doc = parse(&wb.build()).unwrap();
-        let markdown = crate::render::markdown::document_to_markdown(&doc);
+        let markdown = render(&wb);
 
         assert_eq!(markdown.matches("<a id=\"sheet2-b2\"></a>").count(), 1, "{markdown}");
         assert_eq!(markdown.matches("(#sheet2-b2)").count(), 2, "{markdown}");
@@ -1262,8 +1234,7 @@ mod tests {
             ..Wb::default()
         };
 
-        let doc = parse(&wb.build()).unwrap();
-        let markdown = crate::render::markdown::document_to_markdown(&doc);
+        let markdown = render(&wb);
 
         assert!(markdown.contains("[Jump](#sheet2-b2)"), "{markdown}");
         assert!(markdown.contains("<a id=\"sheet2-b2\"></a>"), "{markdown}");

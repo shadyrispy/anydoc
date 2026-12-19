@@ -459,8 +459,9 @@ impl<'a> Fields<'a> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::testutil::{first_table, texts};
     use super::*;
-    use crate::model::{CellSlot, Table, inlines_to_plain_text};
+    use crate::model::CellSlot;
     use std::io::Write;
 
     const PKG_RELS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -646,38 +647,6 @@ mod tests {
 
     fn one_sheet(body: Vec<u8>) -> Wb<'static> {
         Wb { sheets: vec![("S", 0, body)], ..Wb::default() }
-    }
-
-    fn first_table(doc: &Document) -> &Table {
-        match doc.blocks.iter().find_map(|b| match b {
-            Block::Table(t) => Some(t),
-            _ => None,
-        }) {
-            Some(t) => t,
-            None => panic!("expected a table, got {:?}", doc.blocks),
-        }
-    }
-
-    fn texts(table: &Table) -> Vec<Vec<String>> {
-        table
-            .grid
-            .iter()
-            .map(|row| {
-                row.iter()
-                    .map(|slot| match slot {
-                        CellSlot::Origin(cell) => cell
-                            .blocks
-                            .iter()
-                            .filter_map(|b| match b {
-                                Block::Paragraph(i) => Some(inlines_to_plain_text(i)),
-                                _ => None,
-                            })
-                            .collect(),
-                        CellSlot::Covered { .. } => "<covered>".to_string(),
-                    })
-                    .collect()
-            })
-            .collect()
     }
 
     #[test]
