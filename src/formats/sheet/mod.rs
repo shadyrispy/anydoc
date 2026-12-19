@@ -211,9 +211,10 @@ mod tests {
     }
 }
 
-/// Assertions shared by the three workbook readers' inline tests.
 #[cfg(test)]
 pub(super) mod testutil {
+    //! Assertions shared by the three workbook readers' inline tests.
+
     use crate::model::{Block, CellSlot, Document, Table, inlines_to_plain_text};
 
     pub(super) fn first_table(doc: &Document) -> &Table {
