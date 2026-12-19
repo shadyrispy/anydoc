@@ -17,7 +17,7 @@ page-at-a-time path, so small jobs behave exactly as before. Set
 
 | Variable | Values | Default | Meaning |
 |---|---|---|---|
-| `ANYDOC_CROSS_PAGE` | `auto`, `off`, `on` (also `1`/`0`, `true`/`false`) | `auto` | Master switch. `auto` engages at `MIN_PAGES` and keeps every fallback below; `on` engages under the same conditions; `off` forces page-at-a-time. `ANYDOC_CROSS_PAGE_PIPELINE` is accepted as an alias. |
+| `ANYDOC_CROSS_PAGE` | `auto`, `off`, `on` (also `1`/`0`, `true`/`false`, `yes`/`no`; empty = `off`) | `auto` | Master switch. `auto` engages at `MIN_PAGES` and keeps every fallback below; `on` engages under the same conditions; `off` forces page-at-a-time. `ANYDOC_CROSS_PAGE_PIPELINE` is accepted as an alias. |
 | `ANYDOC_CROSS_PAGE_WINDOW` | `2`–`4` | `3` | Pages that may be detected-but-not-fully-recognized at once. This is also the bound on live page pixel buffers. |
 | `ANYDOC_CROSS_PAGE_MIN_PAGES` | integer ≥ 2 | `5` | Documents with fewer OCR pages stay page-at-a-time; there is not enough work to hide the pipeline start-up. |
 | `ANYDOC_CROSS_PAGE_BUDGET_MB` | MiB | `192` | Ceiling for the estimated in-flight RGB buffers (largest page at the configured DPI × window). Over budget falls back to page-at-a-time. |
@@ -61,6 +61,7 @@ Markdown MD5 compared page by page. Wall time improved 12.7–16.8% against the
 all-core serial baseline and 28–35% against the same split without the
 pipeline; peak RSS rose 2–7 MB against the same split (21 pages: 195 MB on
 V10, versus 214 MB for the all-core serial baseline) and stayed flat across
-windows 2–4. 1/2/5-page documents confirm the serial fallback; table, vertical
-and rotated pages confirm no layout regression. Every corpus produced one MD5
+windows 2–4. 1/2-page documents and a 5-page document with `MIN_PAGES` raised
+above its page count confirm the serial fallback; table, vertical and rotated
+pages confirm no layout regression. Every corpus produced one MD5
 across all configurations, repeats, and both glibc versions.

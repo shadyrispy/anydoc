@@ -1,6 +1,6 @@
 # anydoc `--serve` 协议 v2
 
-- 状态：随 anydoc 0.2.8 提供
+- 状态：随 anydoc 0.2.8 提供；字段随 0.2.9（`ocr_engine`）与 0.2.13（`timings`）增补
 - 适用范围：`anydoc --serve` 的 stdin/stdout NDJSON 契约
 - 兼容性：v1 的路径请求字段与响应含义不变；v2 只新增 `hello` 与 `ocr_page`
 
@@ -58,7 +58,8 @@ v2 在同一个流里新增两种请求：
   "memory_bytes": 268435456,
   "max_frame_bytes": 134217728,
   "engine": "anydoc",
-  "build": "0.2.8",
+  "ocr_engine": "auto",
+  "build": "0.2.13",
   "elapsed_ms": 0
 }
 ```
@@ -73,7 +74,10 @@ v2 在同一个流里新增两种请求：
 | `threads` | OCR 引擎实际使用的线程预算（进程级固定，见 §5） |
 | `memory_bytes` | 在途帧的总字节预算 |
 | `max_frame_bytes` | 单帧字节上限（`min(128 MiB, memory_bytes)`） |
+| `engine` | 进程标识，固定为 `anydoc` |
+| `ocr_engine` | 默认 OCR 后端选择（`auto`/`mnn`/`qppocr`，来自 `--engine` 或 `ANYDOC_ENGINE`） |
 | `build` | 构建号，与 `--version` 第 3 字段同源（`ANYDOC_BUILD_ID`） |
+| `elapsed_ms` | 处理 `hello` 的墙钟时间（通常为 `0`） |
 
 `hello` 不加载模型，开销接近零。客户端可以在首个 OCR 请求前发一次，
 把 `max_inflight`、`threads`、`memory_bytes`、`max_frame_bytes` 作为自己的
@@ -136,7 +140,7 @@ v2 在同一个流里新增两种请求：
 ```
 
 请求 `"timings":true` 时额外带（仅 qppocr 能拆分内部阶段；MNN 的
-`preprocess`/`det`/`rec` 为 `null`，只报整次调用 `ocr`）：
+`preprocess`/`det`/`rec` 为 `null`，`post` 为 `0`，只报整次调用 `ocr`）：
 
 ```json
 {"id":"p1","ok":true,"code":0,"text":"...","elapsed_ms":1270,"engine":"qppocr 0.5.0/small","threads":10,
@@ -157,7 +161,7 @@ v2 在同一个流里新增两种请求：
 | `message` | 失败原因（仅失败时出现） |
 | `elapsed_ms` | 本请求处理墙钟时间 |
 | `load_ms` | 仅当本请求触发了引擎加载时出现（与 v1 同义） |
-| `engine` | 引擎/模型标识；失败时为 `"none"`（`ocr_page` 的约定；路径请求见 §5.3） |
+| `engine` | 引擎/模型标识；协议/帧错误或引擎未能建立时为 `"none"`（`ocr_page` 的约定）；推理失败时为实际服务过该请求的后端标识；路径请求见 §5.3 |
 | `threads` | 进程实际线程预算，不是请求里的建议值 |
 | `timings_ms` | 仅在请求 `timings:true` 且成功时出现；`preprocess`/`det`/`rec`/`post` 为阶段毫秒，`ocr` 为整次引擎调用，`total=ocr+post` |
 
@@ -233,7 +237,7 @@ I/O），而不是把同一台机器的核数重复分配。
 
 ### 5.3 路径请求（v1）
 
-- 带 `input`/`output` 且无 `op` 的请求仍然可用，字段与响应不变；
+- 带 `input`/`output` 且无 `op` 的请求仍然可用，字段与响应结构不变（v1 语义）；
 - 它们跑在**单独的一条串行通道**上，因此旧客户端仍按请求顺序收到响应；
 - `max_inflight` **只作用于 `ocr_page`**：路径通道固定 1 条，调大
   `max_inflight` 不会提升路径请求的并发，也不会改变其响应顺序；
@@ -268,14 +272,15 @@ stdin EOF 后：停止读取 → 关闭队列 → 已入队任务执行完 → f
 
 - v1 请求/响应字段一个不改；旧客户端不需要感知 v2。
 - 旧引擎不认 `hello` 或 `ocr_page` 时返回 `code:2`，客户端回退路径模式。
-- `--version` 仍是 `anydoc <crate版本> <构建号>`，0.2.8 只改版本值，不改格式。
+- `--version` 仍是 `anydoc <crate版本> <构建号>`；0.2.13 只改版本值，不改格式。
 
 ---
 
 ## 7. 测量
 
 环境：Apple M4，10 逻辑核，16 GiB，macOS 27.2.1；anydoc 0.2.8 release
-（`lto="thin"`）；qppocr 0.5.0 自带 small/tiny 模型；6 张真实页面截图
+（协议 v2 首发时的基线，后续版本未重测；`lto="thin"`）；qppocr 0.5.0 自带
+small/tiny 模型；6 张真实页面截图
 （594×1252、936×1272×2、936×1360×2、338×640），每档先预热一页再计时。
 
 | tier | 在途 | 6 页总耗时 | 相对串行 | 峰值 RSS | 预热后 RSS |

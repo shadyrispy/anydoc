@@ -52,7 +52,7 @@ fn catching_parser_panics(
 /// the fallback, and is what callers get when OCR is off.
 ///
 /// A dependency panic becomes `Malformed` instead of unwinding (see
-/// [`catching_parser_panics`]).
+/// `catching_parser_panics`).
 pub fn to_markdown(bytes: &[u8]) -> Result<String, ConvertError> {
     catching_parser_panics(|| convert(bytes))
 }
@@ -75,7 +75,7 @@ fn convert(bytes: &[u8]) -> Result<String, ConvertError> {
 /// This is the path used when OCR is disabled, and the one `anydoc --serve`
 /// takes for `text_only` requests; the document-assembly path lives in
 /// [`to_markdown`]. Like that entry it runs behind
-/// [`catching_parser_panics`], because pdf-inspector shares the same parser.
+/// `catching_parser_panics`, because pdf-inspector shares the same parser.
 pub fn to_markdown_text_only(bytes: &[u8]) -> Result<String, ConvertError> {
     catching_parser_panics(|| extract_text_layer(bytes))
 }

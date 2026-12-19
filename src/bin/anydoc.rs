@@ -38,7 +38,8 @@ struct Args {
     #[arg(long)]
     threads: Option<usize>,
 
-    /// Independent MNN recognition engines; 0/default = one per core (max 8).
+    /// Independent MNN recognition engines; 0/default = one per core, capped
+    /// at 8; an explicit N is capped at the logical core count.
     #[arg(long = "mnn-engines")]
     mnn_engines: Option<usize>,
 
@@ -52,7 +53,8 @@ struct Args {
     #[arg(long)]
     keep_furniture: bool,
 
-    /// Never run OCR; PDFs with image-only pages then fail with exit code 3.
+    /// Never run OCR; PDFs with image-only pages and image inputs then fail
+    /// with exit code 3.
     #[arg(long)]
     text_only: bool,
 

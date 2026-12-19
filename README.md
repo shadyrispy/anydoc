@@ -14,8 +14,9 @@ Built by [Firecrawl](https://firecrawl.dev) to turn any office document into LLM
 > [qppocr](https://crates.io/crates/qppocr) engine (no ONNX Runtime, no network), **OFD** input,
 > document-level assembly (running heads/folios removed, Chinese paragraphs joined across page
 > breaks, bordered tables kept) and `anydoc --serve` (NDJSON worker for a persistent model).
-> Local OCR turns on when models are found (`ANYDOC_MODELS` / `OAR_HOME`, tiers `tiny`/`small`;
-> `tiny` is the default, `--ocr-tier small` selects the larger pair);
+> Local OCR turns on when models are found (`ANYDOC_MODELS` / `OAR_HOME`, tiers
+> `tiny`/`small`/`medium`; `tiny` is the default, `--ocr-tier small` selects the larger
+> pair, `--ocr-tier medium` the largest when its models are present);
 > the hosted-OCR options documented below are upstream behaviour and are not used by this
 > fork's CLI. Consumer: [ocrscan](https://github.com/shadyrispy/ocrscan).
 >
@@ -156,7 +157,7 @@ Upstream anydoc reads text-based PDFs locally but does no OCR, so a PDF with sca
 
 |        | Opt in                                         | Key, else `FIRECRAWL_API_KEY` |
 | ------ | ---------------------------------------------- | ----------------------------- |
-| CLI    | `anydoc scan.pdf --ocr hosted`                 | `--api-key <key>`             |
+| npm CLI | `npx @firecrawl/anydoc scan.pdf --ocr hosted`  | `--api-key <key>`             |
 | Node   | `toMarkdown('scan.pdf', { ocr: 'hosted' })`    | `apiKey`                      |
 | Python | `anydoc.to_markdown("scan.pdf", ocr="hosted")` | `api_key`                     |
 
@@ -269,7 +270,7 @@ match anydoc::to_markdown(path) {
 
 Node and wasm publish the variant name on `error.code`; Python raises one `anydoc.ConvertError` subclass per variant, or `OSError` when the file cannot be read.
 
-Upstream anydoc converts locally and does not do OCR, so a PDF with scanned pages fails with `NeedsOcr`. (This fork's CLI does local OCR — see Fork additions.) Opt in with `ocr: 'hosted'` in Node, `ocr="hosted"` in Python or `--ocr hosted` on the CLI to send that document to [Firecrawl Parse](https://firecrawl.dev/parse). No signup needed. Set `FIRECRAWL_API_KEY` for higher limits.
+Upstream anydoc converts locally and does not do OCR, so a PDF with scanned pages fails with `NeedsOcr`. (This fork's CLI does local OCR — see Fork additions.) Opt in with `ocr: 'hosted'` in Node, `ocr="hosted"` in Python or `--ocr hosted` with the npm CLI (`npx @firecrawl/anydoc`; the Rust `anydoc` binary has no hosted options and does local OCR instead) to send that document to [Firecrawl Parse](https://firecrawl.dev/parse). No signup needed. Set `FIRECRAWL_API_KEY` for higher limits.
 
 ## How it works
 
