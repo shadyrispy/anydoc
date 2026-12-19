@@ -10,6 +10,10 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+mod common;
+
+use common::inline_image_pdf;
+
 /// A valid 4x4 RGB PNG (solid `rgb(200, 40, 60)`), 73 bytes.
 const PNG_4X4: &[u8] = &[
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
@@ -738,7 +742,10 @@ fn pdf_without_text_only_still_runs_the_ocr_pipeline() {
     serve.send(json!({"id": "text", "input": text, "output": dir.join("text.md")}));
     let response = serve.recv();
     assert_eq!(response["ok"].as_bool(), Some(true), "unexpected: {response}");
-    let cli = run_cli(&[text.to_str().expect("utf-8 fixture path")], &[("ANYDOC_MODELS", MISSING_MODELS)]);
+    let cli = run_cli(
+        &[text.to_str().expect("utf-8 fixture path")],
+        &[("ANYDOC_MODELS", MISSING_MODELS)],
+    );
     assert!(
         cli.status.success(),
         "anydoc without --text-only failed: {}",
@@ -758,4 +765,82 @@ fn pdf_without_text_only_still_runs_the_ocr_pipeline() {
     let (status, stderr) = serve.finish_capturing_stderr();
     assert!(status.success(), "serve did not exit cleanly");
     assert!(stderr.contains("local OCR pipeline failed"), "OCR was never attempted:\n{stderr}");
+}
+
+#[test]
+fn text_only_pdf_survives_a_parser_panic() {
+    let dir = TempDir::new("text-only-pdf-panic");
+    let input = dir.join("panic.pdf");
+    std::fs::write(&input, inline_image_pdf(b"/G true")).expect("write panic fixture");
+    let output = dir.join("panic.md");
+
+    let mut serve = Serve::spawn();
+    serve.send(json!({"id": "panic", "input": input, "output": output, "text_only": true}));
+    let response = serve.recv();
+    assert_eq!(response["id"], "panic");
+    assert_eq!(response["ok"].as_bool(), Some(false), "unexpected: {response}");
+    assert_eq!(code(&response), 1, "a parser panic is a conversion error: {response}");
+    assert!(message(&response).contains("PDF parser panicked"), "unexpected: {response}");
+    assert!(!output.exists(), "a failed text-only request must not write output");
+
+    // The panic is confined to its request: the loop and the next conversion
+    // keep working.
+    serve.send(json!({
+        "id": "text",
+        "input": fixture_pdf("text.pdf"),
+        "output": dir.join("text.md"),
+        "text_only": true,
+    }));
+    let response = serve.recv();
+    assert_eq!(response["id"], "text");
+    assert_eq!(response["ok"].as_bool(), Some(true), "unexpected: {response}");
+    assert!(serve.finish().success(), "serve did not exit cleanly");
+
+    // The CLI takes the same text-only entry and must report the panic as an
+    // ordinary error instead of aborting (the pre-fix process exited 101).
+    let cli = run_cli(&["--text-only", input.to_str().expect("utf-8 fixture path")], &[]);
+    assert_eq!(
+        cli.status.code(),
+        Some(1),
+        "the text-only CLI did not turn the panic into an error: {}",
+        String::from_utf8_lossy(&cli.stderr)
+    );
+    assert!(String::from_utf8_lossy(&cli.stderr).contains("PDF parser panicked"));
+    assert!(cli.stdout.is_empty(), "a failed text-only run wrote output");
+}
+
+#[test]
+fn ocr_failure_falls_back_to_the_text_layer_once() {
+    let dir = TempDir::new("ocr-fallback-once");
+    let input = fixture_pdf("handmade-mixed.pdf");
+    let output = dir.join("mixed.md");
+
+    let mut serve = Serve::spawn_capturing_stderr(&[("ANYDOC_MODELS", MISSING_MODELS)], &[]);
+    serve.send(json!({"id": "mixed", "input": input, "output": output}));
+    let response = serve.recv();
+    let (status, stderr) = serve.finish_capturing_stderr();
+    assert!(status.success(), "serve did not exit cleanly");
+    assert_eq!(response["ok"].as_bool(), Some(false), "unexpected: {response}");
+    assert!(message(&response).contains("local OCR pipeline failed"), "unexpected: {response}");
+
+    // The fallback is the text layer, not a second OCR attempt.
+    let attempts = stderr
+        .lines()
+        .filter(|line| line.starts_with("anydoc WARN: local OCR pipeline failed"))
+        .count();
+    assert_eq!(attempts, 1, "the OCR fallback ran twice:\n{stderr}");
+
+    // The final result must be what `anydoc --text-only` produces: with the
+    // models missing that is no output at all, plus the text-layer diagnosis.
+    let cli = run_cli(&["--text-only", input.to_str().expect("utf-8 fixture path")], &[]);
+    assert!(!cli.status.success(), "text-only unexpectedly converted a scanned page");
+    assert!(cli.stdout.is_empty(), "text-only wrote output for a scanned page");
+    let served = std::fs::read(&output).unwrap_or_default();
+    assert_eq!(served, cli.stdout, "serve and `anydoc --text-only` disagree");
+    let cli_error = String::from_utf8(cli.stderr).expect("utf-8 CLI stderr");
+    let cli_error = cli_error.strip_prefix("anydoc: ").expect("anydoc error prefix").trim_end();
+    assert!(
+        message(&response).contains(&format!("({cli_error})")),
+        "the fallback lost the text-layer diagnosis: {response}"
+    );
 }
