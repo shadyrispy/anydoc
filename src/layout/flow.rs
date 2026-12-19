@@ -988,90 +988,51 @@ mod tests {
     }
 
     #[test]
-    fn default_hyphen_break_is_repaired() {
-        let runs = body_lines(
-            &["the office of the Governor, com-", "posed of the Governor and offices"],
-            72.0,
-            700.0,
-            12.0,
-            0,
-        );
-        let layout = reconstruct(&[page(runs)]);
-        let text = layout.text();
-        assert!(text.contains("composed"), "soft line-break hyphen must be repaired: {text}");
-        assert!(text.contains("composed\nof the Governor"));
-    }
-
-    #[test]
-    fn known_compound_keeps_its_hyphen() {
-        let runs = body_lines(
-            &[
-                "continue the client-lawyer relationship after",
-                "retention and also the client-",
-                "lawyer privilege discussion here",
-            ],
-            72.0,
-            700.0,
-            12.0,
-            0,
-        );
-        let layout = reconstruct(&[page(runs)]);
-        let text = layout.text();
-        assert!(
-            text.contains("the client-lawyer\nprivilege"),
-            "compound seen intact elsewhere keeps its hyphen: {text}"
-        );
-    }
-
-    #[test]
-    fn fused_word_seen_elsewhere_drops_the_hyphen() {
-        let runs = body_lines(
-            &["the commission met yesterday and the com-", "mission adjourned quickly"],
-            72.0,
-            700.0,
-            12.0,
-            0,
-        );
-        let layout = reconstruct(&[page(runs)]);
-        assert!(layout.text().contains("the commission\nadjourned"));
-    }
-
-    #[test]
-    fn capitalized_tail_keeps_hyphen() {
-        let runs = body_lines(
-            &["a treaty between the Anglo-", "American parties was signed"],
-            72.0,
-            700.0,
-            12.0,
-            0,
-        );
-        let layout = reconstruct(&[page(runs)]);
-        assert!(layout.text().contains("Anglo-American"));
-    }
-
-    #[test]
-    fn compound_prefix_keeps_hyphen() {
-        let runs = body_lines(
-            &["this was a non-", "party subpoena served on the firm"],
-            72.0,
-            700.0,
-            12.0,
-            0,
-        );
-        let layout = reconstruct(&[page(runs)]);
-        assert!(layout.text().contains("non-party"));
-    }
-
-    #[test]
-    fn implausible_join_is_left_alone() {
-        let runs =
-            body_lines(&["see sections 12-", "14 of the code for details"], 72.0, 700.0, 12.0, 0);
-        let layout = reconstruct(&[page(runs)]);
-        assert!(
-            layout.text().contains("12-\n14"),
-            "numeric ranges must never be fused: {}",
-            layout.text()
-        );
+    fn hyphen_breaks_follow_compound_and_range_evidence() {
+        // Name each case so a failure says which rule and input broke.
+        let cases: &[(&str, &[&str], &[&str])] = &[
+            (
+                "soft break is repaired",
+                &["the office of the Governor, com-", "posed of the Governor and offices"],
+                &["composed", "composed\nof the Governor"],
+            ),
+            (
+                "compound seen intact elsewhere keeps its hyphen",
+                &[
+                    "continue the client-lawyer relationship after",
+                    "retention and also the client-",
+                    "lawyer privilege discussion here",
+                ],
+                &["the client-lawyer\nprivilege"],
+            ),
+            (
+                "fused word seen elsewhere drops the hyphen",
+                &["the commission met yesterday and the com-", "mission adjourned quickly"],
+                &["the commission\nadjourned"],
+            ),
+            (
+                "capitalized tail keeps its hyphen",
+                &["a treaty between the Anglo-", "American parties was signed"],
+                &["Anglo-American"],
+            ),
+            (
+                "compound prefix keeps its hyphen",
+                &["this was a non-", "party subpoena served on the firm"],
+                &["non-party"],
+            ),
+            (
+                "numeric range is never fused",
+                &["see sections 12-", "14 of the code for details"],
+                &["12-\n14"],
+            ),
+        ];
+        for (case, lines, expected) in cases {
+            let runs = body_lines(lines, 72.0, 700.0, 12.0, 0);
+            let text = reconstruct(&[page(runs)]).text();
+            for want in *expected {
+                assert!(text.contains(want), "{case}: expected {want:?} in {text:?}");
+            }
+        }
     }
 
     #[test]
