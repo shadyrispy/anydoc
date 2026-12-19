@@ -50,8 +50,8 @@ v2 在同一个流里新增两种请求：
   "ok": true,
   "code": 0,
   "protocol": 2,
-  "capabilities": ["raw_rgb", "concurrent", "ocr_page", "markdown"],
-  "features": ["raw_rgb", "concurrent", "ocr_page", "markdown"],
+  "capabilities": ["raw_rgb", "concurrent", "ocr_page", "markdown", "timings"],
+  "features": ["raw_rgb", "concurrent", "ocr_page", "markdown", "timings"],
   "pixfmt": ["rgb8", "rgb24"],
   "max_inflight": 4,
   "threads": 10,
@@ -66,7 +66,7 @@ v2 在同一个流里新增两种请求：
 | 字段 | 含义 |
 |---|---|
 | `protocol` | 引擎支持的协议版本，当前 `2` |
-| `capabilities` | 权威能力列表：`raw_rgb`=接受原始像素；`concurrent`=支持多请求在途；`ocr_page`；`markdown`=`want:"md"` |
+| `capabilities` | 权威能力列表：`raw_rgb`=接受原始像素；`concurrent`=支持多请求在途；`ocr_page`；`markdown`=`want:"md"`；`timings`=支持 `timings_ms` |
 | `features` | `capabilities` 的兼容别名（早期草稿用 `features`），内容始终相同；客户端读任一即可 |
 | `pixfmt` | 接受的像素格式别名（`rgb8`、`rgb24`），均表示紧密排列 RGB |
 | `max_inflight` | 本进程允许的在途 `ocr_page` 上限（也是 worker 数） |
@@ -127,11 +127,20 @@ v2 在同一个流里新增两种请求：
 | `want` | 否 | `text`（默认，逐行纯文本）或 `md`（`text_layout` 渲染） |
 | `output` | 否 | 文件路径；给出时响应带 `out`，不返回 `text` |
 | `min_confidence` | 否 | `0.0..=1.0`，默认 `0.0` |
+| `timings` | 否 | `true` 时响应带 `timings_ms` 阶段耗时；默认 `false` |
 
 成功响应：
 
 ```json
 {"id":"p1","ok":true,"code":0,"text":"第一行\n第二行\n","elapsed_ms":1270,"engine":"qppocr 0.5.0/small","threads":10}
+```
+
+请求 `"timings":true` 时额外带（仅 qppocr 能拆分内部阶段；MNN 的
+`preprocess`/`det`/`rec` 为 `null`，只报整次调用 `ocr`）：
+
+```json
+{"id":"p1","ok":true,"code":0,"text":"...","elapsed_ms":1270,"engine":"qppocr 0.5.0/small","threads":10,
+ "timings_ms":{"preprocess":18.234,"det":41.702,"rec":1120.44,"post":2.913,"ocr":1183.812,"total":1186.725}}
 ```
 
 写文件时：
@@ -150,6 +159,7 @@ v2 在同一个流里新增两种请求：
 | `load_ms` | 仅当本请求触发了引擎加载时出现（与 v1 同义） |
 | `engine` | 引擎/模型标识；失败时为 `"none"`（`ocr_page` 的约定；路径请求见 §5.3） |
 | `threads` | 进程实际线程预算，不是请求里的建议值 |
+| `timings_ms` | 仅在请求 `timings:true` 且成功时出现；`preprocess`/`det`/`rec`/`post` 为阶段毫秒，`ocr` 为整次引擎调用，`total=ocr+post` |
 
 `want` 的两种取值识别结果相同，差别只在渲染：
 

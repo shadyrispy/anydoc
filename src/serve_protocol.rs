@@ -7,7 +7,8 @@
 //! * `hello` — a capability handshake (`protocol`, `capabilities`,
 //!   `max_inflight`, `threads`);
 //! * `ocr_page` — a request line followed by exactly `width * height * 3`
-//!   raw RGB bytes, with the response carrying the recognized text inline.
+//!   raw RGB bytes, with the response carrying the recognized text inline and,
+//!   when the request sets `"timings": true`, a `timings_ms` stage breakdown.
 //!
 //! This module only owns the wire types and the arithmetic/validation that can
 //! be tested without spawning a process. The serve loop lives in
@@ -38,7 +39,7 @@ pub const MAX_FRAME_BYTES: u64 = 128 * 1024 * 1024;
 pub const RESYNC_LIMIT_BYTES: u64 = 1024 * 1024 * 1024;
 
 /// Capability names advertised by `hello`.
-pub const CAPABILITIES: &[&str] = &["raw_rgb", "concurrent", "ocr_page", "markdown"];
+pub const CAPABILITIES: &[&str] = &["raw_rgb", "concurrent", "ocr_page", "markdown", "timings"];
 
 /// Accepted `pixfmt` spellings, all meaning packed row-major RGB, no padding.
 pub const PIXFMTS: &[&str] = &["rgb8", "rgb24"];
@@ -83,6 +84,9 @@ pub struct PageRequest {
     /// Drop recognized lines below this CTC confidence (default 0.0).
     #[serde(default)]
     pub min_confidence: Option<f32>,
+    /// Include a per-stage `timings_ms` object in the response.
+    #[serde(default)]
+    pub timings: Option<bool>,
 }
 
 /// A validated `ocr_page` request, ready to run.
@@ -96,6 +100,8 @@ pub struct PageParams {
     pub output: Option<PathBuf>,
     /// Confidence floor applied after recognition.
     pub min_confidence: f32,
+    /// Record and return `timings_ms` for this page.
+    pub timings: bool,
 }
 
 impl PageRequest {
@@ -155,7 +161,13 @@ impl PageRequest {
             .map(|value| value.trim())
             .filter(|value| !value.is_empty())
             .map(PathBuf::from);
-        Ok(PageParams { tier, want, output, min_confidence })
+        Ok(PageParams {
+            tier,
+            want,
+            output,
+            min_confidence,
+            timings: self.timings.unwrap_or(false),
+        })
     }
 }
 
@@ -201,6 +213,18 @@ mod tests {
         assert_eq!(params.want, Want::Text);
         assert_eq!(params.min_confidence, 0.0);
         assert!(params.output.is_none());
+        assert!(!params.timings);
+    }
+
+    #[test]
+    fn timings_are_opt_in_per_request() {
+        let mut req = request(4, 4);
+        req.timings = Some(true);
+        assert!(req.params().unwrap().timings);
+        req.timings = Some(false);
+        assert!(!req.params().unwrap().timings);
+        req.timings = None;
+        assert!(!req.params().unwrap().timings);
     }
 
     #[test]

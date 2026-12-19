@@ -4,8 +4,10 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Instant;
 
 use crate::ocr::models::{self, ModelError, ModelPaths, Tier};
+use crate::ocr::timing::{StageTimings, millis};
 use crate::ocr::{EngineChoice, OcrError, OcrLine, OcrOptions};
 
 /// Recognizes positioned text from an encoded image or raw RGB pixels.
@@ -18,6 +20,31 @@ pub trait LocalOcr: Send + Sync {
 
     /// Recognizes raw RGB pixels, `width * height * 3` bytes, row-major.
     fn recognize_rgb(&self, width: u32, height: u32, rgb: &[u8]) -> Result<Vec<OcrLine>, OcrError>;
+
+    /// Same as [`LocalOcr::recognize`] plus a stage breakdown.
+    ///
+    /// Backends that expose their internal stages override this; others report
+    /// the whole call as `ocr` with the stage fields left unknown.
+    fn recognize_timed(
+        &self,
+        image_bytes: &[u8],
+    ) -> Result<(Vec<OcrLine>, StageTimings), OcrError> {
+        let started = Instant::now();
+        let lines = self.recognize(image_bytes)?;
+        Ok((lines, StageTimings::from_engine_wall(millis(started.elapsed()))))
+    }
+
+    /// Same as [`LocalOcr::recognize_rgb`] plus a stage breakdown.
+    fn recognize_rgb_timed(
+        &self,
+        width: u32,
+        height: u32,
+        rgb: &[u8],
+    ) -> Result<(Vec<OcrLine>, StageTimings), OcrError> {
+        let started = Instant::now();
+        let lines = self.recognize_rgb(width, height, rgb)?;
+        Ok((lines, StageTimings::from_engine_wall(millis(started.elapsed()))))
+    }
 }
 
 /// PP-OCRv6 through qppocr; loads the tier once and keeps it for the process.
@@ -61,14 +88,36 @@ impl LocalOcr for QppOcrEngine {
     }
 
     fn recognize(&self, image_bytes: &[u8]) -> Result<Vec<OcrLine>, OcrError> {
-        let result = self.engine.run_image_bytes(image_bytes).map_err(engine_error)?;
-        Ok(text_lines(result.lines))
+        Ok(self.recognize_timed(image_bytes)?.0)
     }
 
     fn recognize_rgb(&self, width: u32, height: u32, rgb: &[u8]) -> Result<Vec<OcrLine>, OcrError> {
+        Ok(self.recognize_rgb_timed(width, height, rgb)?.0)
+    }
+
+    fn recognize_timed(
+        &self,
+        image_bytes: &[u8],
+    ) -> Result<(Vec<OcrLine>, StageTimings), OcrError> {
+        let started = Instant::now();
+        let qppocr::OcrResult { lines, timings, .. } =
+            self.engine.run_image_bytes(image_bytes).map_err(engine_error)?;
+        let ocr_ms = millis(started.elapsed());
+        Ok((text_lines(lines), StageTimings::from_qppocr(&timings, ocr_ms)))
+    }
+
+    fn recognize_rgb_timed(
+        &self,
+        width: u32,
+        height: u32,
+        rgb: &[u8],
+    ) -> Result<(Vec<OcrLine>, StageTimings), OcrError> {
+        let started = Instant::now();
         let image = qppocr::rgb_from_bytes(width, height, rgb.to_vec()).map_err(engine_error)?;
-        let result = self.engine.run(&image).map_err(engine_error)?;
-        Ok(text_lines(result.lines))
+        let qppocr::OcrResult { lines, timings, .. } =
+            self.engine.run(&image).map_err(engine_error)?;
+        let ocr_ms = millis(started.elapsed());
+        Ok((text_lines(lines), StageTimings::from_qppocr(&timings, ocr_ms)))
     }
 }
 

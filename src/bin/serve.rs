@@ -15,10 +15,15 @@
 //! ```text
 //! {"id":"h1","op":"hello","protocol":2}
 //! {"id":"h1","ok":true,"code":0,"protocol":2,"capabilities":["raw_rgb","concurrent"],...}
-//! {"id":"p1","op":"ocr_page","width":1654,"height":2339,"pixfmt":"rgb8","tier":"small"}
+//! {"id":"p1","op":"ocr_page","width":1654,"height":2339,"pixfmt":"rgb8","tier":"small","timings":true}
 //! <1654*2339*3 bytes of row-major RGB>
-//! {"id":"p1","ok":true,"code":0,"text":"...","elapsed_ms":1270,"engine":"..."}
+//! {"id":"p1","ok":true,"code":0,"text":"...","elapsed_ms":1270,"engine":"...","timings_ms":{"preprocess":18.2,"det":41.7,"rec":1120.4,"post":2.9,"ocr":1183.8,"total":1186.7}}
 //! ```
+//!
+//! `timings_ms` is opt-in per `ocr_page` request. `preprocess`/`det`/`rec` are
+//! `null` on a backend that does not expose its internals (MNN reports only
+//! `ocr`, the whole-call wall time). `post` is caller-side filtering, layout
+//! and output; `total` is `ocr + post`.
 //!
 //! Responses are correlated by `id` and may arrive out of order: `ocr_page`
 //! requests run on a bounded worker pool. Path requests keep v1 behaviour and
@@ -75,6 +80,8 @@ pub(crate) struct ServeRequest {
     pub keep_furniture: bool,
     /// Never run OCR for this request.
     pub text_only: bool,
+    /// Log per-page OCR stage timings.
+    pub timing: bool,
     /// Model directory override; `None` uses the default lookup.
     pub models_dir: Option<PathBuf>,
     /// Directory for embedded images extracted from the document. `None`
@@ -832,6 +839,9 @@ struct PageResponse {
     engine: String,
     /// Thread budget actually in effect (not the request's advisory value).
     threads: usize,
+    /// Per-stage OCR timings; only when the request asked for `timings`.
+    #[serde(rename = "timings_ms", skip_serializing_if = "Option::is_none")]
+    timings_ms: Option<ocr::StageTimings>,
 }
 
 impl PageResponse {
@@ -855,6 +865,7 @@ impl PageResponse {
             load_ms,
             engine,
             threads,
+            timings_ms: None,
         }
     }
 }
@@ -864,6 +875,7 @@ struct PageOutcome {
     out: Option<String>,
     load_ms: Option<u64>,
     engine: String,
+    timings: Option<ocr::StageTimings>,
 }
 
 struct PageFailure {
@@ -914,6 +926,7 @@ fn handle_page(
             load_ms: page.load_ms,
             engine: page.engine,
             threads,
+            timings_ms: page.timings,
         },
         Ok(Err(failure)) => PageResponse::failure(
             id,
@@ -970,15 +983,30 @@ fn recognize_page(
         }
     };
     let identity = engine.model().to_string();
-    let mut lines =
-        engine.recognize_rgb(request.width, request.height, pixels).map_err(|error| {
-            PageFailure {
-                code: ocr_code(&error),
-                message: error.to_string(),
-                load_ms,
-                engine: identity.clone(),
-            }
-        })?;
+    let recognize_started = Instant::now();
+    let (mut lines, mut timings) = if params.timings {
+        let (lines, timings) =
+            engine.recognize_rgb_timed(request.width, request.height, pixels).map_err(|error| {
+                PageFailure {
+                    code: ocr_code(&error),
+                    message: error.to_string(),
+                    load_ms,
+                    engine: identity.clone(),
+                }
+            })?;
+        (lines, Some(timings))
+    } else {
+        let lines =
+            engine.recognize_rgb(request.width, request.height, pixels).map_err(|error| {
+                PageFailure {
+                    code: ocr_code(&error),
+                    message: error.to_string(),
+                    load_ms,
+                    engine: identity.clone(),
+                }
+            })?;
+        (lines, None)
+    };
     if params.min_confidence > 0.0 {
         lines.retain(|line| line.confidence >= params.min_confidence);
     }
@@ -991,7 +1019,7 @@ fn recognize_page(
             options.strip_furniture,
         ),
     };
-    match &params.output {
+    let outcome = match &params.output {
         Some(path) => {
             write_file(path, &rendered).map_err(|error| PageFailure {
                 code: error_code(&error),
@@ -999,15 +1027,28 @@ fn recognize_page(
                 load_ms,
                 engine: identity.clone(),
             })?;
-            Ok(PageOutcome {
+            PageOutcome {
                 text: None,
                 out: Some(path.display().to_string()),
                 load_ms,
                 engine: identity,
-            })
+                timings: None,
+            }
         }
-        None => Ok(PageOutcome { text: Some(rendered), out: None, load_ms, engine: identity }),
+        None => PageOutcome {
+            text: Some(rendered),
+            out: None,
+            load_ms,
+            engine: identity,
+            timings: None,
+        },
+    };
+    if let Some(timings) = timings.as_mut() {
+        let total = ocr::timing::millis(recognize_started.elapsed());
+        let ocr_ms = timings.ocr_ms;
+        *timings = timings.with_post(total - ocr_ms);
     }
+    Ok(PageOutcome { timings, ..outcome })
 }
 
 /// Plain-text rendering: one recognized line per output line.
@@ -1075,6 +1116,7 @@ fn handle_raw(raw: RawRequest, config: &ServeConfig) -> Response {
         mnn_parallel: raw.mnn_engines.or(config.mnn_parallel),
         keep_furniture: raw.keep_furniture.unwrap_or(false),
         text_only: raw.text_only.unwrap_or(false),
+        timing: false,
         models_dir: config.models_dir.clone(),
         attachments,
     };
@@ -1252,6 +1294,7 @@ pub(crate) fn options_for(request: &ServeRequest) -> OcrOptions {
     options.threads = request.threads;
     options.mnn_parallel = request.mnn_parallel;
     options.strip_furniture = !request.keep_furniture;
+    options.timing |= request.timing;
     if let Some(dir) = &request.models_dir {
         options.models_dir = Some(dir.clone());
     }

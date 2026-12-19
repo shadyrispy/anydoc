@@ -9,6 +9,7 @@
 
 use std::path::Path;
 
+use crate::ocr::timing::millis;
 use crate::ocr::{LocalOcr, OcrError, OcrOptions, assemble, engine};
 
 /// Converts an OFD file, OCR-ing scanned pages with the process-wide engine.
@@ -52,7 +53,7 @@ pub fn to_markdown_with(
         }
 
         let mut lines = Vec::new();
-        for placement in &page.images {
+        for (placement_index, placement) in page.images.iter().enumerate() {
             let Some(asset) = page.assets.get(placement.asset) else {
                 continue;
             };
@@ -65,8 +66,14 @@ pub fn to_markdown_with(
                     continue;
                 }
             };
-            let mut recognized =
-                engine.recognize_rgb(image.w as u32, image.h as u32, &image.data)?;
+            let started = std::time::Instant::now();
+            let (mut recognized, mut timings) = if options.timing {
+                let (lines, timings) =
+                    engine.recognize_rgb_timed(image.w as u32, image.h as u32, &image.data)?;
+                (lines, Some(timings))
+            } else {
+                (engine.recognize_rgb(image.w as u32, image.h as u32, &image.data)?, None)
+            };
             recognized.retain(|line| line.confidence >= options.min_confidence);
             for mut line in recognized {
                 // Image pixels → page millimetres → page points.
@@ -76,6 +83,16 @@ pub fn to_markdown_with(
                     point[1] *= scale;
                 }
                 lines.push(line);
+            }
+            if let Some(timings) = timings.as_mut() {
+                let total = millis(started.elapsed());
+                let ocr_ms = timings.ocr_ms;
+                *timings = timings.with_post(total - ocr_ms);
+                log::info!(
+                    "OCR timing page {number} image {}: {}",
+                    placement_index + 1,
+                    timings.describe()
+                );
             }
         }
         page_lines.push(assemble::PageLines { number, width, height, lines });
