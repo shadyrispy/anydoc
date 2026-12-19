@@ -7,7 +7,7 @@ exclude = ["fuzz", "mnn-bridge"]
 
 [package]
 name = "anydoc"
-version = "0.2.12"
+version = "0.2.13"
 edition = "2024"
 # Edition 2024 needs 1.85; zip raises it to 1.88.
 # 版本策略：上游 v0.2.5 之后 fork 自行递增
