@@ -8,11 +8,12 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use firecrawl_pdfium::{PixelFormat, Pdfium, RenderConfig};
+use firecrawl_pdfium::{PdfDocument, Pdfium, PixelFormat, RenderConfig};
 use pdf_inspector::extract_pages_markdown_mem;
 
+use crate::ocr::engine::{PagePixels, PageSource};
 use crate::ocr::timing::millis;
-use crate::ocr::{assemble, LocalOcr, OcrError, OcrOptions};
+use crate::ocr::{assemble, LocalOcr, OcrError, OcrOptions, PagePipelineConfig};
 
 /// Converts a PDF file to Markdown.
 pub fn to_markdown(path: &Path, options: &OcrOptions) -> Result<String, OcrError> {
@@ -126,47 +127,7 @@ fn to_markdown_bytes_with_engine(
         // 之外我们还要 RGB 拷贝 + 引擎内拷贝，三个大缓冲一起会把容器顶到
         // 分配失败（abort，catch_unwind 接不住）。
         let config = RenderConfig::new().dpi(options.dpi).max_output_bytes(192 << 20);
-        for &number in &flagged {
-            let index = (number as usize).saturating_sub(1);
-            let page = document
-                .page(index)
-                .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
-            let rendered = page
-                .render(&config)
-                .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
-            let (width, height) = (rendered.width(), rendered.height());
-            let rgb = to_rgb(rendered.pixels(), rendered.stride(), width, height, rendered.format());
-            let page_started = std::time::Instant::now();
-            let (mut lines, mut timings) = if options.timing {
-                let (lines, timings) = engine.recognize_rgb_timed(width, height, &rgb)?;
-                (lines, Some(timings))
-            } else {
-                (engine.recognize_rgb(width, height, &rgb)?, None)
-            };
-            lines.retain(|line| line.confidence >= options.min_confidence);
-            // A scanned page can still carry real native text (a summary block
-            // or header note written by the scanning tool) besides the stray
-            // watermark lines. Keep every native line the recognition did not
-            // already read, mapped into the rendered pixel space, so a page is
-            // never "OCR *or* text layer" (PR #61's richer-reading idea).
-            let native = pages.get(&number).map(|page| page.lines.as_slice()).unwrap_or(&[]);
-            let merged = merge_native_into_ocr(native, lines, (width, height), boxes.get(&number).copied());
-            if let Some(timings) = timings.as_mut() {
-                let total = millis(page_started.elapsed());
-                let ocr_ms = timings.ocr_ms;
-                *timings = timings.with_post(total - ocr_ms);
-                log::info!("OCR timing page {number}: {}", timings.describe());
-            }
-            pages.insert(
-                number,
-                assemble::PageLines {
-                    number,
-                    width: width as f32,
-                    height: height as f32,
-                    lines: merged,
-                },
-            );
-        }
+        recognize_scanned_pages(engine, &document, &config, &flagged, &boxes, &mut pages, options)?;
     }
 
     // Flow pages in order, empty ones included: the assembler needs the
@@ -420,6 +381,209 @@ fn consecutive_runs(pages: &[assemble::PageLines]) -> Vec<&[assemble::PageLines]
         runs.push(&pages[start..]);
     }
     runs
+}
+
+/// Keeps the native (text-layer) lines of a recognized scanned page that the
+/// recognition missed, alongside the recognized lines.
+fn store_ocr_page(
+    pages: &mut BTreeMap<u32, assemble::PageLines>,
+    page_boxes: &BTreeMap<u32, (f32, f32)>,
+    number: u32,
+    width: u32,
+    height: u32,
+    mut lines: Vec<crate::ocr::OcrLine>,
+    min_confidence: f32,
+) {
+    lines.retain(|line| line.confidence >= min_confidence);
+    // A scanned page can still carry real native text (a summary block or
+    // header note written by the scanning tool) besides the stray watermark
+    // lines. Keep every native line the recognition did not already read,
+    // mapped into the rendered pixel space, so a page is never "OCR *or* text
+    // layer" (PR #61's richer-reading idea).
+    let native = pages.get(&number).map(|page| page.lines.as_slice()).unwrap_or(&[]);
+    let merged =
+        merge_native_into_ocr(native, lines, (width, height), page_boxes.get(&number).copied());
+    pages.insert(
+        number,
+        assemble::PageLines {
+            number,
+            width: width as f32,
+            height: height as f32,
+            lines: merged,
+        },
+    );
+}
+
+/// Recognizes every scanned page, using the bounded cross-page det/rec
+/// pipeline when configured and falling back to page-at-a-time otherwise.
+///
+/// The pipeline defaults to `auto` (`ANYDOC_CROSS_PAGE`); with it off — or for
+/// short documents, engines without cross-page support, or a window that would
+/// exceed the memory budget — this is exactly the previous serial path. A
+/// streaming failure discards the partial result and re-runs serially, so a
+/// fallback can never mix two runs.
+fn recognize_scanned_pages(
+    engine: &dyn LocalOcr,
+    document: &PdfDocument,
+    config: &RenderConfig,
+    flagged: &[u32],
+    boxes: &BTreeMap<u32, (f32, f32)>,
+    pages: &mut BTreeMap<u32, assemble::PageLines>,
+    options: &OcrOptions,
+) -> Result<(), OcrError> {
+    let pipeline = PagePipelineConfig::from_env();
+    let window_bytes = pipeline_window_bytes(boxes, flagged, options.dpi, pipeline.window);
+    // `--timing` is per-page and the streaming engine reports lines only, so
+    // keep the page-at-a-time path when the stage breakdown was requested.
+    let window = if options.timing {
+        None
+    } else {
+        pipeline.plan(flagged.len(), engine.supports_page_pipeline(), window_bytes)
+    };
+    if let Some(window) = window {
+        let mut source = PdfPageSource::new(document, config, flagged);
+        let recognized = engine.recognize_pages_streaming(flagged.len(), window, &mut source);
+        let sizes = std::mem::take(&mut source.sizes);
+        match recognized {
+            Ok(recognized) if recognized.len() == flagged.len() => {
+                for (index, (number, lines)) in flagged.iter().zip(recognized).enumerate() {
+                    let (width, height) = sizes
+                        .get(index)
+                        .copied()
+                        .flatten()
+                        .unwrap_or_else(|| estimated_page_size(boxes, *number, options.dpi));
+                    store_ocr_page(
+                        pages,
+                        boxes,
+                        *number,
+                        width,
+                        height,
+                        lines,
+                        options.min_confidence,
+                    );
+                }
+                return Ok(());
+            }
+            Ok(recognized) => log::warn!(
+                "cross-page OCR returned {} pages for {}; falling back to one page at a time",
+                recognized.len(),
+                flagged.len()
+            ),
+            Err(error) => {
+                log::warn!("cross-page OCR failed ({error}); falling back to one page at a time")
+            }
+        }
+    }
+    for &number in flagged {
+        let (width, height, rgb) = render_page(document, config, number)?;
+        let page_started = std::time::Instant::now();
+        let (mut lines, mut timings) = if options.timing {
+            let (lines, timings) = engine.recognize_rgb_timed(width, height, &rgb)?;
+            (lines, Some(timings))
+        } else {
+            (engine.recognize_rgb(width, height, &rgb)?, None)
+        };
+        lines.retain(|line| line.confidence >= options.min_confidence);
+        let native = pages.get(&number).map(|page| page.lines.as_slice()).unwrap_or(&[]);
+        let merged = merge_native_into_ocr(
+            native,
+            lines,
+            (width, height),
+            boxes.get(&number).copied(),
+        );
+        if let Some(timings) = timings.as_mut() {
+            let total = millis(page_started.elapsed());
+            let ocr_ms = timings.ocr_ms;
+            *timings = timings.with_post(total - ocr_ms);
+            log::info!("OCR timing page {number}: {}", timings.describe());
+        }
+        pages.insert(
+            number,
+            assemble::PageLines {
+                number,
+                width: width as f32,
+                height: height as f32,
+                lines: merged,
+            },
+        );
+    }
+    Ok(())
+}
+
+/// Renders one PDF page to tightly packed RGB.
+fn render_page(
+    document: &PdfDocument,
+    config: &RenderConfig,
+    number: u32,
+) -> Result<(u32, u32, Vec<u8>), OcrError> {
+    let index = (number as usize).saturating_sub(1);
+    let page = document
+        .page(index)
+        .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
+    let rendered = page
+        .render(config)
+        .map_err(|error| OcrError::Engine(format!("pdfium page {number}: {error}")))?;
+    let (width, height) = (rendered.width(), rendered.height());
+    let rgb = to_rgb(rendered.pixels(), rendered.stride(), width, height, rendered.format());
+    Ok((width, height, rgb))
+}
+
+/// Renders scanned pages on demand, so the cross-page pipeline keeps only its
+/// window of page buffers alive. Runs on the thread that drives recognition;
+/// the PDF document is never touched concurrently.
+struct PdfPageSource<'a> {
+    document: &'a PdfDocument,
+    config: &'a RenderConfig,
+    numbers: &'a [u32],
+    /// Rendered size per requested page, filled as pages are handed out.
+    sizes: Vec<Option<(u32, u32)>>,
+}
+
+impl<'a> PdfPageSource<'a> {
+    fn new(document: &'a PdfDocument, config: &'a RenderConfig, numbers: &'a [u32]) -> Self {
+        Self { document, config, numbers, sizes: vec![None; numbers.len()] }
+    }
+}
+
+impl PageSource for PdfPageSource<'_> {
+    fn page(&mut self, index: usize) -> Result<PagePixels, OcrError> {
+        let number = *self.numbers.get(index).ok_or_else(|| {
+            OcrError::Engine(format!("cross-page OCR asked for unknown page #{index}"))
+        })?;
+        let (width, height, rgb) = render_page(self.document, self.config, number)?;
+        self.sizes[index] = Some((width, height));
+        Ok(PagePixels { width, height, rgb })
+    }
+}
+
+/// Estimated RGB bytes one in-flight window holds: the largest scanned page at
+/// the configured DPI times the window.
+fn pipeline_window_bytes(
+    boxes: &BTreeMap<u32, (f32, f32)>,
+    flagged: &[u32],
+    dpi: f32,
+    window: usize,
+) -> usize {
+    let largest = flagged
+        .iter()
+        .map(|number| {
+            let (width, height) = estimated_page_size(boxes, *number, dpi);
+            (width as usize).saturating_mul(height as usize).saturating_mul(3)
+        })
+        .max()
+        .unwrap_or(0);
+    largest.saturating_mul(window)
+}
+
+/// Page size in pixels at `dpi`, falling back to A4 when the page box is
+/// unknown.
+fn estimated_page_size(boxes: &BTreeMap<u32, (f32, f32)>, number: u32, dpi: f32) -> (u32, u32) {
+    let (width, height) = boxes.get(&number).copied().unwrap_or((595.0, 842.0));
+    let scale = dpi.max(1.0) as f64 / 72.0;
+    let pixels = |points: f32| {
+        (f64::from(points.max(1.0)) * scale).ceil().clamp(1.0, f64::from(u32::MAX)) as u32
+    };
+    (pixels(width), pixels(height))
 }
 
 /// Keeps the native (text-layer) lines of a scanned page that the recognition

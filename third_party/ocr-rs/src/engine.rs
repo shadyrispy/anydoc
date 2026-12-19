@@ -2,10 +2,11 @@
 //!
 //! Provides complete OCR pipeline encapsulation, performs detection and recognition in one call
 
-use image::{DynamicImage, GenericImageView};
+use image::{DynamicImage, GenericImageView, RgbImage};
 use imageproc::point::Point;
 use imageproc::rect::Rect;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use crate::det::{DetModel, DetOptions};
 use crate::error::{OcrError, OcrResult};
@@ -16,6 +17,11 @@ use crate::rec::{RecModel, RecOptions, RecognitionResult};
 
 const PARALLEL_RECOGNITION_MIN_REGIONS: usize = 5;
 const ROTATED_RESULT_IOU_THRESHOLD: f32 = 0.5;
+
+/// Bench-only stderr tracing, off unless the harness asks for it.
+fn bench_trace_enabled() -> bool {
+    matches!(std::env::var("OCR_RS_BENCH_TRACE").as_deref(), Ok("1"))
+}
 
 /// Strategy for recognizing text whose baseline is rotated by 90 or 270 degrees.
 ///
@@ -667,13 +673,34 @@ impl OcrEngine {
     }
 
     fn recognize_single_pass(&self, image: &DynamicImage) -> OcrResult<Vec<OcrResult_>> {
+        let trace = bench_trace_enabled();
+        let started = Instant::now();
         let boxes = self.det_model.detect_expanded(image)?;
+        let det_ms = started.elapsed().as_secs_f64() * 1000.0;
         if boxes.is_empty() {
+            if trace {
+                eprintln!(
+                    "[bench-page] mode=whole boxes=0 results=0 det_ms={det_ms:.2} \
+                     rec_ms=0.00 total_ms={det_ms:.2}"
+                );
+            }
             return Ok(Vec::new());
         }
 
+        let rec_started = Instant::now();
+        let box_count = boxes.len();
         let rec_results = self.recognize_regions(image, &boxes)?;
-        Ok(self.combine_results(rec_results, boxes))
+        let rec_ms = rec_started.elapsed().as_secs_f64() * 1000.0;
+        let results = self.combine_results(rec_results, boxes);
+        if trace {
+            eprintln!(
+                "[bench-page] mode=whole boxes={box_count} results={} det_ms={det_ms:.2} \
+                 rec_ms={rec_ms:.2} total_ms={:.2}",
+                results.len(),
+                det_ms + rec_ms
+            );
+        }
+        Ok(results)
     }
 
     fn recognize_detected_text(
@@ -853,6 +880,252 @@ impl OcrEngine {
     /// Batch recognize text line images
     pub fn recognize_batch(&self, images: &[DynamicImage]) -> OcrResult<Vec<RecognitionResult>> {
         self.rec_model.recognize_batch(images)
+    }
+
+    /// Recognizes several pages with a bounded cross-page det/rec window.
+    ///
+    /// Detection still runs page by page on the calling thread. Each page's
+    /// rows are split with the same LPT partition a single-page `recognize`
+    /// call uses, but they go to the independent recognition engines as soon
+    /// as that page is detected, so page N's recognition overlaps page N+1's
+    /// detection. At most `window` pages are in flight — detected but not yet
+    /// fully recognized — at any time; `fetch` is called for page N+1 only
+    /// when a slot frees up, so the caller's page pixel buffers are bounded by
+    /// the window too.
+    ///
+    /// Results stay in page order and, because every chunk sees the same
+    /// boxes, source pixels and model, are identical to calling `recognize`
+    /// on each page in turn.
+    ///
+    /// Pages with fewer than [`PARALLEL_RECOGNITION_MIN_REGIONS`] rows (and
+    /// pages without text) take the single-page path synchronously, matching
+    /// `recognize`. `window` is clamped to `1..=page_count`.
+    pub fn recognize_pages_streaming<F>(
+        &self,
+        page_count: usize,
+        window: usize,
+        mut fetch: F,
+    ) -> OcrResult<Vec<Vec<OcrResult_>>>
+    where
+        F: FnMut(usize) -> OcrResult<DynamicImage>,
+    {
+        if page_count == 0 {
+            return Ok(Vec::new());
+        }
+        // `recognize` may rotate a page through the orientation model before
+        // detection; that per-page correction has no cross-page equivalent
+        // here, so keep the sequential path when it is configured.
+        if self.parallel_rec_models.len() <= 1 || self.ori_model.is_some() {
+            let mut pages = Vec::with_capacity(page_count);
+            for index in 0..page_count {
+                pages.push(self.recognize(&fetch(index)?)?);
+            }
+            return Ok(pages);
+        }
+
+        struct PageTask {
+            page: usize,
+            chunk: usize,
+            indices: Vec<usize>,
+            boxes: Vec<TextBox>,
+            source: std::sync::Arc<RgbImage>,
+        }
+        struct PageOutcome {
+            page: usize,
+            chunk: usize,
+            indices: Vec<usize>,
+            rows: usize,
+            task_ms: f64,
+            finished_ms: f64,
+            outcome: OcrResult<Vec<RecognitionResult>>,
+        }
+
+        let engines = self.parallel_rec_models.len();
+        let trace = bench_trace_enabled();
+        let started = Instant::now();
+        let elapsed_ms = move || started.elapsed().as_secs_f64() * 1000.0;
+        let window = window.clamp(1, page_count);
+        let mut page_boxes: Vec<Vec<TextBox>> = (0..page_count).map(|_| Vec::new()).collect();
+        let mut page_results: Vec<Option<Vec<RecognitionResult>>> =
+            (0..page_count).map(|_| None).collect();
+        let mut slots: Vec<Option<Vec<Option<RecognitionResult>>>> =
+            (0..page_count).map(|_| None).collect();
+        let mut expected: Vec<usize> = vec![0; page_count];
+        let mut completed: Vec<usize> = vec![0; page_count];
+        let mut page_start_ms: Vec<f64> = vec![0.0; page_count];
+        let mut page_done_ms: Vec<f64> = vec![0.0; page_count];
+        let mut page_det_ms: Vec<f64> = vec![0.0; page_count];
+        let mut task_count = 0usize;
+        let mut task_ms_total = 0.0f64;
+
+        std::thread::scope(|scope| -> OcrResult<()> {
+            let (outcome_tx, outcome_rx) = std::sync::mpsc::channel::<PageOutcome>();
+            let mut senders = Vec::with_capacity(engines);
+            for model in self.parallel_rec_models.iter() {
+                let (task_tx, task_rx) = std::sync::mpsc::channel::<PageTask>();
+                senders.push(task_tx);
+                let outcome_tx = outcome_tx.clone();
+                scope.spawn(move || {
+                    while let Ok(task) = task_rx.recv() {
+                        let task_started = Instant::now();
+                        let outcome = model.recognize_regions_rgb(&task.source, &task.boxes);
+                        let _ = outcome_tx.send(PageOutcome {
+                            page: task.page,
+                            chunk: task.chunk,
+                            indices: task.indices,
+                            rows: task.boxes.len(),
+                            task_ms: task_started.elapsed().as_secs_f64() * 1000.0,
+                            finished_ms: started.elapsed().as_secs_f64() * 1000.0,
+                            outcome,
+                        });
+                    }
+                });
+            }
+            drop(outcome_tx);
+
+            // Next page to fetch. Detection runs while the engines chew
+            // through the previous pages; a page leaves the window only when
+            // every one of its chunks has come back.
+            let mut next_page = 0usize;
+            let mut in_flight = 0usize;
+            while next_page < page_count || in_flight > 0 {
+                while next_page < page_count && in_flight < window {
+                    let page = next_page;
+                    let image = fetch(page)?;
+                    next_page += 1;
+                    page_start_ms[page] = elapsed_ms();
+                    let det_started = Instant::now();
+                    let boxes = self.det_model.detect_expanded(&image)?;
+                    page_det_ms[page] = det_started.elapsed().as_secs_f64() * 1000.0;
+                    if boxes.is_empty() {
+                        page_results[page] = Some(Vec::new());
+                        page_done_ms[page] = elapsed_ms();
+                        continue;
+                    }
+                    if boxes.len() < PARALLEL_RECOGNITION_MIN_REGIONS {
+                        let rec = self.recognize_regions(&image, &boxes)?;
+                        page_results[page] = Some(rec);
+                        page_done_ms[page] = elapsed_ms();
+                        page_boxes[page] = boxes;
+                        continue;
+                    }
+
+                    let source = std::sync::Arc::new(image.to_rgb8());
+                    let assignments = partition_rows_lpt(&boxes, engines);
+                    slots[page] = Some((0..boxes.len()).map(|_| None).collect());
+                    for (chunk, indices) in assignments.iter().enumerate() {
+                        if indices.is_empty() {
+                            continue;
+                        }
+                        let chunk_boxes: Vec<TextBox> =
+                            indices.iter().map(|&index| boxes[index].clone()).collect();
+                        senders[chunk]
+                            .send(PageTask {
+                                page,
+                                chunk,
+                                indices: indices.clone(),
+                                boxes: chunk_boxes,
+                                source: std::sync::Arc::clone(&source),
+                            })
+                            .map_err(|_| {
+                                OcrError::InvalidParameter(
+                                    "cross-page recognition worker exited early".into(),
+                                )
+                            })?;
+                        expected[page] += 1;
+                        task_count += 1;
+                    }
+                    page_boxes[page] = boxes;
+                    in_flight += 1;
+                }
+
+                if in_flight == 0 {
+                    continue;
+                }
+                // Reap until one whole page finishes, which frees a slot for
+                // the next fetch. A page may have several chunk outcomes, so
+                // keep receiving until its expected count is reached.
+                loop {
+                    let PageOutcome { page, chunk, indices, rows, task_ms, finished_ms, outcome } =
+                        outcome_rx.recv().map_err(|_| {
+                            OcrError::InvalidParameter(
+                                "cross-page recognition worker exited early".into(),
+                            )
+                        })?;
+                    let slot_set = slots[page].as_mut().ok_or_else(|| {
+                        OcrError::InvalidParameter("cross-page result for unknown page".into())
+                    })?;
+                    place_engine_results(slot_set, &indices, outcome?)?;
+                    completed[page] += 1;
+                    page_done_ms[page] = page_done_ms[page].max(finished_ms);
+                    task_ms_total += task_ms;
+                    if trace {
+                        eprintln!(
+                            "[bench-task] page={} engine={} rows={rows} ms={task_ms:.2}",
+                            page + 1,
+                            chunk
+                        );
+                    }
+                    if completed[page] == expected[page] {
+                        in_flight -= 1;
+                        break;
+                    }
+                }
+            }
+
+            drop(senders);
+            Ok(())
+        })?;
+
+        let mut pages = Vec::with_capacity(page_count);
+        for page in 0..page_count {
+            let rec_results = if let Some(rec) = page_results[page].take() {
+                rec
+            } else {
+                if completed[page] != expected[page] {
+                    return Err(OcrError::InvalidParameter(format!(
+                        "page {} recognition incomplete: {}/{} tasks",
+                        page + 1,
+                        completed[page],
+                        expected[page]
+                    )));
+                }
+                let filled = slots[page].take().unwrap_or_default();
+                if filled.iter().any(Option::is_none) {
+                    return Err(OcrError::InvalidParameter(format!(
+                        "page {} recognition left an empty row",
+                        page + 1
+                    )));
+                }
+                filled.into_iter().map(|slot| slot.expect("checked above")).collect()
+            };
+            let box_count = page_boxes[page].len();
+            let page_total = (page_done_ms[page] - page_start_ms[page]).max(0.0);
+            let rec_ms = (page_total - page_det_ms[page]).max(0.0);
+            let results = self.combine_results(rec_results, std::mem::take(&mut page_boxes[page]));
+            if trace {
+                eprintln!(
+                    "[bench-page] mode=cross_page page={} boxes={box_count} results={} \
+                     det_ms={:.2} rec_ms={rec_ms:.2} total_ms={page_total:.2}",
+                    page + 1,
+                    results.len(),
+                    page_det_ms[page]
+                );
+            }
+            pages.push(results);
+        }
+
+        if trace {
+            let total_ms = elapsed_ms();
+            let det_ms: f64 = page_det_ms.iter().sum();
+            eprintln!(
+                "[bench-batch] pages={page_count} window={window} det_ms={det_ms:.2} \
+                 total_ms={total_ms:.2} rec_span_ms={:.2} rec_task_ms={task_ms_total:.2} \
+                 tasks={task_count}",
+                (total_ms - det_ms).max(0.0)
+            );
+        }
+        Ok(pages)
     }
 
     /// Get orientation model reference (if enabled)

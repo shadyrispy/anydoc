@@ -10,6 +10,27 @@ use crate::ocr::models::{self, ModelError, ModelPaths, Tier};
 use crate::ocr::timing::{StageTimings, millis};
 use crate::ocr::{EngineChoice, OcrError, OcrLine, OcrOptions};
 
+/// One rendered page handed to a streaming recognizer.
+pub struct PagePixels {
+    /// Page width in pixels.
+    pub width: u32,
+    /// Page height in pixels.
+    pub height: u32,
+    /// `width * height * 3` row-major RGB bytes.
+    pub rgb: Vec<u8>,
+}
+
+/// Renders pages on demand for [`LocalOcr::recognize_pages_streaming`].
+///
+/// `page` is called at most once per index, in increasing order, from the
+/// thread that entered `recognize_pages_streaming`, and never concurrently.
+/// Implementations may therefore borrow non-`Send` state such as a PDF
+/// document.
+pub trait PageSource {
+    /// Renders page `index` (0-based among the pages being recognized).
+    fn page(&mut self, index: usize) -> Result<PagePixels, OcrError>;
+}
+
 /// Recognizes positioned text from an encoded image or raw RGB pixels.
 pub trait LocalOcr: Send + Sync {
     /// Engine/model identity, for logs and provenance.
@@ -44,6 +65,33 @@ pub trait LocalOcr: Send + Sync {
         let started = Instant::now();
         let lines = self.recognize_rgb(width, height, rgb)?;
         Ok((lines, StageTimings::from_engine_wall(millis(started.elapsed()))))
+    }
+
+    /// Whether [`Self::recognize_pages_streaming`] can overlap one page's
+    /// recognition with the next page's detection on this backend. When this
+    /// is false, callers keep the page-at-a-time path.
+    fn supports_page_pipeline(&self) -> bool {
+        false
+    }
+
+    /// Recognizes `page_count` pages pulled from `source`, preserving page
+    /// order and keeping at most `window` page buffers in flight.
+    ///
+    /// Backends that can overlap recognition and detection override this; the
+    /// default drains the source one page at a time, exactly like the previous
+    /// serial path. Output must not depend on `window`.
+    fn recognize_pages_streaming(
+        &self,
+        page_count: usize,
+        _window: usize,
+        source: &mut dyn PageSource,
+    ) -> Result<Vec<Vec<OcrLine>>, OcrError> {
+        let mut pages = Vec::with_capacity(page_count);
+        for index in 0..page_count {
+            let page = source.page(index)?;
+            pages.push(self.recognize_rgb(page.width, page.height, &page.rgb)?);
+        }
+        Ok(pages)
     }
 }
 
@@ -327,5 +375,53 @@ impl LocalOcr for FakeOcr {
         _rgb: &[u8],
     ) -> Result<Vec<OcrLine>, OcrError> {
         Ok(self.lines.clone())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::TextSource;
+
+    /// Hands out fixed-size pages and records the pull order.
+    struct RecordingSource {
+        sizes: Vec<(u32, u32)>,
+        seen: Vec<usize>,
+    }
+
+    impl PageSource for RecordingSource {
+        fn page(&mut self, index: usize) -> Result<PagePixels, OcrError> {
+            self.seen.push(index);
+            let (width, height) = self.sizes[index];
+            Ok(PagePixels { width, height, rgb: vec![7; (width as usize) * (height as usize) * 3] })
+        }
+    }
+
+    fn line(text: &str) -> OcrLine {
+        OcrLine {
+            text: text.to_string(),
+            confidence: 0.9,
+            quad: [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+            size: None,
+            source: TextSource::Ocr,
+        }
+    }
+
+    #[test]
+    fn default_streaming_pulls_every_page_once_in_order() {
+        let engine = FakeOcr::new(vec![line("第一行")]);
+        let mut source = RecordingSource { sizes: vec![(2, 2), (3, 1), (1, 4)], seen: Vec::new() };
+        let pages = engine.recognize_pages_streaming(3, 2, &mut source).unwrap();
+        assert_eq!(source.seen, vec![0, 1, 2]);
+        assert_eq!(pages.len(), 3);
+        for page in pages {
+            assert_eq!(page.len(), 1);
+            assert_eq!(page[0].text, "第一行");
+        }
+    }
+
+    #[test]
+    fn engines_without_a_pipeline_keep_the_serial_contract() {
+        assert!(!FakeOcr::new(vec![]).supports_page_pipeline());
     }
 }

@@ -20,8 +20,9 @@ use std::sync::Mutex;
 use libloading::Library;
 use serde::Deserialize;
 
+use crate::ocr::engine::{PagePixels, PageSource};
 use crate::ocr::models::{MnnModelPaths, Tier};
-use crate::ocr::{OcrError, OcrLine};
+use crate::ocr::{LocalOcr, OcrError, OcrLine};
 
 type CreateFn = unsafe extern "C" fn(
     det: *const c_char,
@@ -42,6 +43,27 @@ type RecognizeRgbFn = unsafe extern "C" fn(
 ) -> *mut c_char;
 type DestroyFn = unsafe extern "C" fn(engine: *mut c_void);
 type FreeStringFn = unsafe extern "C" fn(text: *mut c_char);
+/// Renders one page for the bridge: writes dimensions/length and returns an
+/// RGB buffer the bridge releases through [`PageReleaseFn`], or null with a
+/// UTF-8 message in `error`.
+type PageFetchFn = unsafe extern "C" fn(
+    ctx: *mut c_void,
+    index: usize,
+    width: *mut u32,
+    height: *mut u32,
+    len: *mut usize,
+    error: *mut c_char,
+    error_len: usize,
+) -> *mut u8;
+type PageReleaseFn = unsafe extern "C" fn(ctx: *mut c_void, data: *mut u8, len: usize);
+type RecognizeStreamFn = unsafe extern "C" fn(
+    engine: *mut c_void,
+    page_count: usize,
+    window: usize,
+    fetch: Option<PageFetchFn>,
+    release: Option<PageReleaseFn>,
+    ctx: *mut c_void,
+) -> *mut c_char;
 
 /// MNN engine front-end: loads the bridge once and serializes inference.
 pub struct MnnOcrEngine {
@@ -52,6 +74,12 @@ pub struct MnnOcrEngine {
     destroy: DestroyFn,
     recognize_encoded: RecognizeEncodedFn,
     recognize_rgb: RecognizeRgbFn,
+    /// Optional bounded cross-page entry point; older bridges lack it and the
+    /// page-at-a-time path stays in use.
+    recognize_pages_stream: Option<RecognizeStreamFn>,
+    /// Recognition engines the bridge built; cross-page overlap needs at
+    /// least two so one can run while another page is detected.
+    parallel_engines: usize,
     /// Raw bridge handle. `Mutex` serializes access: MNN interpreters are not
     /// thread-safe, and `LocalOcr` requires `Send + Sync`.
     engine: Mutex<*mut c_void>,
@@ -86,7 +114,14 @@ impl MnnOcrEngine {
         })?;
         // Function pointers outlive the symbol values; `_library` keeps the
         // mapping alive for the whole engine lifetime.
-        let (create, recognize_encoded, recognize_rgb, destroy, free_string) = unsafe {
+        let (
+            create,
+            recognize_encoded,
+            recognize_rgb,
+            recognize_pages_stream,
+            destroy,
+            free_string,
+        ) = unsafe {
             let create: CreateFn = *library
                 .get(b"anydoc_mnn_create\0")
                 .map_err(|error| bridge_symbol("anydoc_mnn_create", error))?;
@@ -96,19 +131,26 @@ impl MnnOcrEngine {
             let recognize_rgb: RecognizeRgbFn = *library
                 .get(b"anydoc_mnn_recognize_rgb\0")
                 .map_err(|error| bridge_symbol("anydoc_mnn_recognize_rgb", error))?;
+            // Optional symbol: an older bridge still works, the streaming
+            // trait method then falls back to one page at a time.
+            let recognize_pages_stream = library
+                .get::<RecognizeStreamFn>(b"anydoc_mnn_recognize_pages_stream\0")
+                .ok()
+                .map(|symbol| *symbol);
             let destroy: DestroyFn = *library
                 .get(b"anydoc_mnn_destroy\0")
                 .map_err(|error| bridge_symbol("anydoc_mnn_destroy", error))?;
             let free_string: FreeStringFn = *library
                 .get(b"anydoc_mnn_free_string\0")
                 .map_err(|error| bridge_symbol("anydoc_mnn_free_string", error))?;
-            (create, recognize_encoded, recognize_rgb, destroy, free_string)
+            (create, recognize_encoded, recognize_rgb, recognize_pages_stream, destroy, free_string)
         };
 
         let det = path_cstring(&paths.det)?;
         let rec = path_cstring(&paths.rec)?;
         let dict = path_cstring(&paths.dict)?;
         let threads = i32::try_from(threads).unwrap_or(i32::MAX);
+        let parallel_engine_count = parallel_engines;
         let parallel_engines = i32::try_from(parallel_engines).unwrap_or(i32::MAX);
         let mut error: *mut c_char = std::ptr::null_mut();
         let engine = unsafe {
@@ -132,6 +174,8 @@ impl MnnOcrEngine {
             destroy,
             recognize_encoded,
             recognize_rgb,
+            recognize_pages_stream,
+            parallel_engines: parallel_engine_count,
             engine: Mutex::new(engine),
             identity: if parallel_engines > 1 {
                 format!("mnn ocr-rs 2.4.1/{tier}/{parallel_engines}eng")
@@ -143,6 +187,14 @@ impl MnnOcrEngine {
 
     /// Runs one bridge call and parses its JSON envelope.
     fn run(&self, call: impl FnOnce(*mut c_void) -> *mut c_char) -> Result<Vec<OcrLine>, OcrError> {
+        parse_envelope(&self.call_json(call)?)
+    }
+
+    /// Runs one bridge call and returns its JSON string.
+    fn call_json(
+        &self,
+        call: impl FnOnce(*mut c_void) -> *mut c_char,
+    ) -> Result<String, OcrError> {
         let guard = self.engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let raw = call(*guard);
         if raw.is_null() {
@@ -154,7 +206,7 @@ impl MnnOcrEngine {
             OcrError::Engine(format!("MNN bridge returned invalid UTF-8: {error}"))
         });
         unsafe { (self.free_string)(raw) };
-        parse_envelope(&json?)
+        json
     }
 }
 
@@ -182,6 +234,122 @@ impl crate::ocr::LocalOcr for MnnOcrEngine {
         self.run(|engine| unsafe {
             (self.recognize_rgb)(engine, width, height, rgb.as_ptr(), rgb.len())
         })
+    }
+
+    fn supports_page_pipeline(&self) -> bool {
+        self.recognize_pages_stream.is_some() && self.parallel_engines > 1
+    }
+
+    fn recognize_pages_streaming(
+        &self,
+        page_count: usize,
+        window: usize,
+        source: &mut dyn PageSource,
+    ) -> Result<Vec<Vec<OcrLine>>, OcrError> {
+        let Some(stream) = self.recognize_pages_stream else {
+            return serial_pages(self, page_count, source);
+        };
+        if page_count == 0 {
+            return Ok(Vec::new());
+        }
+        let mut context = StreamContext { source };
+        let json = self.call_json(|engine| unsafe {
+            stream(
+                engine,
+                page_count,
+                window,
+                Some(fetch_page),
+                Some(release_page),
+                std::ptr::from_mut(&mut context).cast::<c_void>(),
+            )
+        })?;
+        parse_pages_envelope(&json, page_count)
+    }
+}
+
+/// Sequential fallback shared by the streaming override and older bridges.
+fn serial_pages(
+    engine: &MnnOcrEngine,
+    page_count: usize,
+    source: &mut dyn PageSource,
+) -> Result<Vec<Vec<OcrLine>>, OcrError> {
+    let mut pages = Vec::with_capacity(page_count);
+    for index in 0..page_count {
+        let page: PagePixels = source.page(index)?;
+        pages.push(engine.recognize_rgb(page.width, page.height, &page.rgb)?);
+    }
+    Ok(pages)
+}
+
+/// State handed to the bridge; the callback runs on this thread.
+struct StreamContext<'a> {
+    source: &'a mut dyn PageSource,
+}
+
+/// Bridge callback: renders page `index` and hands ownership of the bytes to
+/// the bridge, which releases them through [`release_page`].
+unsafe extern "C" fn fetch_page(
+    ctx: *mut c_void,
+    index: usize,
+    width: *mut u32,
+    height: *mut u32,
+    len: *mut usize,
+    error: *mut c_char,
+    error_len: usize,
+) -> *mut u8 {
+    let Some(context) = (unsafe { (ctx as *mut StreamContext<'_>).as_mut() }) else {
+        write_c_error(error, error_len, "page loader lost its context");
+        return std::ptr::null_mut();
+    };
+    match context.source.page(index) {
+        Ok(page) => {
+            let expected = (page.width as usize) * (page.height as usize) * 3;
+            if expected == 0 || page.rgb.len() < expected {
+                write_c_error(
+                    error,
+                    error_len,
+                    &format!("page {index}: rendered {} bytes, need {expected}", page.rgb.len()),
+                );
+                return std::ptr::null_mut();
+            }
+            if width.is_null() || height.is_null() || len.is_null() {
+                write_c_error(error, error_len, "page loader received null out-parameters");
+                return std::ptr::null_mut();
+            }
+            unsafe {
+                *width = page.width;
+                *height = page.height;
+                *len = page.rgb.len();
+            }
+            let mut boxed = page.rgb.into_boxed_slice();
+            let pointer = boxed.as_mut_ptr();
+            std::mem::forget(boxed);
+            pointer
+        }
+        Err(failure) => {
+            write_c_error(error, error_len, &failure.to_string());
+            std::ptr::null_mut()
+        }
+    }
+}
+
+/// Bridge callback: reclaims a buffer allocated by [`fetch_page`].
+unsafe extern "C" fn release_page(_ctx: *mut c_void, data: *mut u8, len: usize) {
+    if !data.is_null() && len > 0 {
+        drop(unsafe { Box::from_raw(std::ptr::slice_from_raw_parts_mut(data, len)) });
+    }
+}
+
+/// Copies a UTF-8 message into a fixed bridge error buffer.
+fn write_c_error(buffer: *mut c_char, capacity: usize, message: &str) {
+    if buffer.is_null() || capacity == 0 {
+        return;
+    }
+    let bytes = message.as_bytes();
+    let len = bytes.len().min(capacity - 1);
+    unsafe {
+        std::ptr::copy_nonoverlapping(bytes.as_ptr().cast::<c_char>(), buffer, len);
+        *buffer.add(len) = 0;
     }
 }
 
@@ -260,8 +428,38 @@ fn parse_envelope(json: &str) -> Result<Vec<OcrLine>, OcrError> {
             envelope.error.unwrap_or_else(|| "MNN inference failed".to_string()),
         ));
     }
-    Ok(envelope
-        .lines
+    Ok(bridge_lines(envelope.lines))
+}
+
+/// Multi-page envelope: one line list per page, in request order.
+#[derive(Deserialize)]
+struct PagesEnvelope {
+    ok: bool,
+    #[serde(default)]
+    error: Option<String>,
+    #[serde(default)]
+    pages: Vec<Vec<BridgeLine>>,
+}
+
+fn parse_pages_envelope(json: &str, expected: usize) -> Result<Vec<Vec<OcrLine>>, OcrError> {
+    let envelope: PagesEnvelope = serde_json::from_str(json)
+        .map_err(|error| OcrError::Engine(format!("decoding MNN bridge response: {error}")))?;
+    if !envelope.ok {
+        return Err(OcrError::Engine(
+            envelope.error.unwrap_or_else(|| "MNN stream inference failed".to_string()),
+        ));
+    }
+    if envelope.pages.len() != expected {
+        return Err(OcrError::Engine(format!(
+            "MNN bridge returned {} pages for {expected} requests",
+            envelope.pages.len()
+        )));
+    }
+    Ok(envelope.pages.into_iter().map(bridge_lines).collect())
+}
+
+fn bridge_lines(lines: Vec<BridgeLine>) -> Vec<OcrLine> {
+    lines
         .into_iter()
         .filter(|line| !line.text.trim().is_empty())
         .map(|line| OcrLine {
@@ -271,7 +469,7 @@ fn parse_envelope(json: &str) -> Result<Vec<OcrLine>, OcrError> {
             size: None,
             source: crate::layout::TextSource::Ocr,
         })
-        .collect())
+        .collect()
 }
 
 #[cfg(test)]

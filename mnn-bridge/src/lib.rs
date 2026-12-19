@@ -48,11 +48,15 @@ struct Envelope {
     error: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     lines: Vec<LineOut>,
+    /// Multi-page response: one line list per requested page. Empty for the
+    /// single-page entry points.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pages: Vec<Vec<LineOut>>,
 }
 
 impl Envelope {
     fn failure(message: impl Into<String>) -> Self {
-        Self { ok: false, error: Some(message.into()), lines: Vec::new() }
+        Self { ok: false, error: Some(message.into()), lines: Vec::new(), pages: Vec::new() }
     }
 }
 
@@ -137,6 +141,115 @@ pub unsafe extern "C" fn anydoc_mnn_recognize_rgb(
             .ok_or_else(|| "invalid RGB dimensions".to_string())?;
         recognize(&handle.engine, &DynamicImage::ImageRgb8(image))
     }))
+}
+
+/// Fetches one page as tightly packed RGB.
+///
+/// Called on the thread that entered
+/// [`anydoc_mnn_recognize_pages_stream`], at most once per page index and never
+/// concurrently. On success it writes the dimensions and byte length and
+/// returns an allocation owned by the embedder; the bridge copies the bytes and
+/// then releases the buffer through [`PageReleaseFn`]. On failure it returns a
+/// null pointer and writes a UTF-8 message into `error`.
+pub type PageFetchFn = unsafe extern "C" fn(
+    ctx: *mut std::ffi::c_void,
+    index: usize,
+    width: *mut u32,
+    height: *mut u32,
+    len: *mut usize,
+    error: *mut c_char,
+    error_len: usize,
+) -> *mut u8;
+
+/// Releases a page buffer returned by [`PageFetchFn`].
+pub type PageReleaseFn =
+    unsafe extern "C" fn(ctx: *mut std::ffi::c_void, data: *mut u8, len: usize);
+
+/// Recognizes `page_count` raw RGB pages with a bounded cross-page det/rec
+/// window (page N recognizes while page N+1 is fetched and detected).
+///
+/// Only `window` pages are in flight at once: the bridge calls `fetch` for page
+/// N+1 only after a whole page has finished recognition, so the embedder's
+/// rendered pixel buffers stay bounded. Pages are returned in request order in
+/// `pages`, and each page's output is identical to the single-page call.
+///
+/// # Safety
+/// `engine` must come from [`anydoc_mnn_create`]; `fetch` and `release` must
+/// follow the ownership rules documented on their types; `ctx` is passed
+/// through untouched.
+#[no_mangle]
+pub unsafe extern "C" fn anydoc_mnn_recognize_pages_stream(
+    engine: *mut std::ffi::c_void,
+    page_count: usize,
+    window: usize,
+    fetch: Option<PageFetchFn>,
+    release: Option<PageReleaseFn>,
+    ctx: *mut std::ffi::c_void,
+) -> *mut c_char {
+    let Some(handle) = (engine as *const Handle).as_ref() else {
+        return into_c_string(Envelope::failure("null MNN engine handle"));
+    };
+    let (Some(fetch), Some(release)) = (fetch, release) else {
+        return into_c_string(Envelope::failure("null page loader in stream request"));
+    };
+    if page_count == 0 {
+        return into_c_string(Envelope {
+            ok: true,
+            error: None,
+            lines: Vec::new(),
+            pages: Vec::new(),
+        });
+    }
+    let mut fetch_page = |index: usize| -> ocr_rs::OcrResult<DynamicImage> {
+        let mut width = 0u32;
+        let mut height = 0u32;
+        let mut len = 0usize;
+        let mut error = [0 as c_char; 512];
+        let data =
+            fetch(ctx, index, &mut width, &mut height, &mut len, error.as_mut_ptr(), error.len());
+        if data.is_null() {
+            let message = CStr::from_ptr(error.as_ptr()).to_string_lossy().into_owned();
+            return Err(ocr_rs::OcrError::InvalidParameter(if message.is_empty() {
+                format!("page {index}: loader returned no image")
+            } else {
+                message
+            }));
+        }
+        let expected = (width as usize).saturating_mul(height as usize).saturating_mul(3);
+        let valid = expected > 0 && len >= expected;
+        let rgb =
+            if valid { Some(std::slice::from_raw_parts(data, expected).to_vec()) } else { None };
+        release(ctx, data, len);
+        let Some(rgb) = rgb else {
+            return Err(ocr_rs::OcrError::InvalidParameter(format!(
+                "page {index}: loader returned {len} bytes, need {expected}"
+            )));
+        };
+        RgbImage::from_raw(width, height, rgb).map(DynamicImage::ImageRgb8).ok_or_else(|| {
+            ocr_rs::OcrError::InvalidParameter(format!("page {index} has invalid RGB dimensions"))
+        })
+    };
+    into_c_string(run(|| recognize_stream(&handle.engine, page_count, window, &mut fetch_page)))
+}
+
+fn recognize_stream(
+    engine: &Mutex<OcrEngine>,
+    page_count: usize,
+    window: usize,
+    fetch: &mut dyn FnMut(usize) -> ocr_rs::OcrResult<DynamicImage>,
+) -> Result<Envelope, String> {
+    let guard = engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    // MNN prints CPU feature groups to stdout on first use; keep NDJSON clean.
+    let _stdout = StdoutToStderr::new();
+    let pages = guard
+        .recognize_pages_streaming(page_count, window, fetch)
+        .map_err(|error| format!("MNN stream inference: {error}"))?;
+    Ok(Envelope {
+        ok: true,
+        error: None,
+        lines: Vec::new(),
+        pages: pages.into_iter().map(|page| page.into_iter().map(line_out).collect()).collect(),
+    })
 }
 
 /// Destroys an engine created by [`anydoc_mnn_create`].
@@ -298,7 +411,12 @@ fn recognize(engine: &Mutex<OcrEngine>, image: &DynamicImage) -> Result<Envelope
     // stderr for the duration of the native calls.
     let _stdout = StdoutToStderr::new();
     let results = guard.recognize(image).map_err(|error| format!("MNN inference: {error}"))?;
-    Ok(Envelope { ok: true, error: None, lines: results.into_iter().map(line_out).collect() })
+    Ok(Envelope {
+        ok: true,
+        error: None,
+        lines: results.into_iter().map(line_out).collect(),
+        pages: Vec::new(),
+    })
 }
 
 fn line_out(result: OcrResult_) -> LineOut {
