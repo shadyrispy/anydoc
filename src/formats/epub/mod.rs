@@ -216,6 +216,26 @@ mod tests {
     use super::*;
     use std::io::{Cursor, Write};
 
+    fn epub<S: AsRef<str>>(parts: &[(&str, S)]) -> Vec<u8> {
+        let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, body) in parts {
+            w.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
+            w.write_all(body.as_ref().as_bytes()).unwrap();
+        }
+        w.finish().unwrap().into_inner()
+    }
+
+    /// Every paragraph's plain text, concatenated in reading order.
+    fn paragraph_text(doc: &crate::model::Document) -> String {
+        doc.blocks
+            .iter()
+            .filter_map(|b| match b {
+                Block::Paragraph(inlines) => Some(crate::model::inlines_to_plain_text(inlines)),
+                _ => None,
+            })
+            .collect()
+    }
+
     #[test]
     fn url_destinations_survive_epub_conversion() {
         let parts = [
@@ -240,12 +260,7 @@ mod tests {
                 </body></html>"#,
             ),
         ];
-        let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        for (name, body) in parts {
-            w.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
-            w.write_all(body.as_bytes()).unwrap();
-        }
-        let bytes = w.finish().unwrap().into_inner();
+        let bytes = epub(&parts);
         let doc = crate::to_document(&bytes, crate::Format::Epub).unwrap();
         let Block::Paragraph(link) = &doc.blocks[1] else { panic!("expected a link") };
         assert!(matches!(&link[..], [Inline::Link { target: LinkTarget::External(url), .. }]
@@ -292,21 +307,8 @@ mod tests {
                     .to_string(),
             ),
         ];
-        let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        for (name, body) in &parts {
-            w.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
-            w.write_all(body.as_bytes()).unwrap();
-        }
-
-        let doc = parse(&w.finish().unwrap().into_inner()).unwrap();
-        let text = doc
-            .blocks
-            .iter()
-            .filter_map(|b| match b {
-                Block::Paragraph(inlines) => Some(crate::model::inlines_to_plain_text(inlines)),
-                _ => None,
-            })
-            .collect::<String>();
+        let doc = parse(&epub(&parts)).unwrap();
+        let text = paragraph_text(&doc);
         assert_eq!(text, "chapter text", "sixty-four itemrefs naming one part");
     }
 
@@ -345,21 +347,8 @@ mod tests {
                 <body><p>chapter one</p></body></html>"#,
             ),
         ];
-        let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        for (name, body) in &parts {
-            w.start_file(*name, zip::write::SimpleFileOptions::default()).unwrap();
-            w.write_all(body.as_bytes()).unwrap();
-        }
-
-        let doc = parse(&w.finish().unwrap().into_inner()).unwrap();
-        let text = doc
-            .blocks
-            .iter()
-            .filter_map(|b| match b {
-                Block::Paragraph(inlines) => Some(crate::model::inlines_to_plain_text(inlines)),
-                _ => None,
-            })
-            .collect::<String>();
+        let doc = parse(&epub(&parts)).unwrap();
+        let text = paragraph_text(&doc);
         assert_eq!(text, "Tom & Jerry (1940)chapter one", "the title page opens the book");
     }
 }
