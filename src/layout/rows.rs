@@ -33,11 +33,7 @@ pub struct Row {
 /// the letters). A genuinely out-of-order row is sorted by x0.
 pub fn assemble(page: &PageRuns, page_index: usize) -> Vec<Row> {
     let mut rows: Vec<Row> = Vec::new();
-    for run in page
-        .runs
-        .iter()
-        .filter(|r| r.page == page_index && !r.text.trim().is_empty())
-    {
+    for run in page.runs.iter().filter(|r| r.page == page_index && !r.text.trim().is_empty()) {
         let y = run.bbox.1;
         let mut best: Option<(usize, f32)> = None;
         for (i, row) in rows.iter().enumerate() {
@@ -71,18 +67,12 @@ pub fn assemble(page: &PageRuns, page_index: usize) -> Vec<Row> {
         }
         match best {
             Some((i, _)) => rows[i].runs.push(run.clone()),
-            None => rows.push(Row {
-                baseline: y,
-                runs: vec![run.clone()],
-            }),
+            None => rows.push(Row { baseline: y, runs: vec![run.clone()] }),
         }
     }
     rows.sort_by(|a, b| b.baseline.total_cmp(&a.baseline));
     for row in &mut rows {
-        let monotonic = row
-            .runs
-            .windows(2)
-            .all(|w| w[1].bbox.0 >= w[0].bbox.0 - 1.0);
+        let monotonic = row.runs.windows(2).all(|w| w[1].bbox.0 >= w[0].bbox.0 - 1.0);
         if !monotonic {
             row.runs.sort_by(|a, b| a.bbox.0.total_cmp(&b.bbox.0));
         }
@@ -150,11 +140,7 @@ fn char_width_ems(c: char) -> f32 {
 pub fn width_est(run: &TextRun) -> f32 {
     let reported = run.bbox.2 - run.bbox.0;
     let estimated = advance_est(run.text.trim_end(), run.font_size);
-    if reported >= 0.5 * estimated && reported <= 1.6 * estimated {
-        reported
-    } else {
-        estimated
-    }
+    if reported >= 0.5 * estimated && reported <= 1.6 * estimated { reported } else { estimated }
 }
 
 /// Join a row's (already x-sorted) runs into a single text, inserting a space
@@ -169,11 +155,8 @@ pub fn join_runs(runs: &[TextRun]) -> String {
             // Sentence punctuation is always followed by a space in running
             // text, so a run boundary after it needs only a modest gap (the
             // width estimate can eat most of a real space).
-            let threshold = if text.trim_end().ends_with([':', ';']) {
-                0.12 * em
-            } else {
-                WORD_GAP_EMS * em
-            };
+            let threshold =
+                if text.trim_end().ends_with([':', ';']) { 0.12 * em } else { WORD_GAP_EMS * em };
             if gap > threshold && !text.ends_with(' ') && !run.text.starts_with(' ') {
                 text.push(' ');
             }

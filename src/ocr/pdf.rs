@@ -13,7 +13,7 @@ use pdf_inspector::extract_pages_markdown_mem;
 
 use crate::ocr::engine::{PagePixels, PageSource};
 use crate::ocr::timing::millis;
-use crate::ocr::{assemble, LocalOcr, OcrError, OcrOptions, PagePipelineConfig};
+use crate::ocr::{LocalOcr, OcrError, OcrOptions, PagePipelineConfig, assemble};
 
 /// Converts a PDF file to Markdown.
 pub fn to_markdown(path: &Path, options: &OcrOptions) -> Result<String, OcrError> {
@@ -99,12 +99,7 @@ fn to_markdown_bytes_with_engine(
         let (width, height) = boxes.get(&number).copied().unwrap_or((595.0, 842.0));
         pages.insert(
             number,
-            assemble::PageLines {
-                number,
-                width,
-                height,
-                lines: text_lines(items, height),
-            },
+            assemble::PageLines { number, width, height, lines: text_lines(items, height) },
         );
     }
 
@@ -119,7 +114,8 @@ fn to_markdown_bytes_with_engine(
                 owned_engine.as_ref()
             }
         };
-        let pdfium = Pdfium::load().map_err(|error| OcrError::Engine(format!("pdfium: {error}")))?;
+        let pdfium =
+            Pdfium::load().map_err(|error| OcrError::Engine(format!("pdfium: {error}")))?;
         let document = pdfium
             .load_document(bytes.to_vec(), None)
             .map_err(|error| OcrError::Engine(format!("pdfium: {error}")))?;
@@ -142,7 +138,8 @@ fn to_markdown_bytes_with_engine(
         })
         .collect();
 
-    let mut markdown_by_page: std::collections::BTreeMap<u32, String> = std::collections::BTreeMap::new();
+    let mut markdown_by_page: std::collections::BTreeMap<u32, String> =
+        std::collections::BTreeMap::new();
     for run in consecutive_runs(&flow) {
         for (number, markdown) in assemble::assemble(run) {
             markdown_by_page.insert(number, markdown);
@@ -194,7 +191,9 @@ fn to_markdown_bytes_with_engine(
 /// join.
 fn stitch_page_breaks(pages: &mut std::collections::BTreeMap<u32, String>, page_count: u32) {
     for number in 1..page_count {
-        let (Some(left), Some(right)) = (pages.get(&number).cloned(), pages.get(&(number + 1)).cloned()) else {
+        let (Some(left), Some(right)) =
+            (pages.get(&number).cloned(), pages.get(&(number + 1)).cloned())
+        else {
             continue;
         };
         let left_lines: Vec<&str> = left.lines().collect();
@@ -226,7 +225,11 @@ fn stitchable(tail: &str, head: &str) -> bool {
         return false;
     }
     // Tables and their separators are block boundaries.
-    if tail.starts_with('|') || head.starts_with('|') || tail.starts_with('#') || head.starts_with('#') {
+    if tail.starts_with('|')
+        || head.starts_with('|')
+        || tail.starts_with('#')
+        || head.starts_with('#')
+    {
         return false;
     }
     // A new numbered clause starts a block of its own.
@@ -259,8 +262,9 @@ fn stitchable(tail: &str, head: &str) -> bool {
 }
 
 fn ends_sentence(text: &str) -> bool {
-    text.trim_end()
-        .ends_with(['。', '！', '？', '；', '：', '.', '!', '?', ';', ':', '”', '’', '）', ')', '】'])
+    text.trim_end().ends_with([
+        '。', '！', '？', '；', '：', '.', '!', '?', ';', ':', '”', '’', '）', ')', '】',
+    ])
 }
 
 /// Joins two text fragments: no space between CJK, one space otherwise.
@@ -281,9 +285,7 @@ fn is_cjk(c: char) -> bool {
 }
 
 /// The line that opens most pages (the running head), if any.
-fn dominant_header(
-    pages: &std::collections::BTreeMap<u32, String>,
-) -> Option<String> {
+fn dominant_header(pages: &std::collections::BTreeMap<u32, String>) -> Option<String> {
     let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
     for markdown in pages.values() {
         let Some(first) = markdown.lines().find(|line| !line.trim().is_empty()) else {
@@ -330,7 +332,9 @@ fn strip_edge_furniture(markdown: &str, header: Option<&str>) -> String {
         // 实测 GJB/扫描件语料里页边缘的短数字几乎都是页码，取舍成立。
         let bare_folio = !text.is_empty()
             && text.chars().count() <= 6
-            && text.chars().all(|c| c.is_ascii_digit() || matches!(c, 'I' | 'V' | 'X' | 'i' | 'v' | 'x'));
+            && text
+                .chars()
+                .all(|c| c.is_ascii_digit() || matches!(c, 'I' | 'V' | 'X' | 'i' | 'v' | 'x'));
         if bare_folio {
             drop[index] = true;
         }
@@ -348,10 +352,7 @@ fn strip_edge_furniture(markdown: &str, header: Option<&str>) -> String {
 /// emphasis stripped, dashes folded, whitespace removed. `None` for long lines
 /// (body text that happens to open a page).
 fn header_key(line: &str) -> Option<String> {
-    let stripped = line
-        .trim()
-        .trim_start_matches(['#', '*', '_', ' '])
-        .trim();
+    let stripped = line.trim().trim_start_matches(['#', '*', '_', ' ']).trim();
     let key = normalized(stripped);
     (key.chars().count() <= 30 && !key.is_empty()).then_some(key)
 }
@@ -405,12 +406,7 @@ fn store_ocr_page(
         merge_native_into_ocr(native, lines, (width, height), page_boxes.get(&number).copied());
     pages.insert(
         number,
-        assemble::PageLines {
-            number,
-            width: width as f32,
-            height: height as f32,
-            lines: merged,
-        },
+        assemble::PageLines { number, width: width as f32, height: height as f32, lines: merged },
     );
 }
 
@@ -485,12 +481,8 @@ fn recognize_scanned_pages(
         };
         lines.retain(|line| line.confidence >= options.min_confidence);
         let native = pages.get(&number).map(|page| page.lines.as_slice()).unwrap_or(&[]);
-        let merged = merge_native_into_ocr(
-            native,
-            lines,
-            (width, height),
-            boxes.get(&number).copied(),
-        );
+        let merged =
+            merge_native_into_ocr(native, lines, (width, height), boxes.get(&number).copied());
         if let Some(timings) = timings.as_mut() {
             let total = millis(page_started.elapsed());
             let ocr_ms = timings.ocr_ms;
@@ -626,7 +618,8 @@ fn merge_native_into_ocr(
         let area = (x1 - x0).max(1.0) * (y1 - y0).max(1.0);
         let duplicated = ocr.iter().any(|other| {
             let (ox0, oy0, ox1, oy1) = bounds(other);
-            let overlap = (x1.min(ox1) - x0.max(ox0)).max(0.0) * (y1.min(oy1) - y0.max(oy0)).max(0.0);
+            let overlap =
+                (x1.min(ox1) - x0.max(ox0)).max(0.0) * (y1.min(oy1) - y0.max(oy0)).max(0.0);
             overlap >= 0.5 * area
         });
         if !duplicated {
@@ -750,7 +743,9 @@ fn page_boxes(bytes: &[u8], page_count: u32) -> BTreeMap<u32, (f32, f32)> {
         };
         let numbers: Vec<f32> = array
             .iter()
-            .filter_map(|value| value.as_float().ok().or_else(|| value.as_i64().ok().map(|v| v as f32)))
+            .filter_map(|value| {
+                value.as_float().ok().or_else(|| value.as_i64().ok().map(|v| v as f32))
+            })
             .collect();
         if numbers.len() == 4 {
             // 退化 MediaBox（宽/高 ≤ 0，负数是合法写法但渲染/布局都会错）：
@@ -774,11 +769,7 @@ fn to_rgb(pixels: &[u8], stride: usize, width: u32, height: u32, format: PixelFo
             for row in 0..height {
                 let line = &pixels[row * stride..row * stride + width * 4];
                 for chunk in line.as_chunks::<4>().0 {
-                    let (r, b) = if bgra {
-                        (chunk[2], chunk[0])
-                    } else {
-                        (chunk[0], chunk[2])
-                    };
+                    let (r, b) = if bgra { (chunk[2], chunk[0]) } else { (chunk[0], chunk[2]) };
                     out.extend_from_slice(&[r, chunk[1], b]);
                 }
             }
@@ -923,7 +914,8 @@ mod tests {
         let native = vec![box_line("summary paragraph line 1", 10.0, 20.0, 95.0, 30.0)];
         let merged = merge_native_into_ocr(&native, ocr, (200, 400), Some((100.0, 200.0)));
         assert_eq!(merged.len(), 2, "{merged:?}");
-        let kept = merged.iter().find(|l| l.text.starts_with("summary")).expect("native block kept");
+        let kept =
+            merged.iter().find(|l| l.text.starts_with("summary")).expect("native block kept");
         // Rescaled into pixel space: x × 2, y × 2.
         assert!((kept.quad[0][0] - 20.0).abs() < 1e-3 && (kept.quad[0][1] - 40.0).abs() < 1e-3);
     }
@@ -942,7 +934,8 @@ mod tests {
     fn native_lines_are_dropped_without_a_usable_page_box() {
         // No MediaBox → no way to map points to pixels; never emit garbage.
         let ocr = vec![box_line("图像正文", 20.0, 200.0, 180.0, 230.0)];
-        let merged = merge_native_into_ocr(&[box_line("native", 1.0, 1.0, 5.0, 5.0)], ocr, (200, 400), None);
+        let merged =
+            merge_native_into_ocr(&[box_line("native", 1.0, 1.0, 5.0, 5.0)], ocr, (200, 400), None);
         assert_eq!(merged.len(), 1);
     }
 

@@ -9,7 +9,9 @@ use super::{format_duration_days, format_float, format_time_of_day};
 use crate::error::ConvertError;
 use crate::model::{Block, Cell, Document, GridBuilder, Inline, LinkTarget, Table, TableKind};
 use crate::package::limits;
-use crate::package::relationships::{Relationships, TargetMode, read_rels, rel_type, rels_part_for};
+use crate::package::relationships::{
+    Relationships, TargetMode, read_rels, rel_type, rels_part_for,
+};
 use crate::package::xml::{Element, ns};
 use crate::package::{Package, path};
 use crate::shared::fields::classify_rel_target;
@@ -871,10 +873,10 @@ fn bool_attr(v: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use super::super::testutil::{first_table, texts};
     use super::*;
     use crate::model::CellSlot;
     use std::io::Write;
-    use super::super::testutil::{first_table, texts};
 
     const SML: &str = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     const R: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -977,8 +979,6 @@ mod tests {
         let doc = parse(&wb.build()).unwrap();
         crate::render::markdown::document_to_markdown(&doc)
     }
-
-
 
     fn covered_count(table: &Table) -> usize {
         table.grid.iter().flatten().filter(|s| matches!(s, CellSlot::Covered { .. })).count()

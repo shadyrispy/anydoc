@@ -197,10 +197,8 @@ impl OcrOptions {
             );
         }
         if let Ok(value) = std::env::var("ANYDOC_TIMING") {
-            options.timing = !matches!(
-                value.trim().to_ascii_lowercase().as_str(),
-                "off" | "0" | "false"
-            );
+            options.timing =
+                !matches!(value.trim().to_ascii_lowercase().as_str(), "off" | "0" | "false");
         }
         options
     }

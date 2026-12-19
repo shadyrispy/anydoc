@@ -44,16 +44,10 @@ fn main() {
     assert!(!models.is_empty() && !out.is_empty() && !images.is_empty());
 
     let (det_name, rec_name, dict_name) = match tier {
-        Tier::Tiny => (
-            "pp-ocrv6_tiny_det.onnx",
-            "pp-ocrv6_tiny_rec.onnx",
-            "ppocrv6_tiny_dict.txt",
-        ),
-        Tier::Small | Tier::Medium => (
-            "pp-ocrv6_small_det.onnx",
-            "pp-ocrv6_small_rec.onnx",
-            "ppocrv6_dict.txt",
-        ),
+        Tier::Tiny => ("pp-ocrv6_tiny_det.onnx", "pp-ocrv6_tiny_rec.onnx", "ppocrv6_tiny_dict.txt"),
+        Tier::Small | Tier::Medium => {
+            ("pp-ocrv6_small_det.onnx", "pp-ocrv6_small_rec.onnx", "ppocrv6_dict.txt")
+        }
     };
     let root = std::path::Path::new(&models);
     let det = std::fs::read(root.join(det_name)).expect("det");
@@ -63,12 +57,7 @@ fn main() {
         .tier(tier)
         .threads(threads)
         .verify_sha256(false)
-        .build_with(ModelSource::Bytes {
-            det,
-            rec,
-            cls: None,
-            dict: Some(dict),
-        })
+        .build_with(ModelSource::Bytes { det, rec, cls: None, dict: Some(dict) })
         .expect("engine");
 
     let mut csv = std::fs::File::create(&out).expect("csv");
@@ -80,11 +69,7 @@ fn main() {
     let mut text_out = dump_text.map(|path| std::fs::File::create(path).expect("text"));
 
     for path in &images {
-        let name = std::path::Path::new(path)
-            .file_name()
-            .unwrap()
-            .to_string_lossy()
-            .into_owned();
+        let name = std::path::Path::new(path).file_name().unwrap().to_string_lossy().into_owned();
         let bytes = std::fs::read(path).expect("image");
         // Warm up model kernels, then measure decode + run per iteration.
         for _ in 0..1 {
@@ -100,12 +85,8 @@ fn main() {
             let result = engine.run(&img).expect("run");
             let total_ms = t0.elapsed().as_secs_f64() * 1000.0;
             let t = &result.timings;
-            let mut widths: Vec<i32> = result
-                .lines
-                .iter()
-                .map(|line| line.rec_in_w)
-                .filter(|w| *w > 0)
-                .collect();
+            let mut widths: Vec<i32> =
+                result.lines.iter().map(|line| line.rec_in_w).filter(|w| *w > 0).collect();
             widths.sort_unstable();
             let (wmax, wmed) = if widths.is_empty() {
                 (0, 0)

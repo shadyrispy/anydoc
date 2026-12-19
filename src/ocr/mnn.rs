@@ -154,14 +154,7 @@ impl MnnOcrEngine {
         let parallel_engines = i32::try_from(parallel_engines).unwrap_or(i32::MAX);
         let mut error: *mut c_char = std::ptr::null_mut();
         let engine = unsafe {
-            create(
-                det.as_ptr(),
-                rec.as_ptr(),
-                dict.as_ptr(),
-                threads,
-                parallel_engines,
-                &mut error,
-            )
+            create(det.as_ptr(), rec.as_ptr(), dict.as_ptr(), threads, parallel_engines, &mut error)
         };
         if engine.is_null() {
             let message = take_error(error, free_string)
@@ -191,10 +184,7 @@ impl MnnOcrEngine {
     }
 
     /// Runs one bridge call and returns its JSON string.
-    fn call_json(
-        &self,
-        call: impl FnOnce(*mut c_void) -> *mut c_char,
-    ) -> Result<String, OcrError> {
+    fn call_json(&self, call: impl FnOnce(*mut c_void) -> *mut c_char) -> Result<String, OcrError> {
         let guard = self.engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let raw = call(*guard);
         if raw.is_null() {

@@ -127,9 +127,7 @@ pub struct LayoutOptions {
 
 impl Default for LayoutOptions {
     fn default() -> Self {
-        Self {
-            strip_furniture: true,
-        }
+        Self { strip_furniture: true }
     }
 }
 
@@ -149,20 +147,14 @@ pub fn reconstruct_with(pages: &[PageRuns], options: &LayoutOptions) -> Layout {
     }
 
     // Cross-page furniture detection, then strip (with accounting).
-    let stripped = if options.strip_furniture {
-        furniture::strip(&mut lines, pages)
-    } else {
-        Vec::new()
-    };
+    let stripped =
+        if options.strip_furniture { furniture::strip(&mut lines, pages) } else { Vec::new() };
 
     // Indent quantization, then paragraph flow (blocks, hyphens, page merge).
     flow::quantize_indents(&mut lines);
     let blocks = flow::into_blocks(lines);
 
-    Layout {
-        blocks,
-        furniture: stripped,
-    }
+    Layout { blocks, furniture: stripped }
 }
 
 #[cfg(test)]
@@ -175,12 +167,7 @@ pub(crate) mod testutil {
     pub fn run(text: &str, x: f32, baseline: f32, size: f32, page: usize) -> TextRun {
         TextRun {
             text: text.into(),
-            bbox: (
-                x,
-                baseline,
-                x + text.chars().count() as f32 * 0.5 * size,
-                baseline + size,
-            ),
+            bbox: (x, baseline, x + text.chars().count() as f32 * 0.5 * size, baseline + size),
             font_size: size,
             bold: false,
             italic: false,
@@ -192,11 +179,7 @@ pub(crate) mod testutil {
 
     /// A US-letter page holding `runs`.
     pub fn page(runs: Vec<TextRun>) -> PageRuns {
-        PageRuns {
-            width: 612.0,
-            height: 792.0,
-            runs,
-        }
+        PageRuns { width: 612.0, height: 792.0, runs }
     }
 
     /// Lay `text` out as one full-width run per line from `top` down,
@@ -234,10 +217,7 @@ mod tests {
         );
         let layout = reconstruct(&[page(runs)]);
         assert_eq!(layout.blocks.len(), 1);
-        assert_eq!(
-            layout.text(),
-            "first line of text here\nsecond line follows it\n"
-        );
+        assert_eq!(layout.text(), "first line of text here\nsecond line follows it\n");
     }
 
     #[test]
@@ -300,12 +280,7 @@ mod tests {
         assert_eq!(stripped.furniture.len(), 4);
         assert!(!stripped.text().contains("RUNNING HEAD"));
 
-        let kept = reconstruct_with(
-            &pages_vec,
-            &LayoutOptions {
-                strip_furniture: false,
-            },
-        );
+        let kept = reconstruct_with(&pages_vec, &LayoutOptions { strip_furniture: false });
         assert!(kept.furniture.is_empty());
         assert!(kept.text().contains("RUNNING HEAD"));
     }

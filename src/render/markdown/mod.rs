@@ -8,7 +8,9 @@ mod table;
 #[cfg(test)]
 mod tests;
 
-use crate::model::{AssetId, Block, Document, Inline, List, MarkerKind, Note, TableKind, inlines_are_empty};
+use crate::model::{
+    AssetId, Block, Document, Inline, List, MarkerKind, Note, TableKind, inlines_are_empty,
+};
 use anchors::{AnchorMap, resolve_anchors};
 use escape::{EscapeOpts, InlineContext, backtick_fence, escape_text};
 use inline::render_inlines;
@@ -73,7 +75,8 @@ pub fn document_to_markdown_with_assets(
             Err(error) => log::warn!("asset {} not written: {error}", asset.id.0 + 1),
         }
     }
-    let rc = Ctx { nums: number_notes(doc), anchors: resolve_anchors(doc), asset_paths: Some(&map) };
+    let rc =
+        Ctx { nums: number_notes(doc), anchors: resolve_anchors(doc), asset_paths: Some(&map) };
     (document_to_markdown_rc(doc, &rc), written)
 }
 

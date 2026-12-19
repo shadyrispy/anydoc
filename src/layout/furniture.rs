@@ -110,10 +110,7 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
             return true;
         };
         let masked = mask(&line.text);
-        let repeats = seen
-            .get(&(band, masked.clone()))
-            .map(|pages| pages.len())
-            .unwrap_or(0);
+        let repeats = seen.get(&(band, masked.clone())).map(|pages| pages.len()).unwrap_or(0);
         let body_key = keys_outside_bands.contains(&masked);
         // A repeated line hugging the bottom-right corner is a copier stamp
         // or date seal, not a running footer: its x0 starts far to the right
@@ -121,12 +118,11 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
         // counts these as content (`watermark_scan.pdf`'s "Scanned by Office
         // Copier" lines measured 3.9% CER while dropped), and pure folios
         // are still caught by `is_page_number`.
-        let corner_stamp = band == Band::Bottom && line.pages.first().copied().is_some_and(|p| {
-            pages.get(p).is_some_and(|pg| pg.width > 0.0 && line.x0 / pg.width >= 0.6)
-        });
-        if (repeats >= min_repeat && !body_key && !corner_stamp)
-            || is_page_number(&masked)
-        {
+        let corner_stamp = band == Band::Bottom
+            && line.pages.first().copied().is_some_and(|p| {
+                pages.get(p).is_some_and(|pg| pg.width > 0.0 && line.x0 / pg.width >= 0.6)
+            });
+        if (repeats >= min_repeat && !body_key && !corner_stamp) || is_page_number(&masked) {
             stripped.push(line.clone());
             false
         } else {
@@ -162,11 +158,7 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
                 *kb == band
                     && masked.contains(key)
                     && masked.len() < key.len() + key.len() / 2
-                    && seen
-                        .get(&(band, key.clone()))
-                        .map(|p| p.len())
-                        .unwrap_or(0)
-                        >= min_repeat
+                    && seen.get(&(band, key.clone())).map(|p| p.len()).unwrap_or(0) >= min_repeat
             });
             if variant {
                 stripped.push(line.clone());
@@ -320,11 +312,7 @@ mod tests {
         let layout = reconstruct(&pages_vec);
         let text = layout.text();
         assert!(!text.contains("MY RUNNING HEAD"), "header must be stripped");
-        assert_eq!(
-            layout.furniture.len(),
-            8,
-            "4 headers + 4 page numbers recorded"
-        );
+        assert_eq!(layout.furniture.len(), 8, "4 headers + 4 page numbers recorded");
         assert!(text.contains("unique body sentence"));
     }
 
@@ -352,12 +340,26 @@ mod glue_tests {
         for p in 0..3 {
             let mut runs = vec![
                 run(
-                    &format!("Page {} summary paragraph line {}: this native text block is a header note.", p + 1, 6),
-                    96.0, 772.0, 9.0, p,
+                    &format!(
+                        "Page {} summary paragraph line {}: this native text block is a header note.",
+                        p + 1,
+                        6
+                    ),
+                    96.0,
+                    772.0,
+                    9.0,
+                    p,
                 ),
                 run(
-                    &format!("Page {} summary paragraph line {}: this native text block is a header note. 申酉", p + 1, 2),
-                    97.8, 758.0, 9.0, p,
+                    &format!(
+                        "Page {} summary paragraph line {}: this native text block is a header note. 申酉",
+                        p + 1,
+                        2
+                    ),
+                    97.8,
+                    758.0,
+                    9.0,
+                    p,
                 ),
                 run("申酉", 575.0, 745.0, 18.0, p),
             ];
@@ -372,14 +374,8 @@ mod glue_tests {
         }
         let layout = reconstruct(&pages_vec);
         let text = layout.text();
-        assert!(
-            !text.contains("header note. 申酉"),
-            "glued head must be stripped:\n{text}"
-        );
-        assert!(
-            !text.contains("Page 1 summary"),
-            "clean head must be stripped:\n{text}"
-        );
+        assert!(!text.contains("header note. 申酉"), "glued head must be stripped:\n{text}");
+        assert!(!text.contains("Page 1 summary"), "clean head must be stripped:\n{text}");
         assert!(text.contains("unique body sentence"));
     }
 }
@@ -470,13 +466,8 @@ mod body_repeat_tests {
     fn running_head_without_off_band_occurrence_is_stripped() {
         let mut pages_vec = Vec::new();
         for p in 0..3 {
-            let mut runs = vec![run(
-                &format!("Page {} of the report header", p + 1),
-                96.0,
-                772.0,
-                9.0,
-                p,
-            )];
+            let mut runs =
+                vec![run(&format!("Page {} of the report header", p + 1), 96.0, 772.0, 9.0, p)];
             runs.extend(body_lines(
                 &["unique body sentence that continues along"],
                 72.0,
@@ -487,10 +478,6 @@ mod body_repeat_tests {
             pages_vec.push(page(runs));
         }
         let layout = reconstruct(&pages_vec);
-        assert!(
-            !layout.text().contains("report header"),
-            "head kept: {}",
-            layout.text()
-        );
+        assert!(!layout.text().contains("report header"), "head kept: {}", layout.text());
     }
 }

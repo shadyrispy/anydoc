@@ -5,9 +5,9 @@
 //! [`crate::ocr::assemble`]; this module is the only place that decides
 //! between the text-layer and OCR frontends for them.
 
+use crate::Format;
 use crate::error::ConvertError;
 use crate::ocr::OcrOptions;
-use crate::Format;
 
 /// Converts a line-based format to Markdown.
 ///
@@ -37,23 +37,19 @@ pub fn to_markdown(
             }
         },
         (Format::Pdf, None) => crate::formats::pdf::to_markdown_text_only(bytes),
-        (Format::Ofd, Some(options)) => {
-            match crate::ocr::ofd::to_markdown_bytes(bytes, options) {
-                Ok(markdown) => Ok(markdown),
-                Err(ocr_error) => {
-                    log::warn!("OFD OCR failed ({ocr_error}); using the text layer only");
-                    crate::formats::ofd::to_markdown(bytes).map_err(|text_error| {
-                        ConvertError::Unsupported(format!(
-                            "OFD OCR failed ({ocr_error}); text-layer extraction failed \
+        (Format::Ofd, Some(options)) => match crate::ocr::ofd::to_markdown_bytes(bytes, options) {
+            Ok(markdown) => Ok(markdown),
+            Err(ocr_error) => {
+                log::warn!("OFD OCR failed ({ocr_error}); using the text layer only");
+                crate::formats::ofd::to_markdown(bytes).map_err(|text_error| {
+                    ConvertError::Unsupported(format!(
+                        "OFD OCR failed ({ocr_error}); text-layer extraction failed \
                              ({text_error})"
-                        ))
-                    })
-                }
+                    ))
+                })
             }
-        }
+        },
         (Format::Ofd, None) => crate::formats::ofd::to_markdown(bytes),
-        _ => Err(ConvertError::Unsupported(format!(
-            "{format:?} is not a line-based format"
-        ))),
+        _ => Err(ConvertError::Unsupported(format!("{format:?} is not a line-based format"))),
     }
 }

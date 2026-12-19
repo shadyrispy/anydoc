@@ -7,10 +7,7 @@ fn scratch(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
         "anydoc-cli-{name}-{}-{}",
         std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()
     ));
     std::fs::create_dir_all(&dir).unwrap();
     dir
@@ -29,13 +26,7 @@ fn directory_input_writes_one_markdown_per_file() {
     std::fs::write(input.join("nested/page_0002.csv"), "c,d\n3,4\n").unwrap();
 
     let output = root.join("out");
-    let status = anydoc()
-        .arg(&input)
-        .arg("-o")
-        .arg(&output)
-        .arg("--text-only")
-        .status()
-        .unwrap();
+    let status = anydoc().arg(&input).arg("-o").arg(&output).arg("--text-only").status().unwrap();
     assert!(status.success(), "batch conversion failed: {status}");
 
     assert!(output.join("page_0001.md").is_file());
@@ -71,13 +62,8 @@ fn unsupported_file_keeps_no_output() {
     let file = root.join("note.txt");
     std::fs::write(&file, "plain text").unwrap();
     let output = root.join("out.md");
-    let status = anydoc()
-        .arg(&file)
-        .arg("-o")
-        .arg(Path::new(&output))
-        .arg("--text-only")
-        .status()
-        .unwrap();
+    let status =
+        anydoc().arg(&file).arg("-o").arg(Path::new(&output)).arg("--text-only").status().unwrap();
     assert_eq!(status.code(), Some(1));
     assert!(!output.exists());
 }

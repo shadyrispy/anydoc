@@ -43,7 +43,10 @@ fn main() {
             }
             "--mnn-engines" => {
                 mnn_engines = Some(
-                    args.next().expect("--mnn-engines needs a value").parse().expect("engine count"),
+                    args.next()
+                        .expect("--mnn-engines needs a value")
+                        .parse()
+                        .expect("engine count"),
                 );
             }
             // Emit `LINE<TAB>index<TAB>text` for tools/eval.py instead of the

@@ -539,11 +539,7 @@ fn ensure_doc_id(xml: &[u8]) -> Option<Vec<u8>> {
         }
     }
     out.extend_from_slice(&xml[pos..]);
-    if changed {
-        Some(out)
-    } else {
-        None
-    }
+    if changed { Some(out) } else { None }
 }
 
 /// Reads `DocType="OFD-A"` with the OFD content model it shares.
@@ -1299,10 +1295,7 @@ mod tests {
         let xml = b"<ofd:OFD><ofd:DocBody><ofd:DocInfo/></ofd:DocBody></ofd:OFD>";
         let out = ensure_doc_id(xml).expect("should expand DocInfo");
         let text = text(&out);
-        assert!(
-            text.contains("<ofd:DocInfo><ofd:DocID></ofd:DocID></ofd:DocInfo>"),
-            "{text}"
-        );
+        assert!(text.contains("<ofd:DocInfo><ofd:DocID></ofd:DocID></ofd:DocInfo>"), "{text}");
     }
 
     #[test]

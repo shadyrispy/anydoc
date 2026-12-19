@@ -985,14 +985,13 @@ fn recognize_page(
     let identity = engine.model().to_string();
     let recognize_started = Instant::now();
     let (mut lines, mut timings) = if params.timings {
-        let (lines, timings) =
-            engine.recognize_rgb_timed(request.width, request.height, pixels).map_err(|error| {
-                PageFailure {
-                    code: ocr_code(&error),
-                    message: error.to_string(),
-                    load_ms,
-                    engine: identity.clone(),
-                }
+        let (lines, timings) = engine
+            .recognize_rgb_timed(request.width, request.height, pixels)
+            .map_err(|error| PageFailure {
+                code: ocr_code(&error),
+                message: error.to_string(),
+                load_ms,
+                engine: identity.clone(),
             })?;
         (lines, Some(timings))
     } else {

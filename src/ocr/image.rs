@@ -78,10 +78,8 @@ fn recognize_bytes(
     } else {
         (engine.recognize(bytes)?, None)
     };
-    let lines: Vec<OcrLine> = lines
-        .into_iter()
-        .filter(|line| line.confidence >= options.min_confidence)
-        .collect();
+    let lines: Vec<OcrLine> =
+        lines.into_iter().filter(|line| line.confidence >= options.min_confidence).collect();
     if let Some(timings) = timings.as_mut() {
         let total = millis(started.elapsed());
         let ocr_ms = timings.ocr_ms;

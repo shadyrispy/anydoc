@@ -21,8 +21,8 @@
 
 use super::input::{PageRuns, TextRun, TextSource};
 
-use super::rows::{self, Row};
 use super::Line;
+use super::rows::{self, Row};
 
 /// x0 values within this distance cluster together (points).
 const X0_CLUSTER_TOL: f32 = 4.0;
@@ -123,10 +123,7 @@ struct Segment {
 /// Segment a page's rows at the candidate gutter. Returns `None` when the
 /// page has no two-column region worth the name (the single-column case).
 fn segment(page_rows: &[Row], split: f32) -> Option<Vec<Segment>> {
-    let mut classes: Vec<bool> = page_rows
-        .iter()
-        .map(|row| !crosses_gutter(row, split))
-        .collect();
+    let mut classes: Vec<bool> = page_rows.iter().map(|row| !crosses_gutter(row, split)).collect();
     // Smooth: one or two "crossing" rows inside a columnar stretch are
     // almost always long column lines whose width estimate overflowed, not
     // genuine full-width banners — chopping the columns there loses lines
@@ -153,11 +150,7 @@ fn segment(page_rows: &[Row], split: f32) -> Option<Vec<Segment>> {
     for (i, &columnar) in classes.iter().enumerate() {
         match segments.last_mut() {
             Some(seg) if seg.columnar == columnar => seg.end = i + 1,
-            _ => segments.push(Segment {
-                start: i,
-                end: i + 1,
-                columnar,
-            }),
+            _ => segments.push(Segment { start: i, end: i + 1, columnar }),
         }
     }
     // Columnar stretches too short to be trusted fold into full-width flow.
@@ -208,12 +201,11 @@ fn gap_candidate(rows: &[Row], span: (f32, f32)) -> Option<f32> {
     if width <= 0.0 || runs.len() < MIN_SIDE_RUNS * 2 {
         return None;
     }
-    let mut edges: Vec<f32> = runs
-        .iter()
-        .flat_map(|run| [run.bbox.0, run.bbox.0 + rows::width_est(run)])
-        .collect();
+    let mut edges: Vec<f32> =
+        runs.iter().flat_map(|run| [run.bbox.0, run.bbox.0 + rows::width_est(run)]).collect();
     edges.sort_by(f32::total_cmp);
-    let mut sizes: Vec<f32> = runs.iter().map(|run| run.font_size).filter(|size| *size > 0.0).collect();
+    let mut sizes: Vec<f32> =
+        runs.iter().map(|run| run.font_size).filter(|size| *size > 0.0).collect();
     sizes.sort_by(f32::total_cmp);
     let font_size = sizes.get(sizes.len() / 2).copied().unwrap_or(10.0);
     let min_gap = (font_size * MIN_GUTTER_EMS).max(MIN_GUTTER_PT);
@@ -357,34 +349,18 @@ pub fn lines_in_reading_order(
 ) -> Vec<Line> {
     // (line, right edge of its column) in reading order.
     let mut placed: Vec<(Line, f32)> = Vec::new();
-    let page_left = page_rows
-        .iter()
-        .flat_map(|r| &r.runs)
-        .map(|r| r.bbox.0)
-        .fold(f32::INFINITY, f32::min);
+    let page_left =
+        page_rows.iter().flat_map(|r| &r.runs).map(|r| r.bbox.0).fold(f32::INFINITY, f32::min);
     let page_right = (page.width - page_left).max(page_left + 1.0);
     let mut next_column = 0u8;
-    place_region(
-        &page_rows,
-        0,
-        page,
-        page_index,
-        page_right,
-        &mut next_column,
-        &mut placed,
-    );
+    place_region(&page_rows, 0, page, page_index, page_right, &mut next_column, &mut placed);
 
     // Centered flags need column geometry plus x0 popularity: lines starting
     // at a popular x0 (a shared indent stop) are indented text, not centered
     // — a truly centered line's start position is a function of its own
     // width and rarely repeats.
     let x0s: Vec<f32> = placed.iter().map(|(l, _)| l.x0).collect();
-    let popular = |x0: f32| {
-        x0s.iter()
-            .filter(|&&x| (x - x0).abs() <= X0_CLUSTER_TOL)
-            .count()
-            >= 3
-    };
+    let popular = |x0: f32| x0s.iter().filter(|&&x| (x - x0).abs() <= X0_CLUSTER_TOL).count() >= 3;
     let mut col_lefts: Vec<f32> = Vec::new();
     for (line, right) in &placed {
         let left = placed
@@ -426,16 +402,9 @@ fn make_line(baseline: f32, runs: &[TextRun], column: u8, page_index: usize) -> 
             best = (same, run.font_size);
         }
     }
-    let bold_chars: usize = runs
-        .iter()
-        .filter(|r| r.bold)
-        .map(|r| r.text.chars().count())
-        .sum();
-    let ocr_chars: usize = runs
-        .iter()
-        .filter(|r| r.source == TextSource::Ocr)
-        .map(|r| r.text.chars().count())
-        .sum();
+    let bold_chars: usize = runs.iter().filter(|r| r.bold).map(|r| r.text.chars().count()).sum();
+    let ocr_chars: usize =
+        runs.iter().filter(|r| r.source == TextSource::Ocr).map(|r| r.text.chars().count()).sum();
     let source = if total_chars > 0 && ocr_chars * 2 > total_chars {
         TextSource::Ocr
     } else {
@@ -479,7 +448,7 @@ fn is_centered(line: &Line, col_left: f32, col_right: f32) -> bool {
 mod tests {
     use super::*;
     use crate::layout::testutil::{page, run};
-    use crate::layout::{reconstruct, Layout};
+    use crate::layout::{Layout, reconstruct};
 
     /// A synthetic two-column page shaped like the CT Practice Book body:
     /// left column at x=80, right column at x=313, page 612pt wide.
@@ -487,20 +456,8 @@ mod tests {
         let mut runs = Vec::new();
         for i in 0..12 {
             let y = 700.0 - i as f32 * 11.0;
-            runs.push(run(
-                &format!("left column line {i} of body"),
-                80.0,
-                y,
-                10.0,
-                0,
-            ));
-            runs.push(run(
-                &format!("right column line {i} of body"),
-                313.0,
-                y,
-                10.0,
-                0,
-            ));
+            runs.push(run(&format!("left column line {i} of body"), 80.0, y, 10.0, 0));
+            runs.push(run(&format!("right column line {i} of body"), 313.0, y, 10.0, 0));
         }
         page(runs)
     }
@@ -528,22 +485,11 @@ mod tests {
         let mut runs = Vec::new();
         for i in 0..12 {
             let y = 700.0 - i as f32 * 12.0;
-            let left = run(
-                "a full width single column line of text that runs on",
-                72.0,
-                y,
-                10.0,
-                0,
-            );
+            let left =
+                run("a full width single column line of text that runs on", 72.0, y, 10.0, 0);
             let right_x = 72.0 + rows::width_est(&left) + 3.0;
             runs.push(left);
-            runs.push(run(
-                "and keeps going to the right margin",
-                right_x,
-                y,
-                10.0,
-                0,
-            ));
+            runs.push(run("and keeps going to the right margin", right_x, y, 10.0, 0));
         }
         let layout = reconstruct(&[page(runs)]);
         assert_eq!(layout.blocks.iter().flat_map(|b| &b.lines).count(), 12);
@@ -581,10 +527,7 @@ mod tests {
         let left_start = text.find("narrow left 0").expect("left col present");
         let left_end = text.find("narrow left 7").expect("left col present");
         let right_start = text.find("narrow right 0").expect("right col present");
-        assert!(
-            oath_end < left_start,
-            "band reads before the columns:\n{text}"
-        );
+        assert!(oath_end < left_start, "band reads before the columns:\n{text}");
         assert!(left_end < right_start, "left column before right:\n{text}");
         assert!(
             !text.contains("narrow left 0 text narrow right 0"),
@@ -635,10 +578,7 @@ mod tests {
 
     #[test]
     fn short_pages_are_never_split() {
-        let runs = vec![
-            run("left", 80.0, 700.0, 10.0, 0),
-            run("right", 313.0, 700.0, 10.0, 0),
-        ];
+        let runs = vec![run("left", 80.0, 700.0, 10.0, 0), run("right", 313.0, 700.0, 10.0, 0)];
         let rows_v = rows::assemble(&page(runs), 0);
         assert_eq!(detect_candidate(&rows_v, 612.0), None);
     }
