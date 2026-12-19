@@ -127,8 +127,16 @@ pub fn to_markdown_bytes(
     let format = resolve_format(bytes, format.into())?;
     // PDF and OFD convert directly to Markdown through the shared line
     // pipeline; neither passes through the document model.
-    if matches!(format, Format::Pdf | Format::Ofd) {
-        return flow::to_markdown(bytes, format, None);
+    //
+    // This entry keeps the format-specific calls rather than going through
+    // [`flow`], whose `None` is now text-layer only: `formats::pdf` also
+    // carries the parser panic boundary (firecrawl/anydoc#189), the
+    // process-wide `ANYDOC_OCR` switch, and a bare `NeedsOcr` error. The
+    // server's `text_only` requests need `flow`'s unconditional text layer.
+    match format {
+        Format::Pdf => return formats::pdf::to_markdown(bytes),
+        Format::Ofd => return formats::ofd::to_markdown(bytes),
+        _ => {}
     }
     Ok(document_to_markdown(&to_document(bytes, format)?))
 }

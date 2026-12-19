@@ -1104,7 +1104,10 @@ fn handle_raw(raw: RawRequest, config: &ServeConfig) -> Response {
     let converted = std::panic::catch_unwind(AssertUnwindSafe(|| run_one(&request)));
     let elapsed_ms = started.elapsed().as_millis() as u64;
     let engine = match &converted {
-        Ok(Ok(_)) if may_use_ocr(&request.input) => {
+        // `text_only` never reads the engine cache: PDF/OFD take the
+        // text-layer path and images fail before OCR, so a warm engine from an
+        // earlier request did not serve this one.
+        Ok(Ok(_)) if !request.text_only && may_use_ocr(&request.input) => {
             ocr::engine::cached_model(&options_for(&request))
         }
         _ => None,
