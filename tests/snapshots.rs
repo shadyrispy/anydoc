@@ -114,15 +114,19 @@ fn fixtures_detect_from_content() {
     }
 }
 
-/// A text document with one scanned page is not silently shortened: the
-/// readable page is kept and the confirmed-OCR page is reported (upstream
-/// #166). A document with no readable text at all still returns `NeedsOcr`.
+/// A PDF with scanned pages is reported, not silently shortened: the error
+/// names the pages that need OCR. A page with text does not downgrade the
+/// document when the classifier saw no whole-document markdown (upstream
+/// #166 applies only to documents it called text-based).
 #[test]
-fn scanned_page_in_a_text_document_keeps_the_readable_text() {
+fn scanned_pages_are_reported_not_dropped() {
     let mixed = std::fs::read(fixture_root().join("pdf/handmade-mixed.pdf")).unwrap();
-    let markdown = anydoc::to_markdown_bytes(&mixed, anydoc::Format::Pdf)
-        .unwrap_or_else(|e| panic!("the readable page must not be discarded, got {e:#}"));
-    assert!(markdown.contains("Text on the first page"), "unexpected markdown: {markdown:?}");
+    match anydoc::to_markdown_bytes(&mixed, anydoc::Format::Pdf) {
+        Err(anydoc::ConvertError::NeedsOcr { pages, page_count }) => {
+            assert_eq!((pages, page_count), (vec![2], 2), "the error must name page 2");
+        }
+        other => panic!("expected NeedsOcr, got {other:?}"),
+    }
 }
 
 /// A document that classifies as text-based overall, but has one page whose

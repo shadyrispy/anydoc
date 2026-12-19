@@ -7,10 +7,10 @@
 //! line level: text-layer pages and scanned pages both go through
 //! [`crate::ocr::pdf`], so furniture and paragraphs across page breaks are
 //! handled uniformly. The text-only path below is the fallback and what
-//! callers get when OCR is off. There a document that yields no readable text
-//! at all errors naming the pages that need OCR; a document that keeps some
-//! readable text keeps that text and warns about the confirmed pages instead
-//! of discarding everything (upstream #166).
+//! callers get when OCR is off. There a document the classifier called
+//! text-based keeps its readable pages and warns about the confirmed-OCR pages
+//! instead of discarding everything (upstream #166); a document with no
+//! whole-document markdown still errors naming the pages that need OCR.
 //!
 //! [pdf-inspector]: https://github.com/firecrawl/pdf-inspector
 
@@ -67,6 +67,8 @@ fn convert(bytes: &[u8]) -> Result<String, ConvertError> {
 pub fn to_markdown_text_only(bytes: &[u8]) -> Result<String, ConvertError> {
     let result = pdf_inspector::process_pdf_mem(bytes).map_err(map_error)?;
     let mut markdown = result.markdown;
+    // Upstream #166's yardstick: did the whole-document pass classify this as
+    // a text document? Only then does one unreadable page degrade to a warning.
     let has_markdown = markdown.as_deref().is_some_and(|m| !m.trim().is_empty());
     if !result.pages_needing_ocr.is_empty() {
         // Detection samples content streams and over-reports short or
@@ -83,16 +85,12 @@ pub fn to_markdown_text_only(bytes: &[u8]) -> Result<String, ConvertError> {
         let extracted =
             pdf_inspector::extract_pages_markdown_mem(bytes, page_filter).map_err(map_error)?;
         if !extracted.pages_needing_ocr.is_empty() {
-            // A page that still yields no text genuinely needs OCR. A document
-            // with no readable text keeps the typed error so callers can route
-            // it to OCR; one that has readable pages keeps them and reports the
-            // rest instead of discarding the whole document (upstream #166).
-            let readable = if needs_full_markdown {
-                join_page_markdown(&extracted.pages)
-            } else {
-                markdown.take().unwrap_or_default()
-            };
-            if readable.trim().is_empty() {
+            // Pages still yielding no text genuinely need OCR. A document the
+            // classifier called text-based keeps its readable pages and warns
+            // about the rest (upstream #166). A document with no whole-document
+            // markdown keeps the typed error even when a stray page has text:
+            // callers must see that OCR is needed, not a silently short result.
+            if !has_markdown {
                 return Err(ConvertError::NeedsOcr {
                     pages: extracted.pages_needing_ocr,
                     page_count: result.page_count,
@@ -103,7 +101,6 @@ pub fn to_markdown_text_only(bytes: &[u8]) -> Result<String, ConvertError> {
                 extracted.pages_needing_ocr.len(),
                 result.page_count
             );
-            markdown = Some(readable);
         } else if needs_full_markdown {
             // Nothing needs OCR after all: the classifier misread caption
             // pages, so their per-page extraction is the document (#234).
@@ -240,6 +237,25 @@ mod tests {
         ]);
         let md = to_markdown_text_only(&pdf).expect("caption text should be extracted");
         assert!(md.contains("Photo 1"), "unexpected markdown: {md:?}");
+    }
+
+    #[test]
+    fn image_document_with_a_text_page_still_reports_the_ocr_pages() {
+        // No whole-document markdown (Scanned/ImageBased), even though page 1
+        // carries a caption. #166's warning downgrade is for documents the
+        // classifier called text-based; here a page still needs OCR, so the
+        // typed error stays and names it. Otherwise an OCR-failed caller would
+        // get a short "success" instead of learning that OCR is required.
+        let pdf = handmade_pdf(&[
+            b"q 468 0 0 648 72 72 cm /Im1 Do Q\nBT /F1 12 Tf 72 50 Td (Photo 1) Tj ET",
+            b"q 468 0 0 648 72 72 cm /Im1 Do Q",
+        ]);
+        match to_markdown_text_only(&pdf) {
+            Err(ConvertError::NeedsOcr { pages, page_count }) => {
+                assert_eq!((pages, page_count), (vec![2], 2), "the caption page is readable");
+            }
+            other => panic!("expected NeedsOcr naming page 2, got {other:?}"),
+        }
     }
 
     #[test]
