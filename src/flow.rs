@@ -11,9 +11,10 @@ use crate::Format;
 
 /// Converts a line-based format to Markdown.
 ///
-/// `ocr` selects the OCR frontend: `Some(options)` recognizes scanned pages
-/// (falling back to the text layer when recognition fails), `None` reads the
-/// text layer only.
+/// `ocr` selects the frontend: `Some(options)` recognizes scanned pages
+/// (falling back to the text layer when recognition fails); `None` reads the
+/// text layer only and never initializes an OCR engine, whatever the
+/// process-wide `ANYDOC_OCR` switch says.
 pub fn to_markdown(
     bytes: &[u8],
     format: Format,
@@ -24,8 +25,10 @@ pub fn to_markdown(
             Ok(markdown) => Ok(markdown),
             Err(ocr_error) => {
                 log::warn!("local OCR pipeline failed ({ocr_error}); using text-only extraction");
-                // A text-layer failure must not hide the OCR root cause.
-                crate::formats::pdf::to_markdown(bytes).map_err(|text_error| {
+                // A text-layer failure must not hide the OCR root cause. The
+                // fallback must not consult the process-wide switch either, or
+                // it would run OCR a second time.
+                crate::formats::pdf::to_markdown_text_only(bytes).map_err(|text_error| {
                     ConvertError::Unsupported(format!(
                         "local OCR pipeline failed ({ocr_error}); \
                          text-only extraction failed ({text_error})"
@@ -33,7 +36,7 @@ pub fn to_markdown(
                 })
             }
         },
-        (Format::Pdf, None) => crate::formats::pdf::to_markdown(bytes),
+        (Format::Pdf, None) => crate::formats::pdf::to_markdown_text_only(bytes),
         (Format::Ofd, Some(options)) => {
             match crate::ocr::ofd::to_markdown_bytes(bytes, options) {
                 Ok(markdown) => Ok(markdown),

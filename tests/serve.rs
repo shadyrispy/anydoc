@@ -12,12 +12,20 @@ use std::time::{Duration, Instant};
 use common::{PNG_4X4, TempDir};
 use serde_json::{Value, json};
 
+use common::inline_image_pdf;
 /// A running `anydoc --serve`, with a background stdout reader so a missing
 /// response cannot hang the test forever.
 struct Serve {
     child: Child,
     stdin: Option<ChildStdin>,
     responses: Receiver<String>,
+    stderr: Option<StderrCapture>,
+}
+
+/// Lines the server wrote to stderr, once the process has exited.
+struct StderrCapture {
+    lines: std::sync::Arc<std::sync::Mutex<Vec<String>>>,
+    reader: std::thread::JoinHandle<()>,
 }
 
 impl Serve {
@@ -26,19 +34,45 @@ impl Serve {
     }
 
     fn spawn_with(envs: &[(&str, &str)], args: &[&str]) -> Self {
+        Self::spawn_inner(envs, args, false)
+    }
+
+    /// Like [`Serve::spawn_with`], but pipes stderr instead of inheriting it so
+    /// a test can assert what the server did or did not log.
+    fn spawn_capturing_stderr(envs: &[(&str, &str)], args: &[&str]) -> Self {
+        Self::spawn_inner(envs, args, true)
+    }
+
+    fn spawn_inner(envs: &[(&str, &str)], args: &[&str], capture_stderr: bool) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_anydoc"));
         command
             .arg("--serve")
             .args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::inherit());
+            .stderr(if capture_stderr { Stdio::piped() } else { Stdio::inherit() });
         for (name, value) in envs {
             command.env(name, value);
         }
         let mut child = command.spawn().expect("spawn anydoc --serve");
         let stdin = child.stdin.take().expect("serve stdin");
         let stdout = child.stdout.take().expect("serve stdout");
+        let stderr = if capture_stderr {
+            let pipe = child.stderr.take().expect("serve stderr");
+            let lines = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let sink = std::sync::Arc::clone(&lines);
+            let reader = std::thread::spawn(move || {
+                for line in BufReader::new(pipe).lines() {
+                    let Ok(line) = line else {
+                        break;
+                    };
+                    sink.lock().expect("stderr sink").push(line);
+                }
+            });
+            Some(StderrCapture { lines, reader })
+        } else {
+            None
+        };
         let (sender, responses) = mpsc::channel();
         std::thread::spawn(move || {
             for line in BufReader::new(stdout).lines() {
@@ -50,7 +84,7 @@ impl Serve {
                 }
             }
         });
-        Self { child, stdin: Some(stdin), responses }
+        Self { child, stdin: Some(stdin), responses, stderr }
     }
 
     fn send(&mut self, request: Value) {
@@ -92,6 +126,25 @@ impl Serve {
 
     /// Closes stdin (EOF) and waits for a clean exit.
     fn finish(mut self) -> std::process::ExitStatus {
+        self.wait_for_exit()
+    }
+
+    /// Like [`Serve::finish`], but also returns everything logged to stderr.
+    /// Only valid on a server started with [`Serve::spawn_capturing_stderr`].
+    fn finish_capturing_stderr(mut self) -> (std::process::ExitStatus, String) {
+        let status = self.wait_for_exit();
+        let stderr = match self.stderr.take() {
+            Some(capture) => {
+                capture.reader.join().expect("join stderr reader");
+                let lines = capture.lines.lock().expect("stderr sink");
+                lines.join("\n")
+            }
+            None => String::new(),
+        };
+        (status, stderr)
+    }
+
+    fn wait_for_exit(&mut self) -> std::process::ExitStatus {
         drop(self.stdin.take());
         let deadline = Instant::now() + Duration::from_secs(10);
         loop {
@@ -542,4 +595,218 @@ fn model_errors_are_per_request() {
     assert_eq!(good["id"], "good");
     assert_ne!(good["engine"].as_str(), Some("none"));
     assert!(serve.finish().success());
+}
+
+/// The PDF fixtures cover the three shapes the `text_only` promise names: a
+/// pure text layer, text plus a full-page image, and image-only pages.
+const TEXT_ONLY_PDFS: &[&str] = &["text.pdf", "handmade-mixed.pdf", "handmade-scanned.pdf"];
+
+/// A directory that cannot hold models, so OCR is guaranteed to be attempted
+/// and to fail on every machine.
+const MISSING_MODELS: &str = "/nonexistent/anydoc-serve-test-models";
+
+fn fixture_pdf(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("fixtures").join("pdf").join(name)
+}
+
+fn run_cli(args: &[&str], envs: &[(&str, &str)]) -> std::process::Output {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_anydoc"));
+    command.args(args);
+    for (name, value) in envs {
+        command.env(name, value);
+    }
+    command.output().expect("run anydoc")
+}
+
+#[test]
+fn text_only_pdf_never_initializes_ocr() {
+    let dir = TempDir::new("serve", "text-only-pdf-models");
+    let mut serve = Serve::spawn_capturing_stderr(&[], &[]);
+    for name in TEXT_ONLY_PDFS {
+        let id = name.trim_end_matches(".pdf");
+        let file = format!("{id}.md");
+        let output = dir.join(&file);
+        serve.send(json!({
+            "id": id,
+            "input": fixture_pdf(name),
+            "output": output,
+            "text_only": true,
+        }));
+        let response = serve.recv();
+        assert_eq!(response["id"], id);
+        assert!(response.get("engine").is_none(), "text-only request named an engine: {response}");
+        assert!(response.get("load_ms").is_none(), "text-only request loaded a model: {response}");
+        if *name == "text.pdf" {
+            assert_eq!(response["ok"].as_bool(), Some(true), "unexpected: {response}");
+            assert_eq!(code(&response), 0);
+            let markdown = std::fs::read_to_string(&output).expect("text-only output");
+            assert!(markdown.contains("Fixture Document"), "unexpected output: {markdown}");
+        } else {
+            // Image pages have no text layer to fall back on.
+            assert_eq!(response["ok"].as_bool(), Some(false), "unexpected: {response}");
+            assert_eq!(code(&response), 3, "image pages must ask for OCR: {response}");
+            assert!(!output.exists(), "a failed text-only request must not write output");
+        }
+    }
+    let (status, stderr) = serve.finish_capturing_stderr();
+    assert!(status.success(), "serve did not exit cleanly");
+    // Without pdfium/MNN the old code failed OCR and then fell back, so the
+    // output alone cannot tell the two behaviours apart: only the absence of
+    // these lines proves no engine was built and no pipeline was tried.
+    assert!(!stderr.contains("OCR engine"), "text-only PDF built an OCR engine:\n{stderr}");
+    assert!(
+        !stderr.contains("local OCR pipeline failed"),
+        "text-only PDF ran the OCR pipeline:\n{stderr}"
+    );
+}
+
+#[test]
+fn text_only_pdf_matches_the_text_only_cli() {
+    let dir = TempDir::new("serve", "text-only-pdf-cli");
+    let mut serve = Serve::spawn();
+    for name in TEXT_ONLY_PDFS {
+        let id = name.trim_end_matches(".pdf");
+        let input = fixture_pdf(name);
+        let file = format!("{id}.md");
+        let output = dir.join(&file);
+        serve.send(json!({
+            "id": id,
+            "input": input,
+            "output": output,
+            "text_only": true,
+        }));
+        let response = serve.recv();
+        assert_eq!(response["id"], id);
+
+        let cli = run_cli(&["--text-only", input.to_str().expect("utf-8 fixture path")], &[]);
+        if cli.status.success() {
+            assert_eq!(response["ok"].as_bool(), Some(true), "unexpected: {response}");
+            let served = std::fs::read(&output).expect("serve output");
+            assert_eq!(served, cli.stdout, "{name}: serve and `anydoc --text-only` disagree");
+        } else {
+            assert_eq!(response["ok"].as_bool(), Some(false), "unexpected: {response}");
+            let stderr = String::from_utf8(cli.stderr).expect("utf-8 CLI stderr");
+            let expected = stderr.strip_prefix("anydoc: ").expect("anydoc error prefix").trim_end();
+            assert_eq!(message(&response), expected, "{name}: different failure");
+            assert_eq!(Some(code(&response) as i32), cli.status.code(), "{name}: different code");
+            assert!(!output.exists(), "{name}: a failed text-only request wrote output");
+        }
+    }
+    assert!(serve.finish().success(), "serve did not exit cleanly");
+}
+
+#[test]
+fn pdf_without_text_only_still_runs_the_ocr_pipeline() {
+    let dir = TempDir::new("serve", "pdf-ocr-on");
+    let text = fixture_pdf("text.pdf");
+    let mixed = fixture_pdf("handmade-mixed.pdf");
+    let mut serve = Serve::spawn_capturing_stderr(&[("ANYDOC_MODELS", MISSING_MODELS)], &[]);
+
+    // No `text_only`: the request keeps taking the OCR frontend, whose
+    // line-level assembly writes the text layer differently from
+    // pdf-inspector's own Markdown.
+    serve.send(json!({"id": "text", "input": text, "output": dir.join("text.md")}));
+    let response = serve.recv();
+    assert_eq!(response["ok"].as_bool(), Some(true), "unexpected: {response}");
+    let cli = run_cli(
+        &[text.to_str().expect("utf-8 fixture path")],
+        &[("ANYDOC_MODELS", MISSING_MODELS)],
+    );
+    assert!(
+        cli.status.success(),
+        "anydoc without --text-only failed: {}",
+        String::from_utf8_lossy(&cli.stderr)
+    );
+    let served = std::fs::read(dir.join("text.md")).expect("serve output");
+    assert_eq!(served, cli.stdout, "the OCR-on path is no longer the default");
+
+    // A scanned page still reaches the engine; with the models missing the
+    // request fails rather than quietly returning the text layer.
+    serve.send(json!({"id": "mixed", "input": mixed, "output": dir.join("mixed.md")}));
+    let response = serve.recv();
+    assert_eq!(response["ok"].as_bool(), Some(false), "unexpected: {response}");
+    assert!(message(&response).contains("local OCR pipeline failed"), "unexpected: {response}");
+    assert!(!dir.join("mixed.md").exists(), "a failed request must not write output");
+
+    let (status, stderr) = serve.finish_capturing_stderr();
+    assert!(status.success(), "serve did not exit cleanly");
+    assert!(stderr.contains("local OCR pipeline failed"), "OCR was never attempted:\n{stderr}");
+}
+
+#[test]
+fn text_only_pdf_survives_a_parser_panic() {
+    let dir = TempDir::new("serve", "text-only-pdf-panic");
+    let input = dir.join("panic.pdf");
+    std::fs::write(&input, inline_image_pdf(b"/G true")).expect("write panic fixture");
+    let output = dir.join("panic.md");
+
+    let mut serve = Serve::spawn();
+    serve.send(json!({"id": "panic", "input": input, "output": output, "text_only": true}));
+    let response = serve.recv();
+    assert_eq!(response["id"], "panic");
+    assert_eq!(response["ok"].as_bool(), Some(false), "unexpected: {response}");
+    assert_eq!(code(&response), 1, "a parser panic is a conversion error: {response}");
+    assert!(message(&response).contains("PDF parser panicked"), "unexpected: {response}");
+    assert!(!output.exists(), "a failed text-only request must not write output");
+
+    // The panic is confined to its request: the loop and the next conversion
+    // keep working.
+    serve.send(json!({
+        "id": "text",
+        "input": fixture_pdf("text.pdf"),
+        "output": dir.join("text.md"),
+        "text_only": true,
+    }));
+    let response = serve.recv();
+    assert_eq!(response["id"], "text");
+    assert_eq!(response["ok"].as_bool(), Some(true), "unexpected: {response}");
+    assert!(serve.finish().success(), "serve did not exit cleanly");
+
+    // The CLI takes the same text-only entry and must report the panic as an
+    // ordinary error instead of aborting (the pre-fix process exited 101).
+    let cli = run_cli(&["--text-only", input.to_str().expect("utf-8 fixture path")], &[]);
+    assert_eq!(
+        cli.status.code(),
+        Some(1),
+        "the text-only CLI did not turn the panic into an error: {}",
+        String::from_utf8_lossy(&cli.stderr)
+    );
+    assert!(String::from_utf8_lossy(&cli.stderr).contains("PDF parser panicked"));
+    assert!(cli.stdout.is_empty(), "a failed text-only run wrote output");
+}
+
+#[test]
+fn ocr_failure_falls_back_to_the_text_layer_once() {
+    let dir = TempDir::new("serve", "ocr-fallback-once");
+    let input = fixture_pdf("handmade-mixed.pdf");
+    let output = dir.join("mixed.md");
+
+    let mut serve = Serve::spawn_capturing_stderr(&[("ANYDOC_MODELS", MISSING_MODELS)], &[]);
+    serve.send(json!({"id": "mixed", "input": input, "output": output}));
+    let response = serve.recv();
+    let (status, stderr) = serve.finish_capturing_stderr();
+    assert!(status.success(), "serve did not exit cleanly");
+    assert_eq!(response["ok"].as_bool(), Some(false), "unexpected: {response}");
+    assert!(message(&response).contains("local OCR pipeline failed"), "unexpected: {response}");
+
+    // The fallback is the text layer, not a second OCR attempt.
+    let attempts = stderr
+        .lines()
+        .filter(|line| line.starts_with("anydoc WARN: local OCR pipeline failed"))
+        .count();
+    assert_eq!(attempts, 1, "the OCR fallback ran twice:\n{stderr}");
+
+    // The final result must be what `anydoc --text-only` produces: with the
+    // models missing that is no output at all, plus the text-layer diagnosis.
+    let cli = run_cli(&["--text-only", input.to_str().expect("utf-8 fixture path")], &[]);
+    assert!(!cli.status.success(), "text-only unexpectedly converted a scanned page");
+    assert!(cli.stdout.is_empty(), "text-only wrote output for a scanned page");
+    let served = std::fs::read(&output).unwrap_or_default();
+    assert_eq!(served, cli.stdout, "serve and `anydoc --text-only` disagree");
+    let cli_error = String::from_utf8(cli.stderr).expect("utf-8 CLI stderr");
+    let cli_error = cli_error.strip_prefix("anydoc: ").expect("anydoc error prefix").trim_end();
+    assert!(
+        message(&response).contains(&format!("({cli_error})")),
+        "the fallback lost the text-layer diagnosis: {response}"
+    );
 }
