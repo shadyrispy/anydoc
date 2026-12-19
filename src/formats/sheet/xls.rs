@@ -839,10 +839,10 @@ fn string_reader<'a>(segs: &'a [&'a [u8]], skip: usize) -> Option<SegReader<'a>>
 
 #[cfg(test)]
 mod tests {
+    use super::super::testutil::{first_table, texts};
     use super::*;
     use crate::model::CellSlot;
     use std::io::Write;
-    use super::super::testutil::{first_table, texts};
 
     fn rec(rec_type: u16, body: &[u8]) -> Vec<u8> {
         let mut out = rec_type.to_le_bytes().to_vec();
@@ -984,8 +984,6 @@ mod tests {
     fn one_sheet(records: Vec<u8>) -> Wb {
         Wb { xfs: vec![0], sheets: vec![("S", 0, records)], ..Wb::default() }
     }
-
-
 
     #[test]
     fn sst_string_split_mid_word_re_reads_the_flags_byte() {

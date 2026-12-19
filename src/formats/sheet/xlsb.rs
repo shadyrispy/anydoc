@@ -459,10 +459,10 @@ impl<'a> Fields<'a> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::testutil::{first_table, texts};
     use super::*;
     use crate::model::CellSlot;
     use std::io::Write;
-    use super::super::testutil::{first_table, texts};
 
     const PKG_RELS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
     const WS_REL: &str =
@@ -648,8 +648,6 @@ mod tests {
     fn one_sheet(body: Vec<u8>) -> Wb<'static> {
         Wb { sheets: vec![("S", 0, body)], ..Wb::default() }
     }
-
-
 
     #[test]
     fn record_framing_uses_seven_bit_groups() {
