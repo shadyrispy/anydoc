@@ -1228,10 +1228,7 @@ fn convert_one(
                 .map_err(|error| ConvertError::Unsupported(error.to_string()))?;
             return write_file(target, &markdown);
         }
-        return Err(ConvertError::Unsupported(format!(
-            "{}: image input needs OCR (text-only mode)",
-            input.display()
-        )));
+        return Err(ConvertError::NeedsOcr { pages: vec![1], page_count: 1 });
     }
 
     let bytes = std::fs::read(input)?;
@@ -1312,10 +1309,7 @@ pub(crate) fn convert_path(
             return ocr::image::to_markdown(path, options)
                 .map_err(|error| ConvertError::Unsupported(error.to_string()));
         }
-        return Err(ConvertError::Unsupported(format!(
-            "{}: image input needs OCR (text-only mode)",
-            path.display()
-        )));
+        return Err(ConvertError::NeedsOcr { pages: vec![1], page_count: 1 });
     }
 
     let bytes = std::fs::read(path)?;

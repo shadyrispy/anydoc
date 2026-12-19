@@ -283,6 +283,40 @@ fn text_only_flag_is_per_request() {
 
     assert!(serve.finish().success());
 }
+
+/// An image has no text layer, so `text_only` must report "needs OCR" with the
+/// same `code:3`/exit-code-3 contract as an image-only PDF.
+#[test]
+fn text_only_image_reports_needs_ocr() {
+    let dir = TempDir::new("serve", "text-only-image-code");
+    let png = dir.join("page.png");
+    std::fs::write(&png, PNG_4X4).unwrap();
+
+    let mut serve = Serve::spawn();
+    serve.send(json!({
+        "id": "img",
+        "input": png,
+        "output": dir.join("page.md"),
+        "text_only": true,
+    }));
+    let response = serve.recv();
+    assert_eq!(response["ok"].as_bool(), Some(false), "unexpected: {response}");
+    assert_eq!(code(&response), 3, "text-only image must ask for OCR: {response}");
+    assert_eq!(message(&response), "page 1 of 1 needs OCR");
+    assert!(response.get("engine").is_none(), "text-only image named an engine: {response}");
+    assert!(response.get("load_ms").is_none(), "text-only image loaded a model: {response}");
+    assert!(serve.finish().success());
+
+    // The CLI writes the same message and exit code.
+    let cli = run_cli(&["--text-only", png.to_str().expect("utf-8 fixture path")], &[]);
+    assert_eq!(
+        cli.status.code(),
+        Some(3),
+        "unexpected CLI exit: {}",
+        String::from_utf8_lossy(&cli.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&cli.stderr).trim_end(), "anydoc: page 1 of 1 needs OCR");
+}
 // ---------------------------------------------------------------------------
 // Protocol v2: hello handshake, raw RGB frames, and the concurrent page pool.
 // ---------------------------------------------------------------------------
