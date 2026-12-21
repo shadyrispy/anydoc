@@ -487,6 +487,14 @@ fn is_block_break(
     if trailing_hyphen(&prev.text).is_some() {
         return false;
     }
+    // A short section label ends its block even when the next line is
+    // first-line indented: the label sits at the body margin while the
+    // paragraph under it starts with a 2-em indent, so the equal-x0 rules
+    // below would keep them together and the heading would glue to the body.
+    // ("十二、表格与段落边界表格页的…" on the image/OCR path.)
+    if heading_line {
+        return true;
+    }
     // Indent jump to the right starts a new paragraph/subdivision — unless
     // the previous line is mid-sentence (hanging-indent continuations, e.g.
     // TOC entries, indent their wrapped lines to the right).
@@ -675,6 +683,28 @@ fn is_cjk(text: &str) -> bool {
     })
 }
 
+/// A Chinese-numeral label with the ideographic comma: "一、…", "十一、…".
+/// Only the numeral run and its separator are inspected; the caller decides
+/// whether the whole line is a heading by its length.
+fn cjk_numbered_label(text: &str) -> bool {
+    let t = text.trim_start();
+    let mut chars = t.chars();
+    let mut numerals = 0usize;
+    loop {
+        match chars.next() {
+            Some('一' | '二' | '三' | '四' | '五' | '六' | '七' | '八' | '九' | '十' | '百') =>
+            {
+                numerals += 1;
+                if numerals > 3 {
+                    return false;
+                }
+            }
+            Some('、' | '．' | '.') => return numerals > 0,
+            _ => return false,
+        }
+    }
+}
+
 /// Heading-like line: clause numbers ("4.2 …", "3 …"), chapter/annex forms.
 /// A plain 4-digit year at line start ("2024 年 …") is not a heading, so
 /// dot-less numbers are limited to two digits.
@@ -693,6 +723,19 @@ fn is_heading_like(text: &str) -> bool {
         if t.starts_with(prefix) && t.chars().count() >= 4 {
             return true;
         }
+    }
+    // Chinese-numbered section label ("九、段落与行合并示例",
+    // "十五、旋转页的边界检查"). Same shape as the Arabic forms below; the
+    // paragraph-break caller additionally requires the line to be short so a
+    // full-measure clause line is not cut. Multi-character numerals ("十一")
+    // are common in the middle of a document and were previously missed.
+    // A sentence that merely starts with a numeral-plus-comma ("一、二线城市
+    // 用户的投诉。") ends in sentence punctuation and stays body text.
+    if cjk_numbered_label(t)
+        && t.chars().count() <= 30
+        && !t.ends_with(&['。', '！', '？', '；', '，'][..])
+    {
+        return true;
     }
     // "4.2 标题" / "4.2.1 标题" / "3 标题"（数字部分后必须有空白）
     let mut i = 0;
@@ -832,11 +875,20 @@ fn starts_list_item(text: &str) -> bool {
         let rest: String = chars.take(2).collect();
         return rest.starts_with(')') || rest.starts_with('.');
     }
-    // 一、 二、 十一、 (Chinese subdivision numbering)
+    // 一、 二、 十一、 (Chinese subdivision numbering). The numeral can be
+    // more than one character ("十一"), so consume the whole run before
+    // looking for the separator; peeking two characters missed "十二、",
+    // "十五、" and glued those labels to the body line below them.
     if matches!(first, '一' | '二' | '三' | '四' | '五' | '六' | '七' | '八' | '九' | '十' | '百')
     {
-        let rest: String = chars.take(2).collect();
-        return rest.starts_with('、') || rest.starts_with('．') || rest.starts_with('.');
+        let mut next = chars.next();
+        while matches!(
+            next,
+            Some('一' | '二' | '三' | '四' | '五' | '六' | '七' | '八' | '九' | '十' | '百')
+        ) {
+            next = chars.next();
+        }
+        return matches!(next, Some('、' | '．' | '.'));
     }
     if matches!(first, '（' | '(') {
         let rest: String = chars.take(4).collect();
@@ -1165,6 +1217,25 @@ mod tests {
         assert!(is_heading_like("附录 A 资料性附录"));
         assert!(!is_heading_like("2024年5月18日发布"));
         assert!(!is_heading_like("本标准适用于各类组织。"));
+    }
+
+    #[test]
+    fn chinese_numbered_label_is_a_heading() {
+        // Single- and multi-character numerals both open a section; the
+        // multi-character forms used to be missed because only the next two
+        // characters were inspected.
+        assert!(is_heading_like("九、段落与行合并示例"));
+        assert!(is_heading_like("十一、表格前说明"));
+        assert!(is_heading_like("十二、表格与段落边界"));
+        assert!(is_heading_like("十五、旋转页的边界检查"));
+        assert!(is_heading_like("十九、表格后的说明"));
+        assert!(!is_heading_like("一二线城市用户的投诉。"));
+        // A sentence that only happens to start with "一、" is body text.
+        assert!(!is_heading_like("一、二线城市用户的投诉。"));
+        assert!(!is_heading_like("十二表格"));
+        assert!(starts_list_item("十一、表格前说明"));
+        assert!(starts_list_item("十九、表格后的说明"));
+        assert!(!starts_list_item("十一个人的队伍"));
     }
 
     #[test]

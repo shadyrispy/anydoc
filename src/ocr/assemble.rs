@@ -1615,6 +1615,56 @@ mod tests {
     }
 
     #[test]
+    fn directory_batch_page_matches_single_page() {
+        // The directory branch (`assemble_with`) and the single-file branch
+        // (`assemble_page`) must produce the same Markdown for the same page:
+        // same furniture/folio removal, same paragraph flow, same punctuation
+        // normalization. A one-page document is the common case for a batch
+        // directory that holds a single capture.
+        let lines = vec![
+            line("GJB 9001C-2017", 100.0, 20.0, 300.0, 34.0),
+            line("第一段正文，用来检查目录和单页输出一致。", 60.0, 100.0, 540.0, 116.0),
+            line("第二段正文，标点 和 空格 都应归一化。", 60.0, 120.0, 540.0, 136.0),
+            line("1", 280.0, 760.0, 300.0, 774.0),
+        ];
+        let single = assemble_page(lines.clone(), 600.0, 800.0, true);
+        let batch = assemble_with(&[page(1, lines)], true);
+        assert_eq!(batch.len(), 1);
+        assert_eq!(batch[0].0, 1);
+        assert_eq!(batch[0].1.trim(), single.trim());
+        assert!(!single.contains("GJB 9001C-2017"), "running head kept: {single}");
+    }
+
+    #[test]
+    fn punctuation_and_spacing_normalization_is_shared() {
+        let lines = vec![
+            line("第一行;这里有  重复空格", 60.0, 100.0, 540.0, 116.0),
+            line("第二行,半角逗号;半角分号", 60.0, 120.0, 540.0, 136.0),
+        ];
+        let single = assemble_page(lines.clone(), 600.0, 800.0, true);
+        let batch = assemble_with(&[page(1, lines)], true);
+        assert_eq!(single.trim(), batch[0].1.trim());
+        assert!(!single.contains("  "), "spaces must collapse: {single:?}");
+        assert!(!single.contains(';'), "half-width ; beside CJK becomes ；: {single:?}");
+        assert!(!single.contains(','), "half-width , beside CJK becomes ，: {single:?}");
+    }
+
+    #[test]
+    fn directory_assembly_keeps_every_page_in_order() {
+        let pages = vec![
+            page(1, vec![line("第一页正文。", 60.0, 100.0, 540.0, 116.0)]),
+            page(2, Vec::new()),
+            page(3, vec![line("第三页正文。", 60.0, 100.0, 540.0, 116.0)]),
+        ];
+        let out = assemble_with(&pages, true);
+        let numbers: Vec<u32> = out.iter().map(|(number, _)| *number).collect();
+        assert_eq!(numbers, vec![1, 2, 3], "one entry per page, in input order");
+        assert_eq!(out[1].1, "", "an empty page stays present and empty");
+        let joined = join_pages(out);
+        assert_eq!(joined.matches("正文。").count(), 2, "no page duplicated: {joined}");
+    }
+
+    #[test]
     fn text_layer_font_size_reaches_the_layout() {
         // A 18-pt title above 9-pt body text at the same x: the size break
         // must separate the blocks. Recognition lines carry no size and fall

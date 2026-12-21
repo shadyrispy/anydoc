@@ -1388,6 +1388,16 @@ fn contextual(path: &Path, error: ConvertError) -> ConvertError {
     }
 }
 
+/// Per-page Markdown gets the same single trailing newline the single-file
+/// path produces (`assemble_page` → `join_pages`), so the bytes of a page do
+/// not depend on whether it was converted alone or inside a batch.
+fn page_markdown(mut markdown: String) -> String {
+    if !markdown.is_empty() && !markdown.ends_with('\n') {
+        markdown.push('\n');
+    }
+    markdown
+}
+
 /// OCRs every page capture and writes one Markdown file per input.
 fn run_image_batch(
     files: &[PathBuf],
@@ -1419,6 +1429,10 @@ fn run_image_batch(
         let relative = file.strip_prefix(input).unwrap_or(file);
         let mut target = out_root.join(relative);
         target.set_extension("md");
+        // One page must look the same whether it was converted alone (the
+        // single-file path ends with a newline via `assemble_page`) or as part
+        // of a directory batch, so give every non-empty page that newline.
+        let markdown = page_markdown(markdown);
         // 与 run_dir 一致：一页写失败不吞掉后面的页，最后统一报第一处错误。
         if let Err(error) = write_file(&target, &markdown)
             && first_error.is_none()
@@ -1598,6 +1612,13 @@ mod tests {
         names.sort();
         assert_eq!(names, vec!["page-1.png", "sub/page-2.png"]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn page_markdown_ends_like_a_single_file() {
+        assert_eq!(page_markdown("正文".to_string()), "正文\n");
+        assert_eq!(page_markdown("正文\n".to_string()), "正文\n");
+        assert_eq!(page_markdown(String::new()), "");
     }
 
     #[test]
