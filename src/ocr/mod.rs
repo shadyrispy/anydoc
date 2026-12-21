@@ -66,6 +66,33 @@ pub fn recognize_page_upright(
     Ok((turned_width, turned_height, lines))
 }
 
+/// [`recognize_page_upright`] with stage timings from the final recognition.
+///
+/// Asking for timings must not change the reading orientation: the serve
+/// frontend uses this branch whenever a request sets `timings`, and a rotated
+/// screenshot has to be turned and recognized again exactly as in the plain
+/// path.
+pub fn recognize_page_upright_timed(
+    engine: &dyn crate::ocr::engine::LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+) -> Result<(u32, u32, Vec<OcrLine>, StageTimings), OcrError> {
+    let (mut lines, first_timings) = engine.recognize_rgb_timed(width, height, rgb)?;
+    let Some(turn) = assemble::page_turn(&lines) else {
+        recover_uncovered_rows(engine, width, height, rgb, &mut lines)?;
+        return Ok((width, height, lines, first_timings));
+    };
+    log::info!("orientation: page turn {turn:?}");
+    let (turned_width, turned_height, turned) = turn_rgb(width, height, rgb, turn);
+    let (mut lines, timings) = engine.recognize_rgb_timed(turned_width, turned_height, &turned)?;
+    log::info!(
+        "orientation: recognized {width}x{height} page upright as {turned_width}x{turned_height}"
+    );
+    recover_uncovered_rows(engine, turned_width, turned_height, &turned, &mut lines)?;
+    Ok((turned_width, turned_height, lines, StageTimings::merged(first_timings, timings)))
+}
+
 /// Re-recognizes dark text rows that the page-level detection missed.
 ///
 /// qppocr scales a 300 dpi page down for detection (960 px on the balanced

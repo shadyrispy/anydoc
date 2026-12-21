@@ -93,7 +93,7 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
     // 水印行不输出，但保留下来参与版面判定：它们跨过双栏表单的栏缝，
     // 删掉后再分类会把“行带表单”误判成“双栏按列”（item 88 F1）。
     let mut hidden: Vec<Vec<OcrLine>> = vec![Vec::new(); pages.len()];
-    let normalized: Vec<Vec<OcrLine>> = pages
+    let mut normalized: Vec<Vec<OcrLine>> = pages
         .iter()
         .enumerate()
         .map(|(index, page)| {
@@ -139,6 +139,31 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
             .collect();
     }
 
+    // 版式分类要看到被隐藏的水印行，否则删水印会改变“表单/双栏”判定。
+    let shapes: Vec<Vec<OcrLine>> = normalized
+        .iter()
+        .zip(&hidden)
+        .map(|(lines, hidden)| lines.iter().chain(hidden).cloned().collect())
+        .collect();
+    let gutters = pages
+        .iter()
+        .zip(&shapes)
+        .filter(|(page, lines)| text_layout::column_split(lines, page.width, page.height).is_some())
+        .count();
+    let form_mode = gutters * 2 >= pages.len();
+
+    // Prose pages get recognition table rows rebuilt before layout. The form
+    // frontend lays cells out itself and must keep them separate, but the
+    // prose frontend has no row band model: a recognition table would
+    // otherwise emit one paragraph per cell.
+    if !form_mode {
+        for lines in &mut normalized {
+            if table_like_page(lines) {
+                *lines = merge_ocr_rows(std::mem::take(lines));
+            }
+        }
+    }
+
     let median_height = median_line_height(&normalized);
     let runs: Vec<PageRuns> = pages
         .iter()
@@ -171,18 +196,6 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
             pages.len()
         );
     }
-    // 版式分类要看到被隐藏的水印行，否则删水印会改变“表单/双栏”判定。
-    let shapes: Vec<Vec<OcrLine>> = normalized
-        .iter()
-        .zip(&hidden)
-        .map(|(lines, hidden)| lines.iter().chain(hidden).cloned().collect())
-        .collect();
-    let gutters = pages
-        .iter()
-        .zip(&shapes)
-        .filter(|(page, lines)| text_layout::column_split(lines, page.width, page.height).is_some())
-        .count();
-    let form_mode = gutters * 2 >= pages.len();
 
     if form_mode {
         assemble_form(&pages, &normalized, &hidden, &layout)
@@ -1243,6 +1256,8 @@ pub(crate) fn group_runs(lines: &[OcrLine]) -> Vec<Vec<usize>> {
     // several cells. A prose page has one run per line (plus a heading split
     // into "第X条" + text), so its repeated x positions are indents, not
     // column boundaries; applying the rule there splits paragraphs.
+    // Recognition lines are singleton slots (`groupable` is text-layer only),
+    // so this never splits OCR table cells.
     let multi_run_rows = slots.iter().filter(|slot| slot.3.len() >= 2).count();
     let use_edges = multi_run_rows * 2 >= slots.len().max(1);
     let mut out = Vec::with_capacity(boxes.len());
@@ -1283,6 +1298,81 @@ pub(crate) fn group_runs(lines: &[OcrLine]) -> Vec<Vec<usize>> {
         if !segment.is_empty() {
             out.push(segment);
         }
+    }
+    out
+}
+
+/// True when a page's recognition lines look like a table: several baselines
+/// each holding two or more separate cells, and cell lines making up at least
+/// half of the page's recognition lines. A prose page has one run per line
+/// and is left alone.
+fn table_like_page(lines: &[OcrLine]) -> bool {
+    let ocr: Vec<usize> = lines
+        .iter()
+        .enumerate()
+        .filter(|(_, line)| {
+            line.source == crate::layout::TextSource::Ocr && !line.text.trim().is_empty()
+        })
+        .map(|(index, _)| index)
+        .collect();
+    if ocr.len() < 4 {
+        return false;
+    }
+    let boxes: Vec<RunBox> = lines.iter().map(RunBox::new).collect();
+    let mut groups: Vec<(f32, f32, usize)> = Vec::new();
+    for &index in &ocr {
+        let run = &boxes[index];
+        match groups.iter_mut().find(|(baseline, tolerance, _)| {
+            (run.baseline() - *baseline).abs() <= tolerance.min(run.tolerance()).max(1.0)
+        }) {
+            Some((_, _, count)) => *count += 1,
+            None => groups.push((run.baseline(), run.tolerance(), 1)),
+        }
+    }
+    let multi = groups.iter().filter(|(_, _, count)| *count >= 2).count();
+    let cells: usize = groups.iter().filter(|(_, _, count)| *count >= 2).map(|g| g.2).sum();
+    // Table rows dominate the recognition lines even when the page also has a
+    // heading, a note and a closing paragraph: count cell lines, not groups.
+    multi >= 3 && cells * 2 >= ocr.len()
+}
+
+/// Prose path: rebuild one visual row line from recognition cells that share
+/// a baseline. Recognition returns a table cell per line, and unlike a text
+/// layer those lines are singleton layout runs, so without this every cell
+/// becomes a paragraph of its own. Cells join with the same spacing rules as
+/// any other visual line; text-layer lines pass through untouched.
+fn merge_ocr_rows(lines: Vec<OcrLine>) -> Vec<OcrLine> {
+    let boxes: Vec<RunBox> = lines.iter().map(RunBox::new).collect();
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    let mut passthrough: Vec<usize> = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        if line.source != crate::layout::TextSource::Ocr {
+            passthrough.push(index);
+            continue;
+        }
+        let run = &boxes[index];
+        match groups.iter_mut().find(|group| {
+            let first = &boxes[group[0]];
+            (run.baseline() - first.baseline()).abs()
+                <= first.tolerance().min(run.tolerance()).max(1.0)
+        }) {
+            Some(group) => group.push(index),
+            None => groups.push(vec![index]),
+        }
+    }
+    let mut out = Vec::with_capacity(lines.len());
+    for mut group in groups {
+        group.sort_by(|a, b| {
+            boxes[*a].start().partial_cmp(&boxes[*b].start()).unwrap_or(std::cmp::Ordering::Equal)
+        });
+        if group.len() == 1 {
+            out.push(lines[group[0]].clone());
+        } else {
+            out.push(merge_segment(&lines, &group));
+        }
+    }
+    for index in passthrough {
+        out.push(lines[index].clone());
     }
     out
 }
@@ -1877,6 +1967,48 @@ mod tests {
         lines.push(rotated_line("内部资料", 300.0, 400.0, 220.0, 48.0, 45.0));
         let markdown = assemble_page(lines, 600.0, 800.0, false);
         assert!(markdown.contains("内部资料"), "--keep-furniture must keep it: {markdown}");
+    }
+
+    #[test]
+    fn recognition_table_cells_do_not_become_one_paragraph_each() {
+        // qppocr returns one line per cell. Without rebuilding the visual row
+        // the prose layout emits each cell as its own paragraph, so the table
+        // loses its rows even though every cell was recognized.
+        let mut lines = vec![
+            line("十八、横版表格", 60.0, 80.0, 240.0, 100.0),
+            line("下表为横版表格，包含5列6行数据。", 60.0, 120.0, 540.0, 136.0),
+        ];
+        let x = [(60.0, 90.0), (160.0, 210.0), (300.0, 340.0), (420.0, 480.0), (520.0, 560.0)];
+        let rows = [
+            ["序号", "项目", "数量", "单价（元）", "备注"],
+            ["1", "文档扫描", "120", "0.50", "文字型"],
+            ["2", "图片识别", "86", "1.20", "OCR"],
+        ];
+        for (row_index, row) in rows.iter().enumerate() {
+            let top = 200.0 + row_index as f32 * 40.0;
+            for (cell, (x0, x1)) in row.iter().zip(x) {
+                lines.push(line(cell, x0, top, x1, top + 16.0));
+            }
+        }
+        let markdown = assemble_page(lines.clone(), 600.0, 800.0, true);
+        assert!(table_like_page(&lines), "table detection missed the cell rows");
+        let merged = merge_ocr_rows(lines);
+        assert!(
+            merged.iter().any(|line| line.text.starts_with("序号 项目 数量")),
+            "row merge did not rebuild the header line: {merged:?}"
+        );
+        let rows: Vec<String> = markdown
+            .lines()
+            .map(|row| row.split_whitespace().collect::<Vec<_>>().join(" "))
+            .collect();
+        assert!(
+            rows.iter().any(|row| row.contains("序号 项目 数量 单价（元） 备注")),
+            "header row was split into cell paragraphs: {markdown}"
+        );
+        assert!(
+            rows.iter().any(|row| row.contains("1 文档扫描 120 0.50 文字型")),
+            "data row was split into cell paragraphs: {markdown}"
+        );
     }
 }
 

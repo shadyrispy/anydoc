@@ -986,14 +986,20 @@ fn recognize_page(
     let recognize_started = Instant::now();
     let (mut width, mut height) = (request.width, request.height);
     let (mut lines, mut timings) = if params.timings {
-        let (lines, timings) = engine
-            .recognize_rgb_timed(request.width, request.height, pixels)
-            .map_err(|error| PageFailure {
-                code: ocr_code(&error),
-                message: error.to_string(),
-                load_ms,
-                engine: identity.clone(),
-            })?;
+        let (w, h, lines, timings) = anydoc::ocr::recognize_page_upright_timed(
+            engine.as_ref(),
+            request.width,
+            request.height,
+            pixels,
+        )
+        .map_err(|error| PageFailure {
+            code: ocr_code(&error),
+            message: error.to_string(),
+            load_ms,
+            engine: identity.clone(),
+        })?;
+        width = w;
+        height = h;
         (lines, Some(timings))
     } else {
         // A screenshot of a rotated page arrives with sideways glyphs. Turn

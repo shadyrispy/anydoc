@@ -76,6 +76,30 @@ impl StageTimings {
         self
     }
 
+    /// Adds the two engine calls of an orientation retry into one entry.
+    ///
+    /// The upright path recognizes once in the source orientation and then
+    /// again after turning the pixels; reporting only the second call would
+    /// hide the first from `ocr`, so the stages and wall time are summed.
+    pub fn merged(first: Self, second: Self) -> Self {
+        fn add(a: Option<f64>, b: Option<f64>) -> Option<f64> {
+            match (a, b) {
+                (Some(a), Some(b)) => Some(round(a + b)),
+                (Some(a), None) => Some(a),
+                (None, b) => b,
+            }
+        }
+        let ocr_ms = round(first.ocr_ms + second.ocr_ms);
+        Self {
+            preprocess_ms: add(first.preprocess_ms, second.preprocess_ms),
+            det_ms: add(first.det_ms, second.det_ms),
+            rec_ms: add(first.rec_ms, second.rec_ms),
+            post_ms: 0.0,
+            ocr_ms,
+            total_ms: ocr_ms,
+        }
+    }
+
     /// One-line summary for `--timing` logs.
     pub fn describe(&self) -> String {
         format!(
@@ -109,6 +133,25 @@ fn stage(value: Option<f64>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn merged_timings_add_both_orientation_passes() {
+        let first = StageTimings {
+            preprocess_ms: Some(10.0),
+            det_ms: Some(20.0),
+            rec_ms: Some(30.0),
+            post_ms: 0.0,
+            ocr_ms: 60.0,
+            total_ms: 60.0,
+        };
+        let second = StageTimings { ocr_ms: 70.0, det_ms: Some(25.0), ..first };
+        let merged = StageTimings::merged(first, second);
+        assert_eq!(merged.preprocess_ms, Some(20.0));
+        assert_eq!(merged.det_ms, Some(45.0));
+        assert_eq!(merged.rec_ms, Some(60.0));
+        assert_eq!(merged.ocr_ms, 130.0);
+        assert_eq!(merged.total_ms, 130.0);
+    }
 
     fn qppocr_timings() -> qppocr::Timings {
         qppocr::Timings {
