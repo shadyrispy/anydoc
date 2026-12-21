@@ -31,6 +31,25 @@ const MIN_MIDTONE: f64 = 0.002;
 const MAX_MIDTONE: f64 = 0.25;
 /// Dark share below which a page is blank.
 const MIN_DARK: f64 = 0.005;
+/// Share of mid-tone ink above which binarization would erase the page.
+///
+/// The threshold only helps when the page has solid ink to keep. Small type
+/// captured at low resolution (594×1252 synthetic calibration pages, phone
+/// screenshots) is almost entirely anti-aliased mid-tone: only the stroke
+/// cores fall below 140, so binarizing shreds the glyphs into specks and the
+/// recognizer returns garbage. A watermark page still has solid black body
+/// text and dense table fills, so mid-tone is a minority of its ink (0.24–0.41
+/// on the watermark batch) even when a thin table page reaches 0.85; the
+/// low-resolution calibration page is 0.93.
+const MAX_MIDTONE_SHARE_OF_INK: f64 = 0.70;
+/// Long edge below which a capture is low resolution.
+///
+/// At 150–200 dpi type is a couple of anti-aliased pixels tall, so the
+/// threshold destroys it. At 300 dpi (the PDF render, the batch fixtures at
+/// 3509×2480) glyph strokes are several pixels thick and survive. Restrict the
+/// mid-tone guard to small pages so dense table and watermark pages keep their
+/// cleanup.
+const MIN_LONG_EDGE_FOR_BINARIZATION: u32 = 1600;
 
 fn luminance(r: u8, g: u8, b: u8) -> u8 {
     ((r as u32 * 299 + g as u32 * 587 + b as u32 * 114) / 1000) as u8
@@ -74,6 +93,20 @@ pub fn clean_for_ocr(width: u32, height: u32, rgb: &[u8]) -> Option<Vec<u8>> {
         || midtone > MAX_MIDTONE
         || dark < MIN_DARK
     {
+        return None;
+    }
+    // Binarization protects body ink only if enough of it is already dark.
+    // On a low-resolution capture nearly all ink is anti-aliased mid-tone, so
+    // thresholding keeps just the stroke cores and destroys the glyphs; the
+    // original pixels are the better input there.
+    let ink = midtone + dark;
+    let low_resolution = width.max(height) < MIN_LONG_EDGE_FOR_BINARIZATION;
+    if low_resolution && ink > 0.0 && midtone / ink > MAX_MIDTONE_SHARE_OF_INK {
+        log::info!(
+            "preprocess: skipped binarization on {width}x{height} page \
+             (low resolution, midtone {:.0}% of ink)",
+            midtone / ink * 100.0
+        );
         return None;
     }
 
@@ -219,6 +252,60 @@ mod tests {
         rgb[i..i + 3].copy_from_slice(&[199, 199, 199]);
         let cleaned = clean_for_ocr(40, 20, &rgb).expect("dark watermark is still a document");
         assert_eq!(pixel(&cleaned, 24, 8), (255, 255, 255));
+    }
+
+    #[test]
+    fn low_resolution_antialiased_text_is_left_alone() {
+        // A clean small page whose glyphs are mostly anti-aliased mid-tone,
+        // like the 594×1252 calibration capture: binarizing at 140 would keep
+        // only the stroke cores and shred the text into specks.
+        let mut rgb = page(255, &[]);
+        for &(x, y) in &[(0usize, 0usize), (8, 4), (16, 8), (24, 12)] {
+            let i = (y * 40 + x) * 3;
+            rgb[i..i + 3].copy_from_slice(&[0, 0, 0]);
+        }
+        for &(x, y) in &[
+            (0usize, 4usize),
+            (4, 8),
+            (8, 12),
+            (12, 16),
+            (16, 0),
+            (20, 4),
+            (24, 8),
+            (28, 12),
+            (32, 16),
+            (36, 0),
+            (36, 4),
+        ] {
+            let i = (y * 40 + x) * 3;
+            rgb[i..i + 3].copy_from_slice(&[185, 185, 185]);
+        }
+        assert!(
+            clean_for_ocr(40, 20, &rgb).is_none(),
+            "mid-tone-dominated ink must not be binarized"
+        );
+    }
+
+    #[test]
+    fn high_resolution_midtone_heavy_pages_are_still_binarized() {
+        // The same ink statistics at 300 dpi size (dense table page with a
+        // watermark): glyph strokes are thick, so cleanup must still run.
+        let (w, h) = (2000usize, 40usize);
+        let mut rgb = vec![255u8; w * h * 3];
+        let mut put = |x: usize, y: usize, value: u8| {
+            let i = (y * w + x) * 3;
+            rgb[i..i + 3].copy_from_slice(&[value, value, value]);
+        };
+        for k in 0..30 {
+            put((k * 4) % 400, 0, 0);
+        }
+        for k in 0..96 {
+            put(1200 + k * 4, 8, 185);
+        }
+        let cleaned =
+            clean_for_ocr(w as u32, h as u32, &rgb).expect("300 dpi pages keep watermark cleanup");
+        let i = (8 * w + 1200) * 3;
+        assert_eq!(&cleaned[i..i + 3], &[255, 255, 255], "watermark must become white");
     }
 
     #[test]
