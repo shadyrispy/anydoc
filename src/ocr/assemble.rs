@@ -17,7 +17,7 @@
 //! height is used instead. Dash variants are folded to `-` so the furniture key
 //! matches across pages.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use crate::layout::{self, PageRuns, TextRun};
 
@@ -88,6 +88,7 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
         })
         .collect();
     let pages: Vec<PageLines> = restore_page_directions(&pages);
+    let pages: Vec<PageLines> = drop_stray_vertical_glyphs(&pages);
     let watermarks = watermark_plan(&pages, strip_furniture);
     // 水印行不输出，但保留下来参与版面判定：它们跨过双栏表单的栏缝，
     // 删掉后再分类会把“行带表单”误判成“双栏按列”（item 88 F1）。
@@ -431,6 +432,50 @@ fn restore_page_directions(pages: &[PageLines]) -> Vec<PageLines> {
         .collect()
 }
 
+/// Drops single-character vertical glyphs on a horizontally-set page.
+///
+/// OCR of a diagonal watermark sometimes returns one stray upright glyph with
+/// a 90° box ("言", "只") inside an otherwise horizontal page. A genuine
+/// vertical line has more than one character; a lone one on a horizontal page
+/// is detection noise. Only applied when horizontal lines dominate.
+fn drop_stray_vertical_glyphs(pages: &[PageLines]) -> Vec<PageLines> {
+    pages
+        .iter()
+        .map(|page| {
+            let mut horizontal = 0usize;
+            let mut vertical = 0usize;
+            for line in &page.lines {
+                if line.text.trim().is_empty() {
+                    continue;
+                }
+                let skew = skew_degrees(line);
+                if skew <= AXIS_TOLERANCE_DEGREES {
+                    horizontal += 1;
+                } else if skew >= 90.0 - AXIS_TOLERANCE_DEGREES {
+                    vertical += 1;
+                }
+            }
+            if horizontal < 3 || horizontal * 10 < (horizontal + vertical) * 7 {
+                return page.clone();
+            }
+            let lines = page
+                .lines
+                .iter()
+                .filter(|line| {
+                    let chars = line.text.chars().filter(|c| !c.is_whitespace()).count();
+                    let single_cjk = chars == 1
+                        && line.text.chars().any(
+                            |c| matches!(c, '\u{3400}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}'),
+                        );
+                    !(single_cjk && skew_degrees(line) >= 90.0 - AXIS_TOLERANCE_DEGREES)
+                })
+                .cloned()
+                .collect();
+            PageLines { number: page.number, width: page.width, height: page.height, lines }
+        })
+        .collect()
+}
+
 /// Votes the page's reading direction from its axis-aligned lines.
 pub(crate) fn page_turn(lines: &[OcrLine]) -> Option<PageTurn> {
     let mut horizontal = 0usize;
@@ -507,7 +552,7 @@ fn watermark_plan(pages: &[PageLines], enabled: bool) -> Vec<Vec<bool>> {
         // come from the watermark and that sits on a removed watermark line
         // is cleaned up. A real table cell or folio is not made of watermark
         // characters, so it survives.
-        let mut watermark_chars: BTreeSet<char> = BTreeSet::new();
+        let mut watermark_chars: BTreeMap<char, usize> = BTreeMap::new();
         for (slot, line) in page.lines.iter().enumerate() {
             if line.text.trim().is_empty() || !is_diagonal_skew(skew_degrees(line)) {
                 continue;
@@ -515,8 +560,15 @@ fn watermark_plan(pages: &[PageLines], enabled: bool) -> Vec<Vec<bool>> {
             plan[index][slot] = true;
             stripped_on_page += 1;
             watermark_quads.push((line.quad, quad_thickness(&line.quad)));
-            watermark_chars.extend(line.text.chars().filter(|c| !c.is_whitespace()));
+            for c in line.text.chars().filter(|c| !c.is_whitespace()) {
+                *watermark_chars.entry(c).or_default() += 1;
+            }
         }
+        // The watermark phrase repeats across its lines; body characters that
+        // one detection box swallowed ("祝天版面还原") occur once and must not
+        // become part of the corpus, or the recovered body cell is deleted as
+        // a watermark fragment.
+        watermark_chars.retain(|_, count| *count >= 2);
         // 同一水印被 det 拆出来的低置信度短残片：它的 quad 角度可能已经失真
         // （实测 45° 水印的末字只剩 6°），但位置仍贴着已确认的水印字形。
         // 这是对已删除水印的清理，不是新的水印判据。
@@ -535,15 +587,26 @@ fn watermark_plan(pages: &[PageLines], enabled: bool) -> Vec<Vec<bool>> {
                         .text
                         .chars()
                         .filter(|c| !c.is_whitespace() && *c != '\u{3000}')
-                        .all(|c| watermark_chars.contains(&c));
-                if !faint && !from_watermark {
+                        .all(|c| watermark_chars.contains_key(&c));
+                // One or two glyphs, at least one from the watermark phrase:
+                // the detector split "祝今" off the watermark and read it as a
+                // near-horizontal box. Near a removed watermark line only.
+                let mostly_watermark = (1..=2).contains(&chars)
+                    && line.confidence < 0.98
+                    && line
+                        .text
+                        .chars()
+                        .filter(|c| !c.is_whitespace() && *c != '\u{3000}')
+                        .any(|c| watermark_chars.contains_key(&c));
+                if !faint && !from_watermark && !mostly_watermark {
                     continue;
                 }
                 let on_watermark = from_watermark || {
                     let center = quad_center(&line.quad);
-                    watermark_quads
-                        .iter()
-                        .any(|(quad, thickness)| distance_to_quad(center, quad) <= 1.5 * thickness)
+                    let reach = if mostly_watermark { 5.0 } else { 1.5 };
+                    watermark_quads.iter().any(|(quad, thickness)| {
+                        distance_to_quad(center, quad) <= reach * thickness
+                    })
                 };
                 if on_watermark {
                     plan[index][slot] = true;
@@ -1752,6 +1815,15 @@ mod tests {
         assert!(markdown.contains("竖排正文"));
         assert!(markdown.contains("轻微倾斜"));
         assert!(!markdown.contains("斜向水印"), "diagonal line kept: {markdown}");
+    }
+
+    #[test]
+    fn stray_vertical_glyph_dropped_on_a_horizontal_page() {
+        let mut lines = body_lines(4);
+        lines.push(rotated_line("言", 500.0, 200.0, 40.0, 16.0, 90.0));
+        let markdown = assemble_page(lines, 600.0, 800.0, true);
+        assert!(markdown.contains("正文第1行"));
+        assert!(!markdown.contains('言'), "stray vertical glyph kept: {markdown}");
     }
 
     #[test]

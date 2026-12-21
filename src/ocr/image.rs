@@ -15,9 +15,8 @@ use crate::ocr::{OcrError, OcrLine, OcrOptions};
 
 /// Converts one image file to Markdown.
 pub fn to_markdown(path: &Path, options: &OcrOptions) -> Result<String, OcrError> {
-    let (width, height) = dimensions(path)?;
     let engine = engine::engine_for(options)?;
-    render(engine.as_ref(), path, width, height, options)
+    render(engine.as_ref(), path, options)
 }
 
 /// Same as [`to_markdown`] but with a caller-provided engine.
@@ -26,8 +25,7 @@ pub fn to_markdown_with(
     path: &Path,
     options: &OcrOptions,
 ) -> Result<String, OcrError> {
-    let (width, height) = dimensions(path)?;
-    render(engine, path, width, height, options)
+    render(engine, path, options)
 }
 
 /// Recognizes one image and returns its pixel size with the lines.
@@ -36,55 +34,39 @@ pub fn lines_for(
     path: &Path,
     options: &OcrOptions,
 ) -> Result<(u32, u32, Vec<OcrLine>), OcrError> {
-    let (width, height) = dimensions(path)?;
     let bytes = std::fs::read(path)
         .map_err(|error| OcrError::Image(format!("{}: {error}", path.display())))?;
-    let lines = recognize_bytes(engine, &bytes, options, &path.display().to_string())?;
-    Ok((width, height, lines))
+    recognize_bytes(engine, &bytes, options, &path.display().to_string())
 }
 
-/// Reads the pixel dimensions from the image header without decoding it.
-fn dimensions(path: &Path) -> Result<(u32, u32), OcrError> {
-    qppocr::probe_dimensions(path)
-        .map_err(|error| OcrError::Image(format!("{}: {error}", path.display())))
-}
-
-/// Decodes `path`, recognizes it with `engine`, and lays the lines out.
-fn render(
-    engine: &dyn LocalOcr,
-    path: &Path,
-    width: u32,
-    height: u32,
-    options: &OcrOptions,
-) -> Result<String, OcrError> {
+/// Decodes `path`, recognizes it with `engine` (turning and recovering missed
+/// rows), and lays the lines out.
+fn render(engine: &dyn LocalOcr, path: &Path, options: &OcrOptions) -> Result<String, OcrError> {
     let bytes = std::fs::read(path)
         .map_err(|error| OcrError::Image(format!("{}: {error}", path.display())))?;
-    let lines = recognize_bytes(engine, &bytes, options, &path.display().to_string())?;
+    let (width, height, lines) =
+        recognize_bytes(engine, &bytes, options, &path.display().to_string())?;
     Ok(assemble::assemble_page(lines, width as f32, height as f32, options.strip_furniture))
 }
 
-/// Recognizes one encoded image and applies the confidence floor; with
-/// `options.timing`, logs the stage breakdown under `label`.
+/// Recognizes one encoded image (turning rotated pages and recovering missed
+/// rows) and applies the confidence floor; with `options.timing`, logs the
+/// wall time under `label`.
 fn recognize_bytes(
     engine: &dyn LocalOcr,
     bytes: &[u8],
     options: &OcrOptions,
     label: &str,
-) -> Result<Vec<OcrLine>, OcrError> {
+) -> Result<(u32, u32, Vec<OcrLine>), OcrError> {
     let started = std::time::Instant::now();
-    let (lines, mut timings) = if options.timing {
-        let (lines, timings) = engine.recognize_timed(bytes)?;
-        (lines, Some(timings))
-    } else {
-        (engine.recognize(bytes)?, None)
-    };
+    let image = qppocr::decode_bytes(bytes)
+        .map_err(|error| OcrError::Image(format!("{}: {error}", label)))?;
+    let (width, height, lines) =
+        crate::ocr::recognize_page_upright(engine, image.w as u32, image.h as u32, &image.data)?;
     let lines: Vec<OcrLine> =
         lines.into_iter().filter(|line| line.confidence >= options.min_confidence).collect();
-    if let Some(timings) = timings.as_mut() {
-        let total = millis(started.elapsed());
-        let ocr_ms = timings.ocr_ms;
-        *timings = timings.with_post(total - ocr_ms);
-        log::info!("OCR timing {label}: {}", timings.describe());
+    if options.timing {
+        log::info!("OCR timing {label}: {} ms", millis(started.elapsed()));
     }
-    Ok(lines)
+    Ok((width, height, lines))
 }

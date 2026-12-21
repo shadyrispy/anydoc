@@ -51,17 +51,301 @@ pub fn recognize_page_upright(
     height: u32,
     rgb: &[u8],
 ) -> Result<(u32, u32, Vec<OcrLine>), OcrError> {
-    let lines = engine.recognize_rgb(width, height, rgb)?;
+    let mut lines = engine.recognize_rgb(width, height, rgb)?;
     let Some(turn) = assemble::page_turn(&lines) else {
+        recover_uncovered_rows(engine, width, height, rgb, &mut lines)?;
         return Ok((width, height, lines));
     };
     log::info!("orientation: page turn {turn:?}");
     let (turned_width, turned_height, turned) = turn_rgb(width, height, rgb, turn);
-    let lines = engine.recognize_rgb(turned_width, turned_height, &turned)?;
+    let mut lines = engine.recognize_rgb(turned_width, turned_height, &turned)?;
     log::info!(
         "orientation: recognized {width}x{height} page upright as {turned_width}x{turned_height}"
     );
+    recover_uncovered_rows(engine, turned_width, turned_height, &turned, &mut lines)?;
     Ok((turned_width, turned_height, lines))
+}
+
+/// Re-recognizes dark text rows that the page-level detection missed.
+///
+/// qppocr scales a 300 dpi page down for detection (960 px on the balanced
+/// preset). A body line crossed by a diagonal watermark can fall below the
+/// detector's box score at that scale: on the owner sample page 3 the whole
+/// paragraph disappeared, and on the table page a cell fused into the
+/// watermark box. Dark pixels (luminance below 90) are body ink — the sample
+/// watermark is ~180 grey — so a horizontal ink band with no axis-aligned
+/// recognized line (or with less than 85% of its width covered) is cropped at
+/// full resolution and recognized again. Recovered lines are deduplicated
+/// against the page pass, so clean pages are unchanged.
+fn recover_uncovered_rows(
+    engine: &dyn crate::ocr::engine::LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    lines: &mut Vec<OcrLine>,
+) -> Result<(), OcrError> {
+    const DARK: u32 = 90;
+    const MIN_COVERAGE: f32 = 0.85;
+    const MAX_BANDS: usize = 40;
+    let stride = width as usize * 3;
+    let min_ink = (width as usize / 400).max(2);
+    // Row → dark x extent, when the row carries body ink.
+    let mut rows: Vec<Option<(usize, usize)>> = vec![None; height as usize];
+    for y in 0..height as usize {
+        let row = &rgb[y * stride..(y + 1) * stride];
+        let mut count = 0usize;
+        let mut x0 = width as usize;
+        let mut x1 = 0usize;
+        for x in 0..width as usize {
+            let i = x * 3;
+            let luminance = (row[i] as u32 + row[i + 1] as u32 + row[i + 2] as u32) / 3;
+            if luminance < DARK {
+                count += 1;
+                x0 = x0.min(x);
+                x1 = x1.max(x);
+            }
+        }
+        if count >= min_ink {
+            rows[y] = Some((x0, x1));
+        }
+    }
+    let mut bands: Vec<(usize, usize, usize, usize)> = Vec::new();
+    let mut y = 0usize;
+    while y < rows.len() {
+        let Some((mut x0, mut x1)) = rows[y] else {
+            y += 1;
+            continue;
+        };
+        let start = y;
+        let mut end = y;
+        let mut gap = 0usize;
+        y += 1;
+        while y < rows.len() {
+            match rows[y] {
+                Some((a, b)) => {
+                    x0 = x0.min(a);
+                    x1 = x1.max(b);
+                    end = y;
+                    gap = 0;
+                }
+                None => {
+                    gap += 1;
+                    if gap > 2 {
+                        break;
+                    }
+                }
+            }
+            y += 1;
+        }
+        if end > start + 8 && end - start <= 400 {
+            bands.push((start, end, x0, x1));
+        }
+    }
+    let mut recovered = 0usize;
+    // Two-character sequences of clearly diagonal lines ("祝贺", "贺光", …).
+    // A line that contains one of them has watermark glyphs fused into its
+    // detection box; its box must not count as coverage for the band, or the
+    // body text it swallowed is never re-recognized.
+    let mut watermark_bigrams: Vec<(char, char)> = Vec::new();
+    let mut watermark_chars: Vec<char> = Vec::new();
+    for line in lines.iter() {
+        if !(15.0..75.0).contains(&assemble::skew_degrees(line)) {
+            continue;
+        }
+        let chars: Vec<char> = line.text.chars().filter(|c| !c.is_whitespace()).collect();
+        for &c in &chars {
+            if !watermark_chars.contains(&c) {
+                watermark_chars.push(c);
+            }
+        }
+        for pair in chars.windows(2) {
+            if !watermark_bigrams.contains(&(pair[0], pair[1])) {
+                watermark_bigrams.push((pair[0], pair[1]));
+            }
+        }
+    }
+    let carries_watermark = |text: &str| -> bool {
+        let chars: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
+        chars.windows(2).any(|pair| watermark_bigrams.contains(&(pair[0], pair[1])))
+    };
+    for (top, bottom, x0, x1) in bands {
+        if recovered >= MAX_BANDS {
+            break;
+        }
+        let band_height = (bottom - top + 1) as f32;
+        let intervals: Vec<(f32, f32)> = lines
+            .iter()
+            .filter(|line| {
+                let skew = assemble::skew_degrees(line);
+                !(5.0..85.0).contains(&skew) && !carries_watermark(&line.text)
+            })
+            .filter_map(|line| {
+                let (lx0, ly0, lx1, ly1) = quad_bbox(&line.quad);
+                let overlap = (ly1.min(bottom as f32 + 1.0) - ly0.max(top as f32)).max(0.0);
+                (overlap >= band_height * 0.25 && lx1 > x0 as f32 && lx0 < x1 as f32)
+                    .then_some((lx0, lx1))
+            })
+            .collect();
+        // Count *ink columns* covered, not the band's bounding width: table
+        // cells are separated by whitespace, and treating the gaps as
+        // uncovered would re-OCR every table row.
+        let mut ink_columns = vec![false; width as usize];
+        for row in top..=bottom {
+            let row_bytes = &rgb[row * stride..(row + 1) * stride];
+            for x in x0..=x1 {
+                let i = x * 3;
+                let luminance =
+                    (row_bytes[i] as u32 + row_bytes[i + 1] as u32 + row_bytes[i + 2] as u32) / 3;
+                if luminance < DARK {
+                    ink_columns[x] = true;
+                }
+            }
+        }
+        let mut covered_ink = 0usize;
+        let mut total_ink = 0usize;
+        for x in x0..=x1 {
+            if !ink_columns[x] {
+                continue;
+            }
+            total_ink += 1;
+            if intervals.iter().any(|(a, b)| x as f32 >= *a && x as f32 <= *b) {
+                covered_ink += 1;
+            }
+        }
+        if total_ink == 0 || covered_ink as f32 / total_ink as f32 >= MIN_COVERAGE {
+            continue;
+        }
+        let cx = x0.saturating_sub(10) as u32;
+        let cy = (top.saturating_sub(6)) as u32;
+        let cw = ((x1 + 10).min(width as usize - 1) as u32 - cx).max(1);
+        let ch = ((bottom + 6).min(height as usize - 1) as u32 - cy).max(1);
+        let mut crop = vec![0u8; cw as usize * ch as usize * 3];
+        for row in 0..ch as usize {
+            let source = (cy as usize + row) * stride + cx as usize * 3;
+            let target = row * cw as usize * 3;
+            crop[target..target + cw as usize * 3]
+                .copy_from_slice(&rgb[source..source + cw as usize * 3]);
+        }
+        let found = engine.recognize_rgb(cw, ch, &crop)?;
+        for mut line in found {
+            line.text = strip_trailing_watermark_glyphs(&line.text, &watermark_chars);
+            if line.confidence < 0.5 {
+                continue;
+            }
+            let chars: Vec<char> = line.text.chars().filter(|c| !c.is_whitespace()).collect();
+            let has_cjk = chars
+                .iter()
+                .any(|c| matches!(*c, '\u{3400}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}'));
+            if !has_cjk && chars.len() < 2 {
+                continue;
+            }
+            for point in line.quad.iter_mut() {
+                point[0] += cx as f32;
+                point[1] += cy as f32;
+            }
+            let duplicate = lines.iter().any(|existing| {
+                // A diagonal line is about to be removed as a watermark; it
+                // must not suppress the upright recovery of the text it stole
+                // ("祝贺版面还原" must not block "版面还原").
+                if (5.0..85.0).contains(&assemble::skew_degrees(existing)) {
+                    return false;
+                }
+                let overlap = overlap_ratio(&existing.quad, &line.quad);
+                if overlap <= 0.5 {
+                    return false;
+                }
+                let quad = existing.quad;
+                let existing = normalize_text(&existing.text);
+                let recovered = normalize_text(&line.text);
+                if existing == recovered {
+                    return true;
+                }
+                if existing.contains(&recovered) {
+                    return covered_ratio(&quad, &line.quad) > 0.5;
+                }
+                if recovered.contains(&existing) {
+                    // The crop glued a little watermark noise onto a cell the
+                    // page pass already read ("2.00 公司 E" over "2.00").
+                    let extra = recovered.chars().count().saturating_sub(existing.chars().count());
+                    return extra <= 4 && covered_ratio(&quad, &line.quad) > 0.3;
+                }
+                false
+            });
+            if duplicate {
+                continue;
+            }
+            line.source = crate::layout::TextSource::Ocr;
+            lines.push(line);
+            recovered += 1;
+        }
+    }
+    if recovered > 0 {
+        log::info!("recovery: re-recognized {recovered} missed line(s) on {width}x{height}");
+    }
+    Ok(())
+}
+
+/// Drops single glyphs the crop recognizer tacked onto a numeric cell.
+///
+/// A watermark crossing a table cell produces output like `263 祝 梦`: the
+/// digits are the cell, the lone CJK glyphs are watermark pieces. A recovered
+/// line that is a number followed only by one-character CJK tokens keeps just
+/// the number.
+fn strip_trailing_watermark_glyphs(text: &str, watermark_chars: &[char]) -> String {
+    let tokens: Vec<&str> = text.split_whitespace().collect();
+    let is_cjk = |c: char| matches!(c, '\u{3400}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}');
+    let single_cjk = |token: &str| token.chars().count() == 1 && token.chars().all(is_cjk);
+    if tokens.len() >= 2
+        && tokens[0].chars().all(|c| c.is_ascii_digit())
+        && tokens[1..].iter().all(|token| single_cjk(token))
+        && tokens[1..].iter().any(|token| token.chars().any(|c| watermark_chars.contains(&c)))
+    {
+        return tokens[0].to_string();
+    }
+    text.to_string()
+}
+
+fn quad_bbox(quad: &[[f32; 2]; 4]) -> (f32, f32, f32, f32) {
+    let mut x0 = f32::INFINITY;
+    let mut y0 = f32::INFINITY;
+    let mut x1 = f32::NEG_INFINITY;
+    let mut y1 = f32::NEG_INFINITY;
+    for [x, y] in quad {
+        x0 = x0.min(*x);
+        y0 = y0.min(*y);
+        x1 = x1.max(*x);
+        y1 = y1.max(*y);
+    }
+    (x0, y0, x1, y1)
+}
+
+fn normalize_text(text: &str) -> String {
+    text.chars().filter(|c| !c.is_whitespace()).collect()
+}
+
+fn overlap_ratio(a: &[[f32; 2]; 4], b: &[[f32; 2]; 4]) -> f32 {
+    let (ax0, ay0, ax1, ay1) = quad_bbox(a);
+    let (bx0, by0, bx1, by1) = quad_bbox(b);
+    let w = ax1.min(bx1) - ax0.max(bx0);
+    let h = ay1.min(by1) - ay0.max(by0);
+    if w <= 0.0 || h <= 0.0 {
+        return 0.0;
+    }
+    let small = ((ax1 - ax0) * (ay1 - ay0)).min((bx1 - bx0) * (by1 - by0)).max(1.0);
+    (w * h) / small
+}
+
+/// How much of `recovered` lies inside `existing` (0..=1).
+fn covered_ratio(existing: &[[f32; 2]; 4], recovered: &[[f32; 2]; 4]) -> f32 {
+    let (ax0, ay0, ax1, ay1) = quad_bbox(existing);
+    let (bx0, by0, bx1, by1) = quad_bbox(recovered);
+    let w = ax1.min(bx1) - ax0.max(bx0);
+    let h = ay1.min(by1) - ay0.max(by0);
+    if w <= 0.0 || h <= 0.0 {
+        return 0.0;
+    }
+    let area = ((bx1 - bx0) * (by1 - by0)).max(1.0);
+    (w * h) / area
 }
 
 /// Rotates tightly packed RGB pixels to undo a whole-page turn.
@@ -488,5 +772,14 @@ mod tests {
         assert_eq!(config.plan(6, true, 0), Some(4));
         let short_window = PagePipelineConfig { window: 2, ..config };
         assert_eq!(short_window.plan(13, true, 0), Some(2));
+    }
+
+    #[test]
+    fn trailing_watermark_glyphs_are_removed_from_numeric_cells() {
+        let watermark = vec!['祝', '贺', '光', '辉', '公', '司'];
+        assert_eq!(strip_trailing_watermark_glyphs("263 祝 梦", &watermark), "263");
+        // A real unit is not part of the watermark and survives.
+        assert_eq!(strip_trailing_watermark_glyphs("120 件", &watermark), "120 件");
+        assert_eq!(strip_trailing_watermark_glyphs("3 版面还原", &watermark), "3 版面还原");
     }
 }

@@ -106,7 +106,18 @@ pub struct QppOcrEngine {
 impl QppOcrEngine {
     /// Builds the engine for `tier`; verifies model files exist.
     pub fn new(tier: Tier, paths: &ModelPaths, threads: usize) -> Result<Self, OcrError> {
-        let builder = || qppocr::Engine::builder().tier(qppocr_tier(tier)).threads(threads);
+        let det_side = qppocr_det_side();
+        let builder = || {
+            let builder = qppocr::Engine::builder().tier(qppocr_tier(tier)).threads(threads);
+            match det_side {
+                Some(side) => builder.advanced(move |advanced| {
+                    advanced.det_max_side = side;
+                    advanced.max_side_len = side;
+                    advanced.det_limit_side_len = (side * 4 / 5).max(736);
+                }),
+                None => builder,
+            }
+        };
         // SHA-256 verification is on by default. qppocr 0.5.0 hashes files only
         // for `ModelSource::Dir`; this `Bytes` source is accepted unchecked. The
         // guarded retry stays for a release that starts verifying bytes: copies
@@ -126,7 +137,14 @@ impl QppOcrEngine {
             }
             Err(error) => return Err(engine_error(error)),
         };
-        Ok(Self { engine, identity: format!("qppocr 0.5.0/{tier}") })
+        Ok(Self {
+            engine,
+            identity: match det_side {
+                Some(side) => format!("qppocr 0.5.0/{tier} det{side}"),
+                None => format!("qppocr 0.5.0/{tier}"),
+            }
+            .to_string(),
+        })
     }
 }
 
@@ -300,6 +318,20 @@ fn qppocr_tier(tier: Tier) -> qppocr::Tier {
         Tier::Small => qppocr::Tier::Small,
         Tier::Medium => qppocr::Tier::Medium,
     }
+}
+
+/// Opt-in detector resolution (`ANYDOC_OCR_DET_SIDE`, pixels).
+///
+/// qppocr's balanced default scales a 300 dpi page down to 960 px, which loses
+/// body lines that a diagonal watermark crosses (the owner sample's page 3
+/// paragraph). Raising the detection input to 1600 px recovers them on that
+/// page for ~1.4x the page's OCR time; default stays 960 so ordinary scans do
+/// not pay for it. Values below the default are ignored.
+fn qppocr_det_side() -> Option<i32> {
+    std::env::var("ANYDOC_OCR_DET_SIDE")
+        .ok()
+        .and_then(|value| value.trim().parse::<i32>().ok())
+        .filter(|side| *side > 960)
 }
 
 /// Reads the resolved model files into the byte source qppocr takes.
