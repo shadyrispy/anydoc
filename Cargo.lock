@@ -104,7 +104,7 @@ dependencies = [
 
 [[package]]
 name = "anydoc"
-version = "0.2.13"
+version = "0.2.14"
 dependencies = [
  "cfb",
  "clap",
@@ -140,7 +140,7 @@ dependencies = [
 
 [[package]]
 name = "anydoc-python"
-version = "0.2.13"
+version = "0.2.14"
 dependencies = [
  "anydoc",
  "pyo3",
@@ -148,7 +148,7 @@ dependencies = [
 
 [[package]]
 name = "anydoc-wasm"
-version = "0.2.13"
+version = "0.2.14"
 dependencies = [
  "anydoc",
  "js-sys",

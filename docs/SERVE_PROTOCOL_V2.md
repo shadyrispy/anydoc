@@ -1,6 +1,6 @@
 # anydoc `--serve` 协议 v2
 
-- 状态：随 anydoc 0.2.8 提供；字段随 0.2.9（`ocr_engine`）与 0.2.13（`timings`）增补
+- 状态：随 anydoc 0.2.8 提供；字段随 0.2.9（`ocr_engine`）与 0.2.13（`timings`）、0.2.14（路径请求 `dpi`）增补
 - 适用范围：`anydoc --serve` 的 stdin/stdout NDJSON 契约
 - 兼容性：v1 的路径请求字段与响应含义不变；v2 只新增 `hello` 与 `ocr_page`
 
@@ -59,7 +59,7 @@ v2 在同一个流里新增两种请求：
   "max_frame_bytes": 134217728,
   "engine": "anydoc",
   "ocr_engine": "auto",
-  "build": "0.2.13",
+  "build": "0.2.14",
   "elapsed_ms": 0
 }
 ```
@@ -242,7 +242,9 @@ I/O），而不是把同一台机器的核数重复分配。
 - `max_inflight` **只作用于 `ocr_page`**：路径通道固定 1 条，调大
   `max_inflight` 不会提升路径请求的并发，也不会改变其响应顺序；
 - 路径请求与 `ocr_page` 可以混用，但响应之间可能交错，必须按 `id` 关联；
-- 路径请求不会占用 `ocr_page` 的在途配额，也不受 `memory_bytes` 约束。
+- 路径请求不会占用 `ocr_page` 的在途配额，也不受 `memory_bytes` 约束；
+- 可选 `"dpi"`（正数）设置扫描 PDF 页面的渲染 DPI，省略或非法值按默认
+  （150）处理；非法值返回 `code=2`。
 
 路径请求的响应字段（v1 语义）：
 
@@ -272,7 +274,7 @@ stdin EOF 后：停止读取 → 关闭队列 → 已入队任务执行完 → f
 
 - v1 请求/响应字段一个不改；旧客户端不需要感知 v2。
 - 旧引擎不认 `hello` 或 `ocr_page` 时返回 `code:2`，客户端回退路径模式。
-- `--version` 仍是 `anydoc <crate版本> <构建号>`；0.2.13 只改版本值，不改格式。
+- `--version` 仍是 `anydoc <crate版本> <构建号>`；0.2.14 只增补路径请求 `dpi`，不改格式。
 
 ---
 

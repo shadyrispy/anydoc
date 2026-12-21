@@ -12,6 +12,7 @@ use firecrawl_pdfium::{PdfDocument, Pdfium, PixelFormat, RenderConfig};
 use pdf_inspector::extract_pages_markdown_mem;
 
 use crate::ocr::engine::{PagePixels, PageSource};
+use crate::ocr::pdf_image::{DirectDocument, DirectPlan};
 use crate::ocr::timing::millis;
 use crate::ocr::{LocalOcr, OcrError, OcrOptions, PagePipelineConfig, assemble};
 
@@ -55,7 +56,13 @@ fn to_markdown_bytes_with_engine(
     let extraction = extract_pages_markdown_mem(bytes, None)
         .map_err(|error| OcrError::Engine(format!("pdf-inspector: {error}")))?;
     let page_count = extraction.pages.len() as u32;
-    let boxes = page_boxes(bytes, page_count);
+    // One lopdf parse feeds the page boxes, the text-fill alpha signal and the
+    // direct image extractor; a malformed file simply disables all three.
+    let lopdf_document = lopdf::Document::load_mem(bytes).ok();
+    let boxes = lopdf_document
+        .as_ref()
+        .map(|document| page_boxes(document, page_count))
+        .unwrap_or_default();
     let (items, page_rotations) =
         pdf_inspector::extract_text_with_positions_and_rotations_mem(bytes)
             .map_err(|error| OcrError::Engine(format!("pdf-inspector: {error}")))?;
@@ -105,7 +112,7 @@ fn to_markdown_bytes_with_engine(
         .collect();
 
     // text-fill alpha per page, used only as a watermark signal (page-level).
-    let page_alphas = page_text_alpha(bytes);
+    let page_alphas = lopdf_document.as_ref().map(page_text_alpha).unwrap_or_default();
     // Diagonal text that is common to the whole document is the watermark
     // phrase. Table pages take pdf-inspector's Markdown (GFM rows), which
     // bypasses the line-level direction filter, so their Markdown is scrubbed
@@ -134,6 +141,17 @@ fn to_markdown_bytes_with_engine(
         }
         tokens.into_iter().collect()
     };
+
+    // Pages with real text-layer items. Direct image extraction is only safe
+    // where the embedded image *is* the whole page content; a text layer means
+    // the render would draw something the image does not carry.
+    let native_text_pages: std::collections::BTreeSet<u32> = items
+        .iter()
+        .filter(|item| {
+            !item.text.trim().is_empty() && !item.text.trim_start().starts_with("[Image:")
+        })
+        .map(|item| item.page)
+        .collect();
 
     // Text-layer lines, per page.
     let mut pages: BTreeMap<u32, assemble::PageLines> = BTreeMap::new();
@@ -183,7 +201,19 @@ fn to_markdown_bytes_with_engine(
         // 之外我们还要 RGB 拷贝 + 引擎内拷贝，三个大缓冲一起会把容器顶到
         // 分配失败（abort，catch_unwind 接不住）。
         let config = RenderConfig::new().dpi(options.dpi).max_output_bytes(192 << 20);
-        recognize_scanned_pages(engine, &document, &config, &flagged, &boxes, &mut pages, options)?;
+        let direct =
+            if direct_images_enabled() { lopdf_document.map(DirectDocument::new) } else { None };
+        recognize_scanned_pages(
+            engine,
+            &document,
+            &config,
+            &flagged,
+            &boxes,
+            direct.as_ref(),
+            &native_text_pages,
+            &mut pages,
+            options,
+        )?;
     }
 
     // Flow pages in order, empty ones included: the assembler needs the
@@ -516,6 +546,15 @@ fn store_ocr_page(
     );
 }
 
+/// `ANYDOC_PDF_DIRECT=off|0|false` disables direct page-image extraction, so
+/// the render path can be compared or used as an escape hatch on a document
+/// whose embedded image turns out not to match its rendering.
+fn direct_images_enabled() -> bool {
+    match std::env::var("ANYDOC_PDF_DIRECT") {
+        Ok(value) => !matches!(value.trim(), "off" | "0" | "false" | "no"),
+        Err(_) => true,
+    }
+}
 /// Recognizes every scanned page, using the bounded cross-page det/rec
 /// pipeline when configured and falling back to page-at-a-time otherwise.
 ///
@@ -530,11 +569,37 @@ fn recognize_scanned_pages(
     config: &RenderConfig,
     flagged: &[u32],
     boxes: &BTreeMap<u32, (f32, f32)>,
+    direct: Option<&DirectDocument>,
+    native_text_pages: &std::collections::BTreeSet<u32>,
     pages: &mut BTreeMap<u32, assemble::PageLines>,
     options: &OcrOptions,
 ) -> Result<(), OcrError> {
+    // Classification is cheap: it inflates the page's content stream only.
+    // Pages that fail (text layer, several images, rotation, low DPI, …) are
+    // simply rendered, so a fallback is always correct.
+    let mut plans: BTreeMap<u32, DirectPlan> = BTreeMap::new();
+    if let Some(direct) = direct {
+        for &number in flagged {
+            if native_text_pages.contains(&number) {
+                if options.timing {
+                    log::info!("PDF page {number}: render (text layer)");
+                }
+                continue;
+            }
+            match direct.plan(number) {
+                Ok(plan) => {
+                    plans.insert(number, plan);
+                }
+                Err(reason) => {
+                    if options.timing {
+                        log::info!("PDF page {number}: render ({reason})");
+                    }
+                }
+            }
+        }
+    }
     let pipeline = PagePipelineConfig::from_env();
-    let window_bytes = pipeline_window_bytes(boxes, flagged, options.dpi, pipeline.window);
+    let window_bytes = pipeline_window_bytes(boxes, flagged, options.dpi, pipeline.window, &plans);
     // `--timing` is per-page and the streaming engine reports lines only, so
     // keep the page-at-a-time path when the stage breakdown was requested.
     let window = if options.timing {
@@ -543,7 +608,7 @@ fn recognize_scanned_pages(
         pipeline.plan(flagged.len(), engine.supports_page_pipeline(), window_bytes)
     };
     if let Some(window) = window {
-        let mut source = PdfPageSource::new(document, config, flagged);
+        let mut source = PdfPageSource::new(document, config, flagged, direct, &plans);
         let recognized = engine.recognize_pages_streaming(flagged.len(), window, &mut source);
         let sizes = std::mem::take(&mut source.sizes);
         match recognized {
@@ -557,7 +622,14 @@ fn recognize_scanned_pages(
                     // Rotated pages are re-rendered and recognized upright:
                     // the streaming pass saw sideways glyphs.
                     let (width, height, lines) = if assemble::page_turn(&lines).is_some() {
-                        let (w, h, rgb) = render_page(document, config, *number)?;
+                        let (w, h, rgb) = page_pixels(
+                            document,
+                            config,
+                            *number,
+                            direct,
+                            plans.get(number),
+                            false,
+                        )?;
                         crate::ocr::recognize_page_upright(engine, w, h, &rgb)?
                     } else {
                         (width, height, lines)
@@ -585,7 +657,8 @@ fn recognize_scanned_pages(
         }
     }
     for &number in flagged {
-        let (width, height, rgb) = render_page(document, config, number)?;
+        let (width, height, rgb) =
+            page_pixels(document, config, number, direct, plans.get(&number), options.timing)?;
         let page_started = std::time::Instant::now();
         let (width, height, mut lines) =
             crate::ocr::recognize_page_upright(engine, width, height, &rgb)?;
@@ -609,6 +682,34 @@ fn recognize_scanned_pages(
         );
     }
     Ok(())
+}
+
+/// Pixels for one page: the embedded image when it passed classification,
+/// otherwise a pdfium render.
+///
+/// Both paths return the same full-page RGB frame, so nothing downstream has
+/// to know which one ran. `timing` logs the path and its cost.
+fn page_pixels(
+    document: &PdfDocument,
+    config: &RenderConfig,
+    number: u32,
+    direct: Option<&DirectDocument>,
+    plan: Option<&DirectPlan>,
+    timing: bool,
+) -> Result<(u32, u32, Vec<u8>), OcrError> {
+    if let (Some(direct), Some(plan)) = (direct, plan) {
+        // On failure `pixels` already logged the reason; the render below is
+        // the correct fallback, not an error the caller should see.
+        if let Ok(pixels) = direct.pixels(plan, number, timing) {
+            return Ok((pixels.width, pixels.height, pixels.rgb));
+        }
+    }
+    let started = std::time::Instant::now();
+    let page = render_page(document, config, number)?;
+    if timing {
+        log::info!("PDF page {number}: render {} ms", millis(started.elapsed()));
+    }
+    Ok(page)
 }
 
 /// Renders one PDF page to tightly packed RGB.
@@ -636,13 +737,22 @@ struct PdfPageSource<'a> {
     document: &'a PdfDocument,
     config: &'a RenderConfig,
     numbers: &'a [u32],
+    /// Direct-image extractor and the pages that passed classification.
+    direct: Option<&'a DirectDocument>,
+    plans: &'a BTreeMap<u32, DirectPlan>,
     /// Rendered size per requested page, filled as pages are handed out.
     sizes: Vec<Option<(u32, u32)>>,
 }
 
 impl<'a> PdfPageSource<'a> {
-    fn new(document: &'a PdfDocument, config: &'a RenderConfig, numbers: &'a [u32]) -> Self {
-        Self { document, config, numbers, sizes: vec![None; numbers.len()] }
+    fn new(
+        document: &'a PdfDocument,
+        config: &'a RenderConfig,
+        numbers: &'a [u32],
+        direct: Option<&'a DirectDocument>,
+        plans: &'a BTreeMap<u32, DirectPlan>,
+    ) -> Self {
+        Self { document, config, numbers, direct, plans, sizes: vec![None; numbers.len()] }
     }
 }
 
@@ -651,7 +761,14 @@ impl PageSource for PdfPageSource<'_> {
         let number = *self.numbers.get(index).ok_or_else(|| {
             OcrError::Engine(format!("cross-page OCR asked for unknown page #{index}"))
         })?;
-        let (width, height, rgb) = render_page(self.document, self.config, number)?;
+        let (width, height, rgb) = page_pixels(
+            self.document,
+            self.config,
+            number,
+            self.direct,
+            self.plans.get(&number),
+            false,
+        )?;
         self.sizes[index] = Some((width, height));
         Ok(PagePixels { width, height, rgb })
     }
@@ -664,11 +781,17 @@ fn pipeline_window_bytes(
     flagged: &[u32],
     dpi: f32,
     window: usize,
+    plans: &BTreeMap<u32, DirectPlan>,
 ) -> usize {
     let largest = flagged
         .iter()
         .map(|number| {
-            let (width, height) = estimated_page_size(boxes, *number, dpi);
+            // Direct images keep their native resolution, which is usually
+            // higher than the configured render DPI; budget for the larger.
+            let (width, height) = plans
+                .get(number)
+                .map(|plan| (plan.width, plan.height))
+                .unwrap_or_else(|| estimated_page_size(boxes, *number, dpi));
             (width as usize).saturating_mul(height as usize).saturating_mul(3)
         })
         .max()
@@ -947,11 +1070,8 @@ fn push_text_line(
 /// that is the only per-item signal left when its colour is close to black.
 /// The value is page-level: the content stream is checked for a `gs` operator
 /// so an unused transparent state does not mark an opaque page.
-fn page_text_alpha(bytes: &[u8]) -> BTreeMap<u32, f32> {
+fn page_text_alpha(document: &lopdf::Document) -> BTreeMap<u32, f32> {
     let mut out = BTreeMap::new();
-    let Ok(document) = lopdf::Document::load_mem(bytes) else {
-        return out;
-    };
     for (number, id) in document.get_pages() {
         let Ok(dict) = document.get_dictionary(id) else {
             continue;
@@ -1026,11 +1146,8 @@ fn is_watermark_angle(acute: f32) -> bool {
 }
 
 /// MediaBox size per 1-based page.
-fn page_boxes(bytes: &[u8], page_count: u32) -> BTreeMap<u32, (f32, f32)> {
+fn page_boxes(document: &lopdf::Document, page_count: u32) -> BTreeMap<u32, (f32, f32)> {
     let mut out = BTreeMap::new();
-    let Ok(document) = lopdf::Document::load_mem(bytes) else {
-        return out;
-    };
     let page_map = document.get_pages();
     for number in 1..=page_count {
         let Some(id) = page_map.get(&number).copied() else {

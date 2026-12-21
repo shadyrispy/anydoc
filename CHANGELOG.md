@@ -2,6 +2,30 @@
 
 本仓库自上游 v0.2.5 fork 后自行递增版本；格式参照 Keep a Changelog。
 
+## 0.2.14 — 2026-12-22
+
+本版为图片型 PDF 增加“条件式主图直取”：无文字层、单张满页图、有效分辨率
+≥200 dpi、放置轴对齐且未旋转的页面直接使用内嵌图像流，其余页面仍走渲染。
+输出与渲染路径共用同一套 OCR 后处理，strict 语料逐字符不变。
+
+### Added
+
+- PDF 页面分类（渲染前）：文字层、内嵌图像数量、Form XObject、页面
+  `/Rotate`、放置矩阵（旋转/剪切/翻转）、覆盖率（≥90%）、有效 DPI
+  （<200 回退）与颜色空间/位深/掩码检查；任一不满足即回退渲染。
+- 编码感知取图：`DCTDecode`/`JPXDecode` 直接拷贝原始码流交给解码器，
+  不解码后重编码；`FlateDecode` 解码为原始采样后直接构造 RGB，不生成 PNG。
+  `--timing` 逐页输出路径（direct jpeg/flate/raw 或 render）与拷贝/解码耗时。
+  开关 `ANYDOC_PDF_DIRECT=off` 可整体回退到渲染路径，便于对照或应急。
+- 跨页流水线按直取图像的实际像素计算窗口内存，避免 300 dpi 主图被低估。
+- `--serve` 路径请求接受可选 `"dpi"` 字段（正数），此前 `ServeRequest.dpi`
+  恒为 `None`，per-request DPI 不生效。
+
+### Changed
+
+- 引擎版本升至 `0.2.14`；python/wasm/node 包版本同步为 `0.2.14`，
+  `check-versions.sh` 五处一致。
+
 ## 0.2.13 — 2026-12-19
 
 本版合并四条候选：跨页 OCR det/rec 流水线与阶段耗时、识别区负载均衡、

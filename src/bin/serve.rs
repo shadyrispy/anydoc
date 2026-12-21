@@ -116,6 +116,9 @@ struct RawRequest {
     keep_furniture: Option<bool>,
     #[serde(default)]
     text_only: Option<bool>,
+    /// Render DPI for scanned PDF pages; omitted keeps the default (150).
+    #[serde(default)]
+    dpi: Option<f32>,
     #[serde(default)]
     attachments: Option<String>,
 }
@@ -1124,6 +1127,13 @@ fn handle_raw(raw: RawRequest, config: &ServeConfig) -> Response {
         let value = value.trim().to_string();
         (!value.is_empty()).then(|| PathBuf::from(value))
     });
+    let dpi = match raw.dpi {
+        None => None,
+        Some(value) if value.is_finite() && value > 0.0 => Some(value),
+        Some(_) => {
+            return Response::failure(id, 2, "dpi must be a positive number".to_string());
+        }
+    };
     let request = ServeRequest {
         input: PathBuf::from(input),
         output: PathBuf::from(output),
@@ -1135,7 +1145,7 @@ fn handle_raw(raw: RawRequest, config: &ServeConfig) -> Response {
         text_only: raw.text_only.unwrap_or(false),
         timing: false,
         models_dir: config.models_dir.clone(),
-        dpi: None,
+        dpi,
         attachments,
     };
     // Build (or hit) the engine before timing the conversion, so a warm

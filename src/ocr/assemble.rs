@@ -2689,3 +2689,21 @@ mod paren_tests {
         println!("D={:?}", normalize_spaces("〔2023〕3号) 有关规定"));
     }
 }
+
+#[cfg(test)]
+mod em_dash_tests {
+    use super::*;
+
+    /// The strict corpus' page 6 has a one-column table row holding "—"; the
+    /// rebuilt row must reach the GFM writer with that cell intact.
+    #[test]
+    fn single_column_em_dash_row_survives_cell_split() {
+        assert!(table_cells("\u{2014}").is_none(), "a bare dash is body text");
+        let row = format!("{}\u{2014}", crate::ocr::TABLE_CELL_SEP);
+        let cells = table_cells(&row).expect("row is a table row");
+        assert_eq!(cells, vec![String::new(), "\u{2014}".to_string()]);
+        let table = vec![vec![String::new(), "\u{2014}".to_string()]];
+        let rendered = render_gfm_table(&table);
+        assert!(rendered.contains("| — |") || rendered.contains("\u{2014}"), "{rendered}");
+    }
+}

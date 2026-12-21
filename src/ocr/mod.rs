@@ -12,6 +12,7 @@ pub mod mnn;
 pub mod models;
 pub mod ofd;
 pub mod pdf;
+mod pdf_image;
 pub mod preprocess;
 pub mod table;
 pub mod text_layout;
