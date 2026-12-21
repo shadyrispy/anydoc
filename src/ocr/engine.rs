@@ -222,6 +222,7 @@ fn get_or_build(options: &OcrOptions) -> Result<(Arc<dyn LocalOcr>, bool), OcrEr
     }
     let (kind, engine): (&'static str, Arc<dyn LocalOcr>) = match options.engine {
         EngineChoice::Qppocr => ("qppocr", build_qppocr(options, &home)?),
+        EngineChoice::LwPpocr => ("lw", build_lw(options)?),
         EngineChoice::Mnn => ("mnn", build_mnn(options, &home)?),
         EngineChoice::Auto => {
             if cfg!(feature = "mnn") {
@@ -256,6 +257,7 @@ fn candidate_kinds(choice: EngineChoice) -> &'static [&'static str] {
         EngineChoice::Auto => &["mnn", "qppocr"],
         EngineChoice::Mnn => &["mnn"],
         EngineChoice::Qppocr => &["qppocr"],
+        EngineChoice::LwPpocr => &["lw"],
     }
 }
 
@@ -283,6 +285,23 @@ fn build_mnn(options: &OcrOptions, home: &Path) -> Result<Arc<dyn LocalOcr>, Ocr
         let _ = (options, home);
         Err(OcrError::Engine(
             "this anydoc build has no MNN support (build with --features mnn)".to_string(),
+        ))
+    }
+}
+
+/// Builds the lw.PPOCR.C engine; on a build without the feature this is an
+/// error, and `Auto` never selects it.
+fn build_lw(options: &OcrOptions) -> Result<Arc<dyn LocalOcr>, OcrError> {
+    #[cfg(feature = "lw-ppocr")]
+    {
+        Ok(Arc::new(crate::ocr::lwppocr::LwPpocrEngine::new(options)?))
+    }
+    #[cfg(not(feature = "lw-ppocr"))]
+    {
+        let _ = options;
+        Err(OcrError::Engine(
+            "this anydoc build has no lw.PPOCR.C support (build with --features lw-ppocr)"
+                .to_string(),
         ))
     }
 }

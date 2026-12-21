@@ -7,6 +7,8 @@
 pub mod assemble;
 pub mod engine;
 pub mod image;
+#[cfg(feature = "lw-ppocr")]
+pub mod lwppocr;
 #[cfg(feature = "mnn")]
 pub mod mnn;
 pub mod models;
@@ -82,6 +84,8 @@ pub enum EngineChoice {
     Mnn,
     /// Force the pure-Rust qppocr engine.
     Qppocr,
+    /// Force lw.PPOCR.C (feature `lw-ppocr`, dlopen'd shim).
+    LwPpocr,
 }
 
 impl EngineChoice {
@@ -91,6 +95,7 @@ impl EngineChoice {
             "auto" => Some(Self::Auto),
             "mnn" => Some(Self::Mnn),
             "qppocr" | "qpp" => Some(Self::Qppocr),
+            "lw" | "lwppocr" | "lw-ppocr" => Some(Self::LwPpocr),
             _ => None,
         }
     }
@@ -101,6 +106,7 @@ impl EngineChoice {
             Self::Auto => "auto",
             Self::Mnn => "mnn",
             Self::Qppocr => "qppocr",
+            Self::LwPpocr => "lw",
         }
     }
 }
@@ -354,12 +360,15 @@ mod tests {
         assert_eq!(EngineChoice::parse(" MNN "), Some(EngineChoice::Mnn));
         assert_eq!(EngineChoice::parse("qppocr"), Some(EngineChoice::Qppocr));
         assert_eq!(EngineChoice::parse("qpp"), Some(EngineChoice::Qppocr));
+        assert_eq!(EngineChoice::parse("lw"), Some(EngineChoice::LwPpocr));
         assert_eq!(EngineChoice::parse("onnx"), None);
     }
 
     #[test]
     fn engine_choice_round_trips_and_defaults_to_auto() {
-        for choice in [EngineChoice::Auto, EngineChoice::Mnn, EngineChoice::Qppocr] {
+        for choice in
+            [EngineChoice::Auto, EngineChoice::Mnn, EngineChoice::Qppocr, EngineChoice::LwPpocr]
+        {
             assert_eq!(EngineChoice::parse(choice.as_str()), Some(choice));
             assert_eq!(choice.to_string(), choice.as_str());
         }

@@ -1097,7 +1097,7 @@ fn handle_raw(raw: RawRequest, config: &ServeConfig) -> Response {
                 return Response::failure(
                     id,
                     2,
-                    format!("unknown engine `{value}` (auto|mnn|qppocr)"),
+                    format!("unknown engine `{value}` (auto|mnn|qppocr|lw)"),
                 );
             }
         },
