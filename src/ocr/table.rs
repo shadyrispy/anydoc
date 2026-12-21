@@ -334,9 +334,12 @@ pub fn recover_table_rows(
             cells.push(text);
             confidences.push(existing_conf);
         }
+        // Cells keep their boundaries with a sentinel so the markdown layer can
+        // emit one GFM row instead of a run of glued cell text. Empty cells
+        // stay in place: dropping them shifts every following column.
         let row_text =
-            cells.iter().filter(|cell| !cell.is_empty()).cloned().collect::<Vec<_>>().join(" ");
-        if row_text.is_empty() {
+            cells.iter().cloned().collect::<Vec<_>>().join(&crate::ocr::TABLE_CELL_SEP.to_string());
+        if row_text.trim_matches(crate::ocr::TABLE_CELL_SEP).trim().is_empty() {
             continue;
         }
         let size = ((ry1 - ry0) as f32 * 0.55).max(8.0);
@@ -467,7 +470,7 @@ mod tests {
         let engine = crate::ocr::engine::FakeOcr::new(vec![cell_line("补", 5.0, 5.0)]);
         let rows = recover_table_rows(&engine, w as u32, h as u32, &rgb, &lines).expect("rows");
         let texts: Vec<&str> = rows.iter().map(|line| line.text.as_str()).collect();
-        assert_eq!(texts, vec!["序号 项目", "1 补"]);
+        assert_eq!(texts, vec!["序号\u{e000}项目", "1\u{e000}补"]);
     }
 
     #[test]

@@ -1,0 +1,3441 @@
+{
+  "fixture": "/Users/esc/Documents/kylin/_shared/fixtures/postprocess-batch-2026-12-21",
+  "strict": "reports/batch-2026-12-21-strict/strict_compare.py",
+  "chosen": "tiny-300dpi",
+  "configs": {
+    "tiny@150": {
+      "description": "默认：tiny 模型，PDF 渲染 150 dpi",
+      "totals": {
+        "entries": 60,
+        "passed": 37,
+        "per_entry": {
+          "text": {
+            "passed": 18,
+            "total": 20
+          },
+          "image": {
+            "passed": 0,
+            "total": 20
+          },
+          "png": {
+            "passed": 19,
+            "total": 20
+          }
+        },
+        "serve_passed": 6,
+        "serve_total": 6
+      },
+      "seconds": 29.795,
+      "variants": {
+        "v01-base": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.055,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.256,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v02-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.162,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.074,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.257,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v03-dark": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.068,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.263,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v04-black": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.084,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.258,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v05-angle15": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.162,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.189,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.269,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v06-angle45": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.154,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.059,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.254,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v07-angle60": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.156,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.062,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.255,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v08-angle75": {
+          "text": {
+            "pass": false,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": {
+              "index": 1964,
+              "expected": "本",
+              "actual": "度",
+              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
+              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.07,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.259,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v09-angle-30": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.067,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.258,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v10-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.158,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.072,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.26,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v11-sparse": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.164,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.117,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.257,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v12-small": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.158,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.066,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.256,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v13-big": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.092,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.261,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v14-heiti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.133,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.032,
+            "code": 0,
+            "first_diff": {
+              "index": 678,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "CR的差异文字层给出的是字符和坐标，⟦O⟧CR给出的是检测框和识别结果。两者进",
+              "actual_context": "CR的差异文字层给出的是字符和坐标，⟦C⟧R给出的是检测框和识别结果。两者进入"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": false,
+            "elapsed_s": 0.25,
+            "code": 0,
+            "first_diff": {
+              "index": 511,
+              "expected": "全",
+              "actual": "至",
+              "expected_context": "对比。2.页眉、页脚、页码、水印必须⟦全⟧部消失。3.表格页必须保留行列，不能",
+              "actual_context": "对比。2.页眉、页脚、页码、水印必须⟦至⟧部消失。3.表格页必须保留行列，不能"
+            },
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v15-songti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.143,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.03,
+            "code": 0,
+            "first_diff": {
+              "index": 15,
+              "expected": "G",
+              "actual": "C",
+              "expected_context": "光辉公司项目验收报告文档编号：⟦G⟧H-2026-1221版本：1.0一",
+              "actual_context": "光辉公司项目验收报告文档编号：⟦C⟧H-2026-1221版本：1.0一"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.257,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v16-near-horizontal": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.158,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.067,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.256,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v17-near-vertical": {
+          "text": {
+            "pass": false,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": {
+              "index": 1964,
+              "expected": "本",
+              "actual": "度",
+              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
+              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.085,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.258,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v18-black-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.164,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.072,
+            "code": 0,
+            "first_diff": {
+              "index": 2413,
+              "expected": "、",
+              "actual": "旋",
+              "expected_context": "是否被误判为表格线或正文下划线。十五⟦、⟧旋转页的边界检查旋转页还原后，页面上",
+              "actual_context": "是否被误判为表格线或正文下划线。十五⟦旋⟧转页的边界检查旋转页还原后，页面上下"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.259,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v19-songti-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.141,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.063,
+            "code": 0,
+            "first_diff": {
+              "index": 150,
+              "expected": "页",
+              "actual": "贞",
+              "expected_context": "后续自动化测试的真值（GT）。页眉、⟦页⟧脚、页码和斜向水印均不属于正文，应在",
+              "actual_context": "后续自动化测试的真值（GT）。页眉、⟦贞⟧脚、页码和斜向水印均不属于正文，应在"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.276,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v20-angle45-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.08,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.258,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        }
+      },
+      "serve": {
+        "v01-base": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 245
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 231
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 234
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 338
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 215
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 245
+            }
+          },
+          "elapsed_s": 1.631,
+          "engine": "auto",
+          "errors": []
+        },
+        "v04-black": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 243
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 236
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 235
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 339
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 216
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 269
+            }
+          },
+          "elapsed_s": 1.654,
+          "engine": "auto",
+          "errors": []
+        },
+        "v10-dense": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 248
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 233
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 236
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 352
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 213
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 243
+            }
+          },
+          "elapsed_s": 1.647,
+          "engine": "auto",
+          "errors": []
+        },
+        "v15-songti": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 256
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 257
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 255
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 339
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 212
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 246
+            }
+          },
+          "elapsed_s": 1.694,
+          "engine": "auto",
+          "errors": []
+        },
+        "v05-angle15": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 241
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 232
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 235
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 341
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 215
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 242
+            }
+          },
+          "elapsed_s": 1.629,
+          "engine": "auto",
+          "errors": []
+        },
+        "v17-near-vertical": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 245
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 234
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 240
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 340
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 220
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 247
+            }
+          },
+          "elapsed_s": 1.648,
+          "engine": "auto",
+          "errors": []
+        }
+      }
+    },
+    "tiny-300dpi": {
+      "description": "tiny 模型 + `--ocr-dpi 300`",
+      "totals": {
+        "entries": 60,
+        "passed": 54,
+        "per_entry": {
+          "text": {
+            "passed": 18,
+            "total": 20
+          },
+          "image": {
+            "passed": 17,
+            "total": 20
+          },
+          "png": {
+            "passed": 19,
+            "total": 20
+          }
+        },
+        "serve_passed": 6,
+        "serve_total": 6
+      },
+      "seconds": 41.08,
+      "variants": {
+        "v01-base": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.625,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.255,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v02-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.163,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.67,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.253,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v03-dark": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.642,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.255,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v04-black": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.154,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.644,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.257,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v05-angle15": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.154,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.634,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.253,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v06-angle45": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.154,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.609,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.253,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v07-angle60": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.682,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.254,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v08-angle75": {
+          "text": {
+            "pass": false,
+            "elapsed_s": 0.154,
+            "code": 0,
+            "first_diff": {
+              "index": 1964,
+              "expected": "本",
+              "actual": "度",
+              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
+              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.633,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.252,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v09-angle-30": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.154,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.628,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.255,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v10-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.625,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.259,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v11-sparse": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.74,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.253,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v12-small": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.636,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.253,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v13-big": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.644,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.252,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v14-heiti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.133,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.588,
+            "code": 0,
+            "first_diff": {
+              "index": 511,
+              "expected": "全",
+              "actual": "至",
+              "expected_context": "对比。2.页眉、页脚、页码、水印必须⟦全⟧部消失。3.表格页必须保留行列，不能",
+              "actual_context": "对比。2.页眉、页脚、页码、水印必须⟦至⟧部消失。3.表格页必须保留行列，不能"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": false,
+            "elapsed_s": 0.248,
+            "code": 0,
+            "first_diff": {
+              "index": 511,
+              "expected": "全",
+              "actual": "至",
+              "expected_context": "对比。2.页眉、页脚、页码、水印必须⟦全⟧部消失。3.表格页必须保留行列，不能",
+              "actual_context": "对比。2.页眉、页脚、页码、水印必须⟦至⟧部消失。3.表格页必须保留行列，不能"
+            },
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v15-songti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.143,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.643,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 4,
+              "expected": "含税",
+              "actual": "合税"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.282,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v16-near-horizontal": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.167,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.642,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.254,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v17-near-vertical": {
+          "text": {
+            "pass": false,
+            "elapsed_s": 0.152,
+            "code": 0,
+            "first_diff": {
+              "index": 1964,
+              "expected": "本",
+              "actual": "度",
+              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
+              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.703,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.263,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v18-black-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.156,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.624,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.254,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v19-songti-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.142,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.66,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 4,
+              "expected": "含税",
+              "actual": "合税"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.255,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v20-angle45-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.611,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.255,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        }
+      },
+      "serve": {
+        "v01-base": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 240
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 237
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 257
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 392
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 225
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 243
+            }
+          },
+          "elapsed_s": 1.707,
+          "engine": "auto",
+          "errors": []
+        },
+        "v04-black": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 244
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 232
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 236
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 341
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 216
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 243
+            }
+          },
+          "elapsed_s": 1.622,
+          "engine": "auto",
+          "errors": []
+        },
+        "v10-dense": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 241
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 235
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 235
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 339
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 215
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 244
+            }
+          },
+          "elapsed_s": 1.621,
+          "engine": "auto",
+          "errors": []
+        },
+        "v15-songti": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 243
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 231
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 237
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 342
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 216
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 242
+            }
+          },
+          "elapsed_s": 1.623,
+          "engine": "auto",
+          "errors": []
+        },
+        "v05-angle15": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 241
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 237
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 237
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 349
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 216
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 247
+            }
+          },
+          "elapsed_s": 1.643,
+          "engine": "auto",
+          "errors": []
+        },
+        "v17-near-vertical": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 280
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 252
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 235
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 346
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 213
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 241
+            }
+          },
+          "elapsed_s": 1.685,
+          "engine": "auto",
+          "errors": []
+        }
+      }
+    },
+    "small@150": {
+      "description": "`--ocr-tier small`，150 dpi",
+      "totals": {
+        "entries": 60,
+        "passed": 35,
+        "per_entry": {
+          "text": {
+            "passed": 18,
+            "total": 20
+          },
+          "image": {
+            "passed": 0,
+            "total": 20
+          },
+          "png": {
+            "passed": 17,
+            "total": 20
+          }
+        },
+        "serve_passed": 0,
+        "serve_total": 0
+      },
+      "seconds": 106.028,
+      "variants": {
+        "v01-base": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 3.897,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.73,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v02-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.562,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 1.387,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v03-dark": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.218,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.538,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.728,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v04-black": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.157,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.017,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 1.421,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v05-angle15": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.22,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.117,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.755,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v06-angle45": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.098,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.729,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v07-angle60": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.158,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.004,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.756,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v08-angle75": {
+          "text": {
+            "pass": false,
+            "elapsed_s": 0.161,
+            "code": 0,
+            "first_diff": {
+              "index": 1964,
+              "expected": "本",
+              "actual": "度",
+              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
+              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.312,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.77,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v09-angle-30": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 3.997,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.749,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v10-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.176,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.035,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.743,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v11-sparse": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.163,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.0,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.748,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v12-small": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.156,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.015,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.748,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v13-big": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 3.964,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.747,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v14-heiti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.138,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 3.896,
+            "code": 0,
+            "first_diff": {
+              "index": 244,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "一后处理管线。3.见字截屏：按页提交⟦O⟧CR，输出顺序与截图顺序一致。4.横",
+              "actual_context": "一后处理管线。3.见字截屏：按页提交⟦C⟧R，输出顺序与截图顺序一致。4.横版"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": false,
+            "elapsed_s": 0.738,
+            "code": 0,
+            "first_diff": {
+              "index": 436,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "文字层是否被正确分组；图片版重点检查⟦O⟧CR后的行合并是否与文字版一致。两条",
+              "actual_context": "文字层是否被正确分组；图片版重点检查⟦C⟧R后的行合并是否与文字版一致。两条路"
+            },
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 652
+          }
+        },
+        "v15-songti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.142,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 3.987,
+            "code": 0,
+            "first_diff": {
+              "index": 594,
+              "expected": "。",
+              "actual": "本",
+              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
+              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": false,
+            "elapsed_s": 0.766,
+            "code": 0,
+            "first_diff": {
+              "index": 594,
+              "expected": "。",
+              "actual": "本",
+              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
+              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
+            },
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 652
+          }
+        },
+        "v16-near-horizontal": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 3.954,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.739,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v17-near-vertical": {
+          "text": {
+            "pass": false,
+            "elapsed_s": 0.165,
+            "code": 0,
+            "first_diff": {
+              "index": 1964,
+              "expected": "本",
+              "actual": "度",
+              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
+              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.236,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.738,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v18-black-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.156,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 3.955,
+            "code": 0,
+            "first_diff": {
+              "index": 55,
+              "expected": "完",
+              "actual": "宪",
+              "expected_context": "概况本项目由光辉公司信息技术部牵头，⟦完⟧成了文档识别、版面还原和批量处理三项",
+              "actual_context": "概况本项目由光辉公司信息技术部牵头，⟦宪⟧成了文档识别、版面还原和批量处理三项"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.737,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v19-songti-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.142,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 3.939,
+            "code": 0,
+            "first_diff": {
+              "index": 594,
+              "expected": "。",
+              "actual": "本",
+              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
+              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": false,
+            "elapsed_s": 0.759,
+            "code": 0,
+            "first_diff": {
+              "index": 594,
+              "expected": "。",
+              "actual": "本",
+              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
+              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
+            },
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 652
+          }
+        },
+        "v20-angle45-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 3.993,
+            "code": 0,
+            "first_diff": {
+              "index": 941,
+              "expected": "。",
+              "actual": "旋",
+              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
+              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.781,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        }
+      },
+      "serve": {}
+    },
+    "small@300": {
+      "description": "`--ocr-tier small` + `--ocr-dpi 300`",
+      "totals": {
+        "entries": 60,
+        "passed": 35,
+        "per_entry": {
+          "text": {
+            "passed": 18,
+            "total": 20
+          },
+          "image": {
+            "passed": 0,
+            "total": 20
+          },
+          "png": {
+            "passed": 17,
+            "total": 20
+          }
+        },
+        "serve_passed": 0,
+        "serve_total": 0
+      },
+      "seconds": 109.172,
+      "variants": {
+        "v01-base": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.543,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.753,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v02-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.162,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.463,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.723,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v03-dark": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.162,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.533,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.725,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v04-black": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.164,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.557,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.717,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v05-angle15": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.592,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.724,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v06-angle45": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.162,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.506,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.76,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v07-angle60": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.168,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.582,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.723,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v08-angle75": {
+          "text": {
+            "pass": false,
+            "elapsed_s": 0.162,
+            "code": 0,
+            "first_diff": {
+              "index": 1964,
+              "expected": "本",
+              "actual": "度",
+              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
+              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.609,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.725,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v09-angle-30": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.157,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.613,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.74,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v10-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.162,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.575,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.725,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v11-sparse": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.563,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.735,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v12-small": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.598,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.727,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v13-big": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.161,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.57,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.74,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v14-heiti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.138,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.427,
+            "code": 0,
+            "first_diff": {
+              "index": 279,
+              "expected": "横",
+              "actual": "橫",
+              "expected_context": ".横版页面：包括整页旋转、横页横排和⟦横⟧页表格三种情况。以上四类输入必须进入",
+              "actual_context": ".横版页面：包括整页旋转、横页横排和⟦橫⟧页表格三种情况。以上四类输入必须进入"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": false,
+            "elapsed_s": 0.734,
+            "code": 0,
+            "first_diff": {
+              "index": 436,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "文字层是否被正确分组；图片版重点检查⟦O⟧CR后的行合并是否与文字版一致。两条",
+              "actual_context": "文字层是否被正确分组；图片版重点检查⟦C⟧R后的行合并是否与文字版一致。两条路"
+            },
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 652
+          }
+        },
+        "v15-songti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.141,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.513,
+            "code": 0,
+            "first_diff": {
+              "index": 594,
+              "expected": "。",
+              "actual": "本",
+              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
+              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": false,
+            "elapsed_s": 0.751,
+            "code": 0,
+            "first_diff": {
+              "index": 594,
+              "expected": "。",
+              "actual": "本",
+              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
+              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
+            },
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 652
+          }
+        },
+        "v16-near-horizontal": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.163,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.708,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.764,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v17-near-vertical": {
+          "text": {
+            "pass": false,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": {
+              "index": 1964,
+              "expected": "本",
+              "actual": "度",
+              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
+              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.631,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.727,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v18-black-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.157,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.544,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.772,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v19-songti-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.162,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.555,
+            "code": 0,
+            "first_diff": {
+              "index": 594,
+              "expected": "。",
+              "actual": "本",
+              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
+              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": false,
+            "elapsed_s": 0.736,
+            "code": 0,
+            "first_diff": {
+              "index": 594,
+              "expected": "。",
+              "actual": "本",
+              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
+              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
+            },
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 652
+          }
+        },
+        "v20-angle45-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 4.598,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.732,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        }
+      },
+      "serve": {}
+    }
+  }
+}

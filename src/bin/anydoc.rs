@@ -30,6 +30,12 @@ struct Args {
     #[arg(long, default_value = "tiny", value_parser = parse_tier)]
     ocr_tier: Tier,
 
+    /// DPI for rendering PDF pages that need OCR (default 150). Raise it to
+    /// 300 for small CJK punctuation such as `、` in headings; the strict
+    /// batch uses it as an explicit option rather than changing the default.
+    #[arg(long = "ocr-dpi", value_name = "DPI", value_parser = parse_dpi)]
+    ocr_dpi: Option<f32>,
+
     /// OCR engine: auto (MNN when available), mnn, or qppocr.
     #[arg(long = "engine", value_parser = parse_engine)]
     ocr_engine: Option<EngineChoice>,
@@ -75,6 +81,11 @@ struct Args {
 
 fn parse_tier(value: &str) -> Result<Tier, String> {
     Tier::parse(value).ok_or_else(|| format!("unknown tier `{value}` (tiny|small|medium)"))
+}
+
+fn parse_dpi(value: &str) -> Result<f32, String> {
+    let dpi: f32 = value.parse().map_err(|_| format!("`{value}` is not a number"))?;
+    if (50.0..=1200.0).contains(&dpi) { Ok(dpi) } else { Err(format!("DPI must be between 50 and 1200")) }
 }
 
 fn parse_engine(value: &str) -> Result<EngineChoice, String> {
@@ -166,6 +177,9 @@ fn main() -> ExitCode {
         text_only: args.text_only,
         timing: args.timing,
         models_dir: args.models_dir.clone(),
+        // An explicit --ocr-dpi overrides ANYDOC_DPI; otherwise keep the
+        // environment/default so existing batch scripts are unchanged.
+        dpi: args.ocr_dpi,
         // 一次性 CLI 不导出附件：目录批处理语义下附件目录无从约定，
         // 保持现有 alt-only 行为。
         attachments: None,

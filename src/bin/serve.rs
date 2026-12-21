@@ -84,6 +84,9 @@ pub(crate) struct ServeRequest {
     pub timing: bool,
     /// Model directory override; `None` uses the default lookup.
     pub models_dir: Option<PathBuf>,
+    /// DPI used when a PDF page has to be rendered before OCR. `None` keeps
+    /// the environment/default (150).
+    pub dpi: Option<f32>,
     /// Directory for embedded images extracted from the document. `None`
     /// keeps the alt-only rendering (no files are written).
     pub attachments: Option<PathBuf>,
@@ -1132,6 +1135,7 @@ fn handle_raw(raw: RawRequest, config: &ServeConfig) -> Response {
         text_only: raw.text_only.unwrap_or(false),
         timing: false,
         models_dir: config.models_dir.clone(),
+        dpi: None,
         attachments,
     };
     // Build (or hit) the engine before timing the conversion, so a warm
@@ -1308,6 +1312,9 @@ pub(crate) fn options_for(request: &ServeRequest) -> OcrOptions {
     options.timing |= request.timing;
     if let Some(dir) = &request.models_dir {
         options.models_dir = Some(dir.clone());
+    }
+    if let Some(dpi) = request.dpi {
+        options.dpi = dpi;
     }
     options
 }

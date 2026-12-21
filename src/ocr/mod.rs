@@ -23,6 +23,15 @@ pub use timing::StageTimings;
 
 use std::path::PathBuf;
 
+/// Separates table cells inside one recognized row line.
+///
+/// Recognition returns a cell per line; [`table::recover_table_rows`] rebuilds
+/// the row and joins its cells with this sentinel. The prose path reads it
+/// back when rendering GFM tables, so a rebuilt grid keeps its column
+/// boundaries instead of collapsing into one run of text. Private Use Area,
+/// so no document text can contain it and whitespace normalization keeps it.
+pub(crate) const TABLE_CELL_SEP: char = '\u{E000}';
+
 /// One recognized text line, with its quad in source-image pixels.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OcrLine {

@@ -253,36 +253,174 @@ fn assemble_form(
         .collect()
 }
 
+/// One rendered unit of a prose page: a paragraph or one table row.
+enum ProseUnit {
+    Paragraph(String),
+    TableRow(Vec<String>),
+}
+
 /// Prose path: blocks from the layout pipeline, attached to their first page.
 fn assemble_prose(pages: &[PageLines], layout: &layout::Layout) -> Vec<(u32, String)> {
-    let mut by_page: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+    let mut by_page: BTreeMap<usize, Vec<ProseUnit>> = BTreeMap::new();
     for block in &layout.blocks {
         let Some(first) = block.lines.iter().flat_map(|line| line.pages.iter()).min().copied()
         else {
             continue;
         };
-        let text = join_lines(
-            &block
-                .lines
-                .iter()
-                .map(|line| line.text.trim())
-                .filter(|line| !line.is_empty())
-                .collect::<Vec<_>>(),
-        );
-        if text.is_empty() {
-            continue;
+        let mut paragraph: Vec<&str> = Vec::new();
+        for line in &block.lines {
+            let text = line.text.trim();
+            if text.is_empty() {
+                continue;
+            }
+            if let Some(cells) = table_cells(text) {
+                // A rebuilt grid row is its own unit; a paragraph that ended
+                // just before it must not absorb the row.
+                if !paragraph.is_empty() {
+                    let text = join_lines(&paragraph);
+                    paragraph.clear();
+                    if !text.is_empty() {
+                        by_page.entry(first).or_default().push(ProseUnit::Paragraph(text));
+                    }
+                }
+                by_page.entry(first).or_default().push(ProseUnit::TableRow(cells));
+            } else {
+                paragraph.push(text);
+            }
         }
-        by_page.entry(first).or_default().push(text);
+        if !paragraph.is_empty() {
+            let text = join_lines(&paragraph);
+            if !text.is_empty() {
+                by_page.entry(first).or_default().push(ProseUnit::Paragraph(text));
+            }
+        }
     }
     pages
         .iter()
         .enumerate()
         .map(|(index, page)| {
-            let markdown =
-                by_page.remove(&index).map(|blocks| blocks.join("\n\n")).unwrap_or_default();
-            (page.number, markdown)
+            let units = by_page.remove(&index).unwrap_or_default();
+            (page.number, render_prose_units(&units))
         })
         .collect()
+}
+
+/// Renders a page's units: paragraphs separated by a blank line, consecutive
+/// table rows as one GFM table.
+fn render_prose_units(units: &[ProseUnit]) -> String {
+    let mut out = String::new();
+    let mut index = 0;
+    while index < units.len() {
+        match &units[index] {
+            ProseUnit::Paragraph(text) => {
+                if !out.is_empty() {
+                    out.push_str("\n\n");
+                }
+                out.push_str(text);
+                index += 1;
+            }
+            ProseUnit::TableRow(_) => {
+                let start = index;
+                while index < units.len() && matches!(units[index], ProseUnit::TableRow(_)) {
+                    index += 1;
+                }
+                let rows: Vec<Vec<String>> = units[start..index]
+                    .iter()
+                    .filter_map(|unit| match unit {
+                        ProseUnit::TableRow(cells) => Some(cells.clone()),
+                        ProseUnit::Paragraph(_) => None,
+                    })
+                    .collect();
+                let table = render_gfm_table(&rows);
+                if table.is_empty() {
+                    continue;
+                }
+                if !out.is_empty() {
+                    out.push_str("\n\n");
+                }
+                out.push_str(&table);
+            }
+        }
+    }
+    out
+}
+
+/// Splits a row line rebuilt by [`crate::ocr::table::recover_table_rows`] back
+/// into its cells. `None` for ordinary paragraph lines.
+fn table_cells(text: &str) -> Option<Vec<String>> {
+    if !text.contains(crate::ocr::TABLE_CELL_SEP) {
+        return None;
+    }
+    Some(
+        text.split(crate::ocr::TABLE_CELL_SEP)
+            .map(|cell| restore_cjk_punct(cell.trim()))
+            .collect(),
+    )
+}
+
+/// GFM table from recognized rows. The first row is the header; rows are
+/// padded to the widest one so a missed cell does not shift the columns.
+fn render_gfm_table(rows: &[Vec<String>]) -> String {
+    let columns = rows.iter().map(Vec::len).max().unwrap_or(0);
+    if rows.is_empty() {
+        return String::new();
+    }
+    if columns < 2 {
+        // A one-column "row" is not a table: keep its text as paragraphs
+        // rather than dropping it.
+        return rows
+            .iter()
+            .map(|row| row.join(""))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+    }
+    let mut out = String::new();
+    for (row_index, row) in rows.iter().enumerate() {
+        out.push('|');
+        for column in 0..columns {
+            let cell = row
+                .get(column)
+                .map(|cell| normalize_table_cell(cell, row, column))
+                .unwrap_or_default();
+            out.push(' ');
+            out.push_str(&cell.replace('|', "\\|"));
+            out.push_str(" |");
+        }
+        out.push('\n');
+        if row_index == 0 {
+            out.push('|');
+            for _ in 0..columns {
+                out.push_str("---|");
+            }
+            out.push('\n');
+        }
+    }
+    out.trim_end().to_string()
+}
+
+/// Cell-level repair that only makes sense inside a table row.
+///
+/// A lone `一` in a numeric table is the em dash read as the Chinese numeral
+/// ("5 | 合计 | 263 | 一 | 含税"): the neighbours are numbers or an empty cell,
+/// which never happens to a real numeral in prose. The dash is not restored
+/// outside the table because there the same glyph is usually genuine text.
+fn normalize_table_cell(cell: &str, row: &[String], column: usize) -> String {
+    let text = cell.trim();
+    if text == "一" {
+        let numeric_or_empty = |candidate: Option<&String>| {
+            candidate.is_some_and(|value| {
+                let value = value.trim();
+                value.is_empty()
+                    || value.chars().all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | ','))
+            })
+        };
+        let left = column.checked_sub(1).and_then(|index| row.get(index));
+        let right = row.get(column + 1);
+        if numeric_or_empty(left) || numeric_or_empty(right) {
+            return "—".to_string();
+        }
+    }
+    text.to_string()
 }
 
 /// Joins the lines of one paragraph: no space between CJK characters, one
@@ -918,12 +1056,21 @@ pub(crate) fn restore_cjk_punct(text: &str) -> String {
             ')' => Some('）'),
             _ => None,
         };
+        // A wide OCR gap can sit between the ASCII punctuation and the Han
+        // text ("图片型PDF: 逐页"); look through it so the colon still counts
+        // as adjacent to Chinese. The space itself is dropped below.
         let cjk_neighbor = i.checked_sub(1).is_some_and(|j| is_cjk_char(chars[j]))
-            || chars.get(i + 1).is_some_and(|c| is_cjk_char(*c));
+            || chars.get(i + 1).is_some_and(|c| is_cjk_char(*c))
+            || (chars.get(i + 1) == Some(&' ')
+                && chars.get(i + 2).is_some_and(|c| is_cjk_char(*c)));
         if ch == '（' && chars.get(i + 1) == Some(&' ') {
             // 全角左括号后的空格同样是识别噪声（“（二） 办理”）。
             fixed.push('（');
             i += 1;
+        } else if ch == '0' && looks_like_sentence_stop(&chars, i) {
+            // 句末的 。 被识别成 0（“旋转还原0旋转页”）。数字、编号和单位
+            // 里的 0 不在此列，见 `looks_like_sentence_stop`。
+            fixed.push('。');
         } else if let (Some(full), true) = (replacement, cjk_neighbor) {
             fixed.push(full);
         } else if ch == '(' && has_full_close {
@@ -963,6 +1110,14 @@ pub(crate) fn restore_cjk_punct(text: &str) -> String {
             if is_cjk_char(left) && matches!(right, Some('）') | Some(')')) {
                 continue;
             }
+            // 中文标点两侧不留空格：识别器常把标点后的字距当成空格
+            // （“图片型PDF： 逐页”），文字层没有这个空格。
+            if is_cjk_punct(left) && right.is_some_and(is_cjk_char) {
+                continue;
+            }
+            if is_cjk_char(left) && right.is_some_and(is_cjk_punct) {
+                continue;
+            }
             // 列表编号 “1. 兽药”：数字点之后、汉字之前的空格
             if left == '.'
                 && i >= 2
@@ -974,12 +1129,71 @@ pub(crate) fn restore_cjk_punct(text: &str) -> String {
         }
         out.push(ch);
     }
+    restore_latin_circles(&out)
+}
+
+/// A Latin acronym's `O` read as a circle glyph.
+///
+/// The recognizer writes `OCR` as `〇CR`/`○CR` at some resolutions. The ring
+/// is a numeral only in Chinese numbers (`二〇二六`), where it is followed by
+/// another Han character, so a circle at the start of an uppercase Latin token
+/// is the letter `O`.
+fn restore_latin_circles(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    for (index, ch) in chars.iter().copied().enumerate() {
+        let is_circle = matches!(ch, '〇' | '○' | '◯');
+        let previous_is_letter =
+            index.checked_sub(1).and_then(|slot| chars.get(slot)).is_some_and(|c| c.is_ascii_alphabetic());
+        let next_is_upper = chars.get(index + 1).is_some_and(|c| c.is_ascii_uppercase());
+        if is_circle && !previous_is_letter && next_is_upper {
+            out.push('O');
+        } else {
+            out.push(ch);
+        }
+    }
     out
 }
 
 fn is_cjk_char(c: char) -> bool {
     matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0x3000..=0x303F)
         || matches!(c, '：' | '；' | '，' | '。' | '！' | '？')
+}
+
+/// True for a Han ideograph (not CJK punctuation).
+fn is_han(c: char) -> bool {
+    matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF)
+}
+
+/// Sentence-final `。` misread as ASCII `0`.
+///
+/// The recognizer drops a small ring to `0` ("先决定是否旋转还原0旋转页") when
+/// the two neighbours are Han text. A real zero in Chinese prose sits next to
+/// digits or a numbering/unit word instead — `第0章`, `共0页`, `A-04`, `1.0`,
+/// `0.50` — so those contexts keep the zero.
+fn looks_like_sentence_stop(chars: &[char], index: usize) -> bool {
+    /// Measure words, units and numbering words a numeric `0` can precede.
+    const NUMBER_FOLLOWERS: [char; 30] = [
+        '页', '章', '条', '节', '款', '项', '个', '位', '名', '人', '次', '年', '月', '日', '号',
+        '点', '分', '秒', '元', '角', '米', '克', '吨', '度', '倍', '岁', '层', '楼', '期', '级',
+    ];
+    /// Verbs a numeric `0` can precede in prose ("从 0 开始", "0 到 1").
+    const NUMBER_VERBS: [char; 17] = [
+        '开', '始', '起', '到', '至', '为', '变', '增', '减', '上', '下', '左', '右', '前', '后',
+        '多', '少',
+    ];
+    let Some(previous) = index.checked_sub(1).and_then(|slot| chars.get(slot)).copied() else {
+        return false;
+    };
+    if !is_han(previous) || matches!(previous, '第' | '共') {
+        return false;
+    }
+    match chars.get(index + 1).copied() {
+        None => true,
+        Some(next) => {
+            is_han(next) && !NUMBER_FOLLOWERS.contains(&next) && !NUMBER_VERBS.contains(&next)
+        }
+    }
 }
 
 fn is_cjk_punct(c: char) -> bool {
@@ -2162,7 +2376,9 @@ mod tests {
         assert!(table_like_page(&lines), "table detection missed the cell rows");
         let merged = merge_ocr_rows(lines);
         assert!(
-            merged.iter().any(|line| line.text.starts_with("序号 项目 数量")),
+            merged
+                .iter()
+                .any(|line| line.text.replace(crate::ocr::TABLE_CELL_SEP, " ").starts_with("序号 项目 数量")),
             "row merge did not rebuild the header line: {merged:?}"
         );
         let rows: Vec<String> = markdown
@@ -2176,6 +2392,91 @@ mod tests {
         assert!(
             rows.iter().any(|row| row.contains("1 文档扫描 120 0.50 文字型")),
             "data row was split into cell paragraphs: {markdown}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod strict_table_tests {
+    use super::*;
+
+    fn rows(values: &[&[&str]]) -> Vec<Vec<String>> {
+        values
+            .iter()
+            .map(|row| row.iter().map(|cell| cell.to_string()).collect())
+            .collect()
+    }
+
+    #[test]
+    fn rendered_grid_is_a_gfm_table_with_every_cell() {
+        let table = render_gfm_table(&rows(&[
+            &["序号", "项目", "数量", "单价（元）", "备注"],
+            &["1", "文档扫描", "120", "0.50", "文字型"],
+            &["5", "合计", "263", "一", "含税"],
+        ]));
+        let lines: Vec<&str> = table.lines().collect();
+        assert_eq!(lines[0], "| 序号 | 项目 | 数量 | 单价（元） | 备注 |");
+        assert_eq!(lines[1], "|---|---|---|---|---|");
+        assert_eq!(lines[2], "| 1 | 文档扫描 | 120 | 0.50 | 文字型 |");
+        // A lone 一 between numbers is the em dash, not the numeral.
+        assert_eq!(lines[3], "| 5 | 合计 | 263 | — | 含税 |");
+    }
+
+    #[test]
+    fn isolated_numeric_dash_rule_does_not_touch_prose_numbers() {
+        let table = render_gfm_table(&rows(&[
+            &["名称", "数量"],
+            &["一", "一"], // neither neighbour is numeric
+            &["合计", "一"], // left neighbour is prose, right is absent
+        ]));
+        assert!(table.contains("| 一 | 一 |"), "prose 一 must stay a numeral: {table}");
+        assert!(table.contains("| 合计 | 一 |"), "trailing cell with no numeric neighbour stays: {table}");
+    }
+
+    #[test]
+    fn sentence_final_zero_becomes_a_stop_only_between_han_text() {
+        assert_eq!(restore_cjk_punct("先决定是否旋转还原0旋转页还原后"), "先决定是否旋转还原。旋转页还原后");
+        assert_eq!(restore_cjk_punct("第一段结束0"), "第一段结束。");
+        // Numbering, counts and units keep their zero.
+        for text in ["共0页", "第0章", "编号 A-04", "价格 0.50 元", "2026 年", "从0开始", "0到1"] {
+            assert_eq!(restore_cjk_punct(text), text, "changed a real zero in {text}");
+        }
+    }
+
+    #[test]
+    fn halfwidth_colon_before_han_restores_even_across_an_ocr_gap() {
+        assert_eq!(restore_cjk_punct("图片型PDF: 逐页OCR后进入统一后处理管线。"), "图片型PDF：逐页OCR后进入统一后处理管线。");
+        // A real time/ratio colon keeps its halfwidth form.
+        assert_eq!(restore_cjk_punct("会议 10:30 开始"), "会议 10:30 开始");
+    }
+
+    #[test]
+    fn circle_before_uppercase_latin_is_the_letter_o() {
+        assert_eq!(restore_cjk_punct("五、文字层与〇CR的差异"), "五、文字层与OCR的差异");
+        assert_eq!(restore_latin_circles("○CR 与 OCR"), "OCR 与 OCR");
+        // The Chinese numeral zero stays a numeral.
+        assert_eq!(restore_latin_circles("二〇二六年"), "二〇二六年");
+    }
+
+    #[test]
+    fn table_cells_survive_line_normalization_and_render_between_paragraphs() {
+        let separator = crate::ocr::TABLE_CELL_SEP;
+        let mut row = String::from("序号");
+        row.push(separator);
+        row.push_str("项目");
+        row.push(separator);
+        row.push_str("备注");
+        let normalized = normalize_line(&row);
+        assert!(normalized.contains(separator), "normalization dropped the cell separator");
+        let units = vec![
+            ProseUnit::Paragraph("表格上方说明。".to_string()),
+            ProseUnit::TableRow(vec!["序号".to_string(), "项目".to_string()]),
+            ProseUnit::TableRow(vec!["1".to_string(), "文档扫描".to_string()]),
+            ProseUnit::Paragraph("表格下方注释。".to_string()),
+        ];
+        assert_eq!(
+            render_prose_units(&units),
+            "表格上方说明。\n\n| 序号 | 项目 |\n|---|---|\n| 1 | 文档扫描 |\n\n表格下方注释。"
         );
     }
 }

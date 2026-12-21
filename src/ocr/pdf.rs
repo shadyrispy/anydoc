@@ -214,8 +214,13 @@ fn to_markdown_bytes_with_engine(
     // Every page gets the same furniture pass: the flow pipeline and
     // pdf-inspector's table Markdown leak the running head in different ways.
     let header = dominant_header(&markdown_by_page);
-    for markdown in markdown_by_page.values_mut() {
-        *markdown = strip_edge_furniture(markdown, header.as_deref(), &watermark_tokens);
+    for (number, markdown) in markdown_by_page.iter_mut() {
+        *markdown = strip_edge_furniture(
+            markdown,
+            header.as_deref(),
+            &watermark_tokens,
+            table_pages.contains(number),
+        );
     }
     stitch_page_breaks(&mut markdown_by_page, page_count);
 
@@ -373,6 +378,7 @@ fn strip_edge_furniture(
     markdown: &str,
     header: Option<&str>,
     watermark_tokens: &[String],
+    inspector_table_markdown: bool,
 ) -> String {
     let mut markdown = markdown.to_string();
     for token in watermark_tokens {
@@ -406,7 +412,12 @@ fn strip_edge_furniture(
     // heading/table row. Heads vary per page, so the repetition-based
     // `header` match cannot see them; anything short and non-Markdown before
     // the first heading or pipe row is that page's head.
-    if markdown.contains('|') {
+    //
+    // Only pdf-inspector's table Markdown needs this: it bypasses the
+    // assembler, which removes OCR pages' furniture by geometry. Applying it
+    // to an OCR page deleted real short intro lines above the table
+    // ("十八、横版表格" + the sentence introducing it).
+    if inspector_table_markdown && markdown.contains('|') {
         for &index in &content {
             let text = lines[index].trim();
             if text.starts_with('#') || text.starts_with('|') {
@@ -1180,10 +1191,28 @@ mod tests {
     #[test]
     fn edge_furniture_drops_head_and_folio_only() {
         let page = "## GJB 9001C―2017\n\n正文第一行。\n\nVII\n";
-        let stripped = strip_edge_furniture(page, Some("GJB9001C-2017"), &[]);
+        let stripped = strip_edge_furniture(page, Some("GJB9001C-2017"), &[], false);
         assert!(!stripped.contains("GJB 9001C"));
         assert!(!stripped.lines().any(|line| line.trim() == "VII"));
         assert!(stripped.contains("正文第一行。"));
+    }
+
+    #[test]
+    fn ocr_table_page_keeps_short_intro_above_the_grid() {
+        // The OCR assembler already removed this page's head by geometry; the
+        // short heading and sentence above the grid are body text.
+        let page = "十八、横版表格\n\n下表为横版表格。\n\n| 序号 | 项目 |\n|---|---|\n| 1 | 文档扫描 |\n";
+        let kept = strip_edge_furniture(page, None, &[], false);
+        assert!(kept.contains("十八、横版表格"), "{kept}");
+        assert!(kept.contains("下表为横版表格。"), "{kept}");
+        assert!(kept.contains("| 序号 | 项目 |"), "{kept}");
+
+        // pdf-inspector's table Markdown bypasses the assembler, so its
+        // leading short head is still dropped.
+        let inspector = "光辉公司 · 文档中心\n\n| 序号 | 项目 |\n|---|---|\n| 1 | 文档扫描 |\n";
+        let stripped = strip_edge_furniture(inspector, None, &[], true);
+        assert!(!stripped.contains("文档中心"), "{stripped}");
+        assert!(stripped.contains("| 序号 | 项目 |"), "{stripped}");
     }
 
     fn box_line(text: &str, x0: f32, y0: f32, x1: f32, y1: f32) -> crate::ocr::OcrLine {
