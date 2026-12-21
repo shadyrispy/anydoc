@@ -17,7 +17,7 @@
 //! height is used instead. Dash variants are folded to `-` so the furniture key
 //! matches across pages.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::layout::{self, PageRuns, TextRun};
 
@@ -183,6 +183,8 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
                     font: None,
                     page: index,
                     source: line.source,
+                    fill_color: line.fill_color,
+                    alpha: line.alpha,
                 })
                 .collect(),
         })
@@ -374,11 +376,29 @@ pub(crate) fn skew_degrees(line: &OcrLine) -> f32 {
 
 /// The line's direction as a signed screen-space angle in `0..360`
 /// (0 = right, 90 = down), used to recover the reading direction of a page.
+///
+/// Text-layer quads are built from the PDF baseline, so their first edge is
+/// the reading direction; choosing the longest edge there breaks on a
+/// vertical line, whose thickness edge can be longer than the short baseline
+/// edge of a 90°-rotated box (page 4 was voted 180° flipped instead of 90°
+/// on the 75°/82° variants). Recognition boxes are axis-aligned, so their
+/// reading direction is the long edge, as before.
 fn signed_degrees(line: &OcrLine) -> f32 {
     let [p0, p1, _, p3] = line.quad;
     let top = (p1[0] - p0[0], p1[1] - p0[1]);
     let bottom = (p0[0] - p3[0], p0[1] - p3[1]);
-    let (dx, dy) = if top.0.hypot(top.1) >= bottom.0.hypot(bottom.1) { top } else { bottom };
+    let (dx, dy) = if line.source == crate::layout::TextSource::TextLayer {
+        // PDF text items are rotated into a baseline quad by the frontend, so
+        // the first edge is authoritative even when the box is taller than it
+        // is wide (page 4's 90°-rotated text).
+        top
+    } else if top.0.hypot(top.1) >= bottom.0.hypot(bottom.1) {
+        // Recognition boxes are axis-aligned; a vertical line's reading
+        // direction is its long edge.
+        top
+    } else {
+        bottom
+    };
     dy.atan2(dx).to_degrees().rem_euclid(360.0)
 }
 
@@ -519,7 +539,29 @@ pub(crate) fn page_turn(lines: &[OcrLine]) -> Option<PageTurn> {
         return None;
     }
     if vertical * 10 >= axis * 6 {
-        return Some(if up >= down { PageTurn::Ccw } else { PageTurn::Cw });
+        // Quad order differs by source. Text-layer quads are built from the
+        // PDF baseline, so a downward baseline needs a counter-clockwise
+        // turn; recognition boxes put the reading direction on the long edge,
+        // which inverts the up/down vote.
+        let text_layer = lines
+            .iter()
+            .filter(|line| !line.text.trim().is_empty())
+            .filter(|line| {
+                !is_diagonal_skew(skew_degrees(line))
+                    && (line.source == crate::layout::TextSource::TextLayer)
+            })
+            .count();
+        let total = lines.iter().filter(|line| !line.text.trim().is_empty()).count();
+        let quarter = if up >= down { PageTurn::Ccw } else { PageTurn::Cw };
+        return Some(if text_layer * 2 >= total {
+            match quarter {
+                PageTurn::Ccw => PageTurn::Cw,
+                PageTurn::Cw => PageTurn::Ccw,
+                PageTurn::Half => PageTurn::Half,
+            }
+        } else {
+            quarter
+        });
     }
     if horizontal * 10 >= axis * 6 && flipped * 10 >= horizontal * 6 {
         return Some(PageTurn::Half);
@@ -557,6 +599,33 @@ fn watermark_plan(pages: &[PageLines], enabled: bool) -> Vec<Vec<bool>> {
             continue;
         }
         let mut stripped_on_page = 0usize;
+        // Colour/transparency evidence. A visible watermark is painted with a
+        // non-black fill and/or reduced alpha; when the same text repeats on
+        // two pages it is decoration even if a merged box flattened its angle
+        // (near-horizontal 8° or a watermark glyph fused into a body line).
+        let mut transparent_repeats: BTreeMap<String, usize> = BTreeMap::new();
+        for page in pages {
+            let mut seen: BTreeSet<String> = BTreeSet::new();
+            for line in &page.lines {
+                let Some(alpha) = line.alpha else { continue };
+                if alpha >= 0.9 {
+                    continue;
+                }
+                let Some([r, g, b]) = line.fill_color else { continue };
+                let luminance = (r as u32 * 299 + g as u32 * 587 + b as u32 * 114) / 1000;
+                if !(96..235).contains(&luminance) {
+                    continue;
+                }
+                let text: String =
+                    normalize_line(&line.text).chars().filter(|c| !c.is_whitespace()).collect();
+                if text.chars().count() >= 2 {
+                    seen.insert(text);
+                }
+            }
+            for text in seen {
+                *transparent_repeats.entry(text).or_default() += 1;
+            }
+        }
         let mut watermark_quads: Vec<([[f32; 2]; 4], f32)> = Vec::new();
         // Characters that make up this page's confirmed diagonal watermark.
         // The detector sometimes returns a lone glyph of a rotated watermark
@@ -567,7 +636,18 @@ fn watermark_plan(pages: &[PageLines], enabled: bool) -> Vec<Vec<bool>> {
         // characters, so it survives.
         let mut watermark_chars: BTreeMap<char, usize> = BTreeMap::new();
         for (slot, line) in page.lines.iter().enumerate() {
-            if line.text.trim().is_empty() || !is_diagonal_skew(skew_degrees(line)) {
+            if line.text.trim().is_empty() {
+                continue;
+            }
+            let key: String =
+                normalize_line(&line.text).chars().filter(|c| !c.is_whitespace()).collect();
+            let transparent_repeat = transparent_repeats.get(&key).is_some_and(|count| *count >= 2)
+                && line.alpha.is_some_and(|alpha| alpha < 0.9)
+                && line.fill_color.is_some_and(|[r, g, b]| {
+                    let luminance = (r as u32 * 299 + g as u32 * 587 + b as u32 * 114) / 1000;
+                    (96..235).contains(&luminance)
+                });
+            if !is_diagonal_skew(skew_degrees(line)) && !transparent_repeat {
                 continue;
             }
             plan[index][slot] = true;
@@ -1448,6 +1528,8 @@ fn merge_segment(lines: &[OcrLine], segment: &[usize]) -> OcrLine {
         quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
         size: sizes.get(sizes.len() / 2).copied().or(first.size),
         source: first.source,
+        fill_color: None,
+        alpha: None,
     }
 }
 
@@ -1462,6 +1544,8 @@ mod tests {
             quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
             size: None,
             source: crate::layout::TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
         }
     }
 
@@ -1579,6 +1663,8 @@ mod tests {
             quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
             size: Some((y1 - y0).max(1.0)),
             source: crate::layout::TextSource::TextLayer,
+            fill_color: None,
+            alpha: None,
         }
     }
 
@@ -1624,6 +1710,8 @@ mod tests {
             quad: [[x, 103.6], [x, 106.8], [x + 10.4, 106.8], [x + 10.4, 103.6]],
             size: Some(10.4),
             source: crate::layout::TextSource::TextLayer,
+            fill_color: None,
+            alpha: None,
         };
         let merged = merge_runs(vec![
             label("一", 345.0),
@@ -1751,6 +1839,8 @@ mod tests {
             quad: [[410.0, 1571.0], [500.0, 1571.0], [500.0, 1600.0], [410.0, 1600.0]],
             size: None,
             source: crate::layout::TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
         };
         assert!(is_folio_in_margin(&folio, 1754.0));
         // A bare digit at the same height is a table cell, not a folio: only
@@ -1764,6 +1854,8 @@ mod tests {
             quad: [[410.0, 1660.0], [440.0, 1660.0], [440.0, 1690.0], [410.0, 1690.0]],
             size: None,
             source: crate::layout::TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
         };
         assert!(is_folio_in_margin(&low, 1754.0));
         // A body line in the same band stays.
@@ -1797,6 +1889,8 @@ mod tests {
             ],
             size: None,
             source: crate::layout::TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
         }
     }
 
@@ -1917,6 +2011,28 @@ mod tests {
     }
 
     #[test]
+    fn text_layer_downward_baseline_takes_a_counter_clockwise_turn() {
+        // Text-layer quads carry the baseline in the first edge. On the 75°/82°
+        // samples page 4 comes back as 270° text-layer items; it needs Ccw,
+        // not the Cw that the recognition-box convention would choose.
+        let lines: Vec<OcrLine> = (0..4)
+            .map(|index| {
+                let x = 100.0 + index as f32 * 30.0;
+                OcrLine {
+                    text: format!("竖排第{}行", index + 1),
+                    confidence: 1.0,
+                    quad: [[x, 100.0], [x, 400.0], [x + 12.0, 400.0], [x + 12.0, 100.0]],
+                    size: Some(12.0),
+                    source: crate::layout::TextSource::TextLayer,
+                    fill_color: Some([0, 0, 0]),
+                    alpha: None,
+                }
+            })
+            .collect();
+        assert_eq!(page_turn(&lines), Some(PageTurn::Ccw));
+    }
+
+    #[test]
     fn downward_text_marks_the_page_for_a_quarter_turn() {
         // Page 4: the detector's tall quads report the sideways page as 270°
         // (the same convention qppocr produced on the real fixture), and the
@@ -1930,6 +2046,8 @@ mod tests {
                     quad: [[x, 80.0], [x + 16.0, 80.0], [x + 16.0, 380.0], [x, 380.0]],
                     size: None,
                     source: crate::layout::TextSource::Ocr,
+                    fill_color: None,
+                    alpha: None,
                 }
             })
             .collect();

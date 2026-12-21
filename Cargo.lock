@@ -113,6 +113,7 @@ dependencies = [
  "firecrawl-pdfium",
  "flate2",
  "insta",
+ "leptonica",
  "libc",
  "libloading 0.8.9",
  "log",
@@ -895,6 +896,17 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "leptonica"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "68b7a5742039f7824d3da39066543f610da8923c13ed496f004b9ebb5de3c533"
+dependencies = [
+ "png",
+ "rand",
+ "thiserror",
 ]
 
 [[package]]

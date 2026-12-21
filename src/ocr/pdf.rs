@@ -104,6 +104,8 @@ fn to_markdown_bytes_with_engine(
         .map(|page| page.page + 1)
         .collect();
 
+    // text-fill alpha per page, used only as a watermark signal (page-level).
+    let page_alphas = page_text_alpha(bytes);
     // Diagonal text that is common to the whole document is the watermark
     // phrase. Table pages take pdf-inspector's Markdown (GFM rows), which
     // bypasses the line-level direction filter, so their Markdown is scrubbed
@@ -111,8 +113,16 @@ fn to_markdown_bytes_with_engine(
     let watermark_tokens: Vec<String> = {
         let mut tokens: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
         for item in &items {
-            let angle = item.rotation.rem_euclid(180.0);
-            if !(5.0..85.0).contains(&angle) {
+            // Rotation is stored as 0..360; a -30° watermark comes back as
+            // 330°, whose rem_euclid(180) is 150°. Fold to the acute angle
+            // first, otherwise negative-angle watermarks are never scrubbed.
+            let acute = acute_degrees(item.rotation);
+            let transparent = page_alphas.get(&item.page).is_some_and(|alpha| *alpha < 0.9);
+            let colored = item.fill_color.is_some_and(|[r, g, b]| {
+                let luminance = (r as u32 * 299 + g as u32 * 587 + b as u32 * 114) / 1000;
+                (96..235).contains(&luminance)
+            });
+            if !is_watermark_angle(acute) && !(transparent && colored) {
                 continue;
             }
             for token in item.text.split_whitespace() {
@@ -144,7 +154,12 @@ fn to_markdown_bytes_with_engine(
         let (width, height) = frame_size(number);
         pages.insert(
             number,
-            assemble::PageLines { number, width, height, lines: text_lines(items, height) },
+            assemble::PageLines {
+                number,
+                width,
+                height,
+                lines: text_lines(items, height, page_alphas.get(&number).copied()),
+            },
         );
     }
 
@@ -713,8 +728,23 @@ fn merge_native_into_ocr(
     ocr
 }
 
+/// The fill colour shared by every item of a line, if they agree.
+///
+/// pdf-inspector merges runs into one item and keeps the first run's colour;
+/// a line is only treated as coloured when all its items still agree, so a
+/// watermark merged into a black body line does not turn the body grey.
+fn first_color(items: &[pdf_inspector::TextItem]) -> Option<[u8; 3]> {
+    let mut colors = items.iter().filter_map(|item| item.fill_color);
+    let first = colors.next()?;
+    if colors.all(|color| color == first) { Some(first) } else { None }
+}
+
 /// Text-layer items of one page, grouped into lines with top-left pixel boxes.
-fn text_lines(items: Vec<pdf_inspector::TextItem>, page_height: f32) -> Vec<crate::ocr::OcrLine> {
+fn text_lines(
+    items: Vec<pdf_inspector::TextItem>,
+    page_height: f32,
+    alpha: Option<f32>,
+) -> Vec<crate::ocr::OcrLine> {
     // Group by writing angle first. pdf-inspector's preserving grouper puts
     // same-baseline items on one line regardless of rotation, so a diagonal
     // watermark item and a horizontal body line can become one diagonally
@@ -750,12 +780,14 @@ fn text_lines(items: Vec<pdf_inspector::TextItem>, page_height: f32) -> Vec<crat
                     ],
                     size: Some(item.height.max(1.0)),
                     source: crate::layout::TextSource::TextLayer,
+                    fill_color: item.fill_color,
+                    alpha,
                 })
                 .collect();
             for segment in crate::ocr::assemble::group_runs(&runs) {
                 let segment: Vec<pdf_inspector::TextItem> =
                     segment.into_iter().map(|index| items[index].clone()).collect();
-                push_text_line(&mut out, segment, &line, page_height);
+                push_text_line(&mut out, segment, &line, page_height, alpha);
             }
         }
     }
@@ -767,6 +799,7 @@ fn push_text_line(
     items: Vec<pdf_inspector::TextItem>,
     source: &pdf_inspector::types::TextLine,
     page_height: f32,
+    alpha: Option<f32>,
 ) {
     if items.is_empty() {
         return;
@@ -835,7 +868,94 @@ fn push_text_line(
         quad,
         size,
         source: crate::layout::TextSource::TextLayer,
+        fill_color: first_color(&line.items),
+        alpha,
     });
+}
+
+/// Minimum text-fill alpha per 1-based page, from the page's ExtGState.
+///
+/// PDF text items in pdf-inspector carry fill colour but not the graphics
+/// state alpha; a visible watermark is usually painted with `/ca < 1`, and
+/// that is the only per-item signal left when its colour is close to black.
+/// The value is page-level: the content stream is checked for a `gs` operator
+/// so an unused transparent state does not mark an opaque page.
+fn page_text_alpha(bytes: &[u8]) -> BTreeMap<u32, f32> {
+    let mut out = BTreeMap::new();
+    let Ok(document) = lopdf::Document::load_mem(bytes) else {
+        return out;
+    };
+    for (number, id) in document.get_pages() {
+        let Ok(dict) = document.get_dictionary(id) else {
+            continue;
+        };
+        let content = document.get_page_content(id);
+        if !content.windows(3).any(|w| w == b" gs") {
+            continue;
+        }
+        let mut alpha = 1.0f32;
+        let mut current = Some(dict);
+        let mut depth = 0;
+        while let Some(page) = current {
+            depth += 1;
+            if depth > 32 {
+                break;
+            }
+            let Some(resources) =
+                page.get(b"Resources").ok().and_then(|o| resolve_dict(&document, o))
+            else {
+                current = page.get(b"Parent").ok().and_then(|o| resolve_dict(&document, o));
+                continue;
+            };
+            let Some(states) =
+                resources.get(b"ExtGState").ok().and_then(|o| resolve_dict(&document, o))
+            else {
+                break;
+            };
+            for (_, value) in states.iter() {
+                let Some(state) = resolve_dict(&document, value) else {
+                    continue;
+                };
+                for key in [b"ca".as_slice(), b"CA".as_slice()] {
+                    if let Ok(value) = state.get(key) {
+                        let value =
+                            value.as_float().ok().or_else(|| value.as_i64().ok().map(|v| v as f32));
+                        if let Some(value) = value {
+                            alpha = alpha.min(value.clamp(0.0, 1.0));
+                        }
+                    }
+                }
+            }
+            break;
+        }
+        if alpha < 0.999 {
+            out.insert(number, alpha);
+        }
+    }
+    out
+}
+
+fn resolve_dict<'a>(
+    document: &'a lopdf::Document,
+    object: &'a lopdf::Object,
+) -> Option<&'a lopdf::Dictionary> {
+    match object {
+        lopdf::Object::Dictionary(dict) => Some(dict),
+        lopdf::Object::Reference(id) => document.get_dictionary(*id).ok(),
+        _ => None,
+    }
+}
+
+/// Folds a 0..360 text rotation to its acute angle to the horizontal axis.
+fn acute_degrees(rotation: f32) -> f32 {
+    let folded = rotation.rem_euclid(180.0);
+    folded.min(180.0 - folded)
+}
+
+/// Diagonal band that marks a watermark, relative to the text axis.
+/// 8° and 82° are inside; 0°, 90° and 180° are body directions.
+fn is_watermark_angle(acute: f32) -> bool {
+    (5.0..85.0).contains(&acute)
 }
 
 /// MediaBox size per 1-based page.
@@ -950,12 +1070,26 @@ mod tests {
     }
 
     #[test]
+    fn watermark_angles_cover_negative_and_near_axis_boundaries() {
+        // -30° comes back as 330° from the content stream; the old
+        // rem_euclid(180) check turned it into 150° and missed it.
+        assert!(is_watermark_angle(acute_degrees(330.0)));
+        assert!(is_watermark_angle(acute_degrees(-30.0)));
+        assert!(is_watermark_angle(acute_degrees(8.0)));
+        assert!(is_watermark_angle(acute_degrees(82.0)));
+        assert!(!is_watermark_angle(acute_degrees(0.0)));
+        assert!(!is_watermark_angle(acute_degrees(90.0)));
+        assert!(!is_watermark_angle(acute_degrees(180.0)));
+    }
+
+    #[test]
     fn text_layer_items_on_one_baseline_form_a_line() {
         // The shared run→line grouper (also used by OFD text objects) must
         // keep PDF prose in one line, not item-sized fragments.
         let lines = text_lines(
             vec![item("正文第一行", 10.0, 60.0, 700.0), item("继续", 70.0, 20.0, 700.0)],
             800.0,
+            None,
         );
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].text, "正文第一行继续");
@@ -970,7 +1104,7 @@ mod tests {
         let mut watermark = item("祝贺光辉公司", 60.0, 400.0, 400.0);
         watermark.rotation = 30.0;
         watermark.height = 400.0;
-        let lines = text_lines(vec![body, watermark], 800.0);
+        let lines = text_lines(vec![body, watermark], 800.0, None);
         use crate::ocr::assemble::skew_degrees;
         let body_line =
             lines.iter().find(|line| line.text.contains("回归口径")).expect("body line");
@@ -995,6 +1129,7 @@ mod tests {
         let lines = text_lines(
             vec![item("左栏", 10.0, 40.0, 700.0), item("右栏", 300.0, 40.0, 700.0)],
             800.0,
+            None,
         );
         assert_eq!(lines.len(), 2);
         assert_eq!(lines[0].text, "左栏");
@@ -1058,6 +1193,8 @@ mod tests {
             quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
             size: None,
             source: crate::layout::TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
         }
     }
 

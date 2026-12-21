@@ -372,6 +372,8 @@ fn text_lines(lines: Vec<qppocr::TextLine>) -> Vec<OcrLine> {
             quad: line.pts,
             size: None,
             source: crate::layout::TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
         })
         .collect()
 }
@@ -436,6 +438,8 @@ mod tests {
             quad: [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
             size: None,
             source: TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
         }
     }
 

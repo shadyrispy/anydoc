@@ -64,6 +64,10 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 qppocr = { version = "=0.5.0", default-features = false, features = ["std", "parallel", "image-decode"] }
 lopdf = { version = "0.45", default-features = false, features = ["rayon"] }
+# Pure-Rust Leptonica port (BSD-2), used only for scanned-page cleanup before
+# OCR. No system library, no image codecs: keeps aarch64/offline builds free
+# of C toolchains and vendored binaries.
+leptonica = { version = "0.5.0", default-features = false, features = ["png-format"] }
 
 [profile.release]
 lto = "thin"

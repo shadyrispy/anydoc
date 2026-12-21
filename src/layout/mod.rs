@@ -174,6 +174,8 @@ pub(crate) mod testutil {
             font: None,
             page,
             source: TextSource::TextLayer,
+            fill_color: None,
+            alpha: None,
         }
     }
 

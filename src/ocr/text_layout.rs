@@ -645,6 +645,8 @@ mod tests {
             quad: [[20.0, 100.0], [200.0, 100.0], [200.0, 112.0], [20.0, 112.0]],
             size: None,
             source: crate::layout::TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
         };
         let md = to_markdown(&[line], 210.0, 297.0);
         println!(" paren-out={md:?}");
@@ -661,6 +663,8 @@ mod tests {
             quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
             size: None,
             source: crate::layout::TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
         }
     }
 

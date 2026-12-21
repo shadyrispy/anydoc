@@ -491,6 +491,8 @@ pub(crate) fn page_lines(boxes: Vec<PosBox>) -> Vec<crate::ocr::OcrLine> {
             quad,
             size: Some(line_h as f32),
             source: crate::layout::TextSource::TextLayer,
+            fill_color: None,
+            alpha: None,
         });
     }
     out

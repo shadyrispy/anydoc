@@ -12,6 +12,8 @@ pub mod mnn;
 pub mod models;
 pub mod ofd;
 pub mod pdf;
+pub mod preprocess;
+pub mod table;
 pub mod text_layout;
 pub mod timing;
 
@@ -36,6 +38,12 @@ pub struct OcrLine {
     pub size: Option<f32>,
     /// Where this line's text came from.
     pub source: crate::layout::TextSource,
+    /// Text-layer fill colour (RGB), when the frontend exposes it. `None` for
+    /// recognition output and for frontends that do not report colour.
+    pub fill_color: Option<[u8; 3]>,
+    /// Text-layer fill alpha (ExtGState `/ca`), page-level when the frontend
+    /// knows the page uses transparency. `None` when unknown or opaque.
+    pub alpha: Option<f32>,
 }
 
 /// Recognizes one page, retrying with the pixels turned upright when the first
@@ -51,9 +59,14 @@ pub fn recognize_page_upright(
     height: u32,
     rgb: &[u8],
 ) -> Result<(u32, u32, Vec<OcrLine>), OcrError> {
+    let cleaned = preprocess::clean_for_ocr(width, height, rgb);
+    let rgb = cleaned.as_deref().unwrap_or(rgb);
     let mut lines = engine.recognize_rgb(width, height, rgb)?;
     let Some(turn) = assemble::page_turn(&lines) else {
         recover_uncovered_rows(engine, width, height, rgb, &mut lines)?;
+        if let Some(rebuilt) = table::recover_table_rows(engine, width, height, rgb, &lines) {
+            lines = rebuilt;
+        }
         return Ok((width, height, lines));
     };
     log::info!("orientation: page turn {turn:?}");
@@ -63,6 +76,11 @@ pub fn recognize_page_upright(
         "orientation: recognized {width}x{height} page upright as {turned_width}x{turned_height}"
     );
     recover_uncovered_rows(engine, turned_width, turned_height, &turned, &mut lines)?;
+    if let Some(rebuilt) =
+        table::recover_table_rows(engine, turned_width, turned_height, &turned, &lines)
+    {
+        lines = rebuilt;
+    }
     Ok((turned_width, turned_height, lines))
 }
 
@@ -78,9 +96,14 @@ pub fn recognize_page_upright_timed(
     height: u32,
     rgb: &[u8],
 ) -> Result<(u32, u32, Vec<OcrLine>, StageTimings), OcrError> {
+    let cleaned = preprocess::clean_for_ocr(width, height, rgb);
+    let rgb = cleaned.as_deref().unwrap_or(rgb);
     let (mut lines, first_timings) = engine.recognize_rgb_timed(width, height, rgb)?;
     let Some(turn) = assemble::page_turn(&lines) else {
         recover_uncovered_rows(engine, width, height, rgb, &mut lines)?;
+        if let Some(rebuilt) = table::recover_table_rows(engine, width, height, rgb, &lines) {
+            lines = rebuilt;
+        }
         return Ok((width, height, lines, first_timings));
     };
     log::info!("orientation: page turn {turn:?}");
@@ -90,6 +113,11 @@ pub fn recognize_page_upright_timed(
         "orientation: recognized {width}x{height} page upright as {turned_width}x{turned_height}"
     );
     recover_uncovered_rows(engine, turned_width, turned_height, &turned, &mut lines)?;
+    if let Some(rebuilt) =
+        table::recover_table_rows(engine, turned_width, turned_height, &turned, &lines)
+    {
+        lines = rebuilt;
+    }
     Ok((turned_width, turned_height, lines, StageTimings::merged(first_timings, timings)))
 }
 

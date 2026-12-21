@@ -1,0 +1,482 @@
+//! Table grid recovery for recognized pages.
+//!
+//! Recognition returns one line per cell, and the prose frontend has no row
+//! band model: without geometry a table either becomes one paragraph per cell
+//! or loses cells the detector missed. The grid is visible in the pixels, so
+//! detect the ruling lines, rebuild the cell matrix, re-recognize weak or
+//! empty cells from their crops, and emit one line per table row.
+//!
+//! Only pages with a real grid (at least 2×2 cells bounded by long dark
+//! horizontal and vertical runs) are touched; prose pages have no such runs.
+
+use crate::ocr::OcrLine;
+use crate::ocr::engine::LocalOcr;
+
+/// Dark pixels that count as ruling ink. The caller has usually binarized the
+/// page already, so this is a safety net for pages that were left alone.
+const INK: u8 = 100;
+/// A horizontal ruling line must cover this share of the page width.
+const MIN_HORIZONTAL: f32 = 0.25;
+/// A vertical ruling line must cover this share of the page height.
+const MIN_VERTICAL: f32 = 0.12;
+/// Ignore cell crops smaller than this (pixels).
+const MIN_CELL: u32 = 16;
+/// Re-recognize a cell when its recognized lines are weaker than this.
+const TRUST_CONFIDENCE: f32 = 0.85;
+/// Never issue more than this many cell crops on one page.
+const MAX_CELL_CROPS: usize = 48;
+
+/// Ruling-line positions of a detected table: vertical lines (xs) and
+/// horizontal lines (ys), both ascending in top-left pixel coordinates.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Grid {
+    /// Vertical ruling positions (x), ascending.
+    pub xs: Vec<u32>,
+    /// Horizontal ruling positions (y), ascending.
+    pub ys: Vec<u32>,
+}
+
+impl Grid {
+    fn contains(&self, x: f32, y: f32) -> bool {
+        let (x0, x1) = (self.xs[0] as f32, *self.xs.last().unwrap() as f32);
+        let (y0, y1) = (self.ys[0] as f32, *self.ys.last().unwrap() as f32);
+        x >= x0 && x <= x1 && y >= y0 && y <= y1
+    }
+}
+
+fn luma(rgb: &[u8], width: usize, x: usize, y: usize) -> u8 {
+    let i = (y * width + x) * 3;
+    ((rgb[i] as u32 * 299 + rgb[i + 1] as u32 * 587 + rgb[i + 2] as u32 * 114) / 1000) as u8
+}
+
+fn dark(rgb: &[u8], width: usize, x: usize, y: usize) -> bool {
+    luma(rgb, width, x, y) < INK
+}
+
+/// A ruling-line candidate: its fixed coordinate and the run it covers.
+#[derive(Debug, Clone, Copy)]
+struct Segment {
+    pos: u32,
+    start: u32,
+    end: u32,
+}
+
+impl Segment {
+    fn length(&self) -> u32 {
+        self.end.saturating_sub(self.start)
+    }
+}
+
+/// Longest continuous dark run in one row.
+fn row_segment(rgb: &[u8], width: usize, y: usize) -> Option<Segment> {
+    let (mut best, mut run, mut start) = (0u32, 0u32, 0usize);
+    for x in 0..=width {
+        let ink = x < width && dark(rgb, width, x, y);
+        if ink {
+            if run == 0 {
+                start = x;
+            }
+            run += 1;
+            best = best.max(run);
+        } else {
+            run = 0;
+        }
+    }
+    if best == 0 {
+        return None;
+    }
+    // Re-scan for the winning run's extent (cheap relative to the scan).
+    let mut run = 0u32;
+    let mut begin = 0u32;
+    let mut best_start = 0u32;
+    for x in 0..=width {
+        let ink = x < width && dark(rgb, width, x, y);
+        if ink {
+            if run == 0 {
+                begin = x as u32;
+            }
+            run += 1;
+            if run == best {
+                best_start = begin;
+            }
+        } else {
+            run = 0;
+        }
+    }
+    Some(Segment { pos: y as u32, start: best_start, end: best_start + best })
+}
+
+/// Longest continuous dark run in one column.
+fn column_segment(rgb: &[u8], width: usize, height: usize, x: usize) -> Option<Segment> {
+    let (mut best, mut run) = (0u32, 0u32);
+    for y in 0..height {
+        if dark(rgb, width, x, y) {
+            run += 1;
+            best = best.max(run);
+        } else {
+            run = 0;
+        }
+    }
+    if best == 0 {
+        return None;
+    }
+    let mut run = 0u32;
+    let mut begin = 0u32;
+    let mut best_start = 0u32;
+    for y in 0..=height {
+        let ink = y < height && dark(rgb, width, x, y);
+        if ink {
+            if run == 0 {
+                begin = y as u32;
+            }
+            run += 1;
+            if run == best {
+                best_start = begin;
+            }
+        } else {
+            run = 0;
+        }
+    }
+    Some(Segment { pos: x as u32, start: best_start, end: best_start + best })
+}
+
+/// Collapses candidates that sit within `gap` pixels, merging their extents.
+fn cluster_segments(mut segments: Vec<Segment>, gap: u32) -> Vec<Segment> {
+    segments.sort_unstable_by_key(|segment| segment.pos);
+    let mut out: Vec<Segment> = Vec::new();
+    let mut group: Vec<Segment> = Vec::new();
+    for segment in segments {
+        if group.last().is_some_and(|last| segment.pos.saturating_sub(last.pos) > gap) {
+            out.push(merge_group(&group));
+            group.clear();
+        }
+        group.push(segment);
+    }
+    if !group.is_empty() {
+        out.push(merge_group(&group));
+    }
+    out
+}
+
+fn merge_group(group: &[Segment]) -> Segment {
+    let pos = group.iter().map(|s| s.pos as u64).sum::<u64>() / group.len() as u64;
+    Segment {
+        pos: pos as u32,
+        start: group.iter().map(|s| s.start).min().unwrap_or(0),
+        end: group.iter().map(|s| s.end).max().unwrap_or(0),
+    }
+}
+
+/// Detects a rectangular ruling grid, or `None` for a page without one.
+pub fn detect_grid(rgb: &[u8], width: u32, height: u32) -> Option<Grid> {
+    let (w, h) = (width as usize, height as usize);
+    if w < 32 || h < 32 || rgb.len() < w * h * 3 {
+        return None;
+    }
+    let min_h = (w as f32 * MIN_HORIZONTAL) as u32;
+    let min_v = (h as f32 * MIN_VERTICAL) as u32;
+    let ys: Vec<Segment> = (0..h)
+        .filter_map(|y| {
+            let segment = row_segment(rgb, w, y)?;
+            (segment.length() >= min_h).then_some(segment)
+        })
+        .collect();
+    let xs: Vec<Segment> = (0..w)
+        .filter_map(|x| {
+            let segment = column_segment(rgb, w, h, x)?;
+            (segment.length() >= min_v).then_some(segment)
+        })
+        .collect();
+    let ys = cluster_segments(ys, 3);
+    let xs = cluster_segments(xs, 3);
+    if xs.len() < 3 || ys.len() < 3 {
+        return None;
+    }
+    // Keep only lines that cross at least two lines of the other axis. A page
+    // rule above a table (header separator) has no vertical line running
+    // through it, even though its own pixels sit at the same x positions.
+    let xs: Vec<Segment> = xs
+        .into_iter()
+        .filter(|x| {
+            ys.iter()
+                .filter(|y| {
+                    y.pos >= x.start && y.pos <= x.end && x.pos >= y.start && x.pos <= y.end
+                })
+                .count()
+                >= 2
+        })
+        .collect();
+    let ys: Vec<Segment> = ys
+        .into_iter()
+        .filter(|y| {
+            xs.iter()
+                .filter(|x| {
+                    y.pos >= x.start && y.pos <= x.end && x.pos >= y.start && x.pos <= y.end
+                })
+                .count()
+                >= 2
+        })
+        .collect();
+    if xs.len() < 3 || ys.len() < 3 {
+        return None;
+    }
+    let mut grid = Grid {
+        xs: xs.iter().map(|segment| segment.pos).collect(),
+        ys: ys.iter().map(|segment| segment.pos).collect(),
+    };
+    // A dense body page can produce accidental runs; require plausible cells.
+    let min_cell_w = grid.xs.windows(2).map(|p| p[1] - p[0]).min()?;
+    let min_cell_h = grid.ys.windows(2).map(|p| p[1] - p[0]).min()?;
+    if min_cell_w < MIN_CELL || min_cell_h < MIN_CELL {
+        return None;
+    }
+    grid.xs.dedup();
+    grid.ys.dedup();
+    Some(grid)
+}
+
+fn crop(
+    rgb: &[u8],
+    width: usize,
+    x0: u32,
+    y0: u32,
+    x1: u32,
+    y1: u32,
+    inset: u32,
+) -> Option<(u32, u32, Vec<u8>)> {
+    let x0 = (x0 + inset).min(x1);
+    let y0 = (y0 + inset).min(y1);
+    let x1 = x1.saturating_sub(inset);
+    let y1 = y1.saturating_sub(inset);
+    let (cw, ch) = (x1.checked_sub(x0)?, y1.checked_sub(y0)?);
+    if cw < 8 || ch < 8 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(cw as usize * ch as usize * 3);
+    for y in y0..y1 {
+        let start = (y as usize * width + x0 as usize) * 3;
+        out.extend_from_slice(&rgb[start..start + cw as usize * 3]);
+    }
+    Some((cw, ch, out))
+}
+
+fn lines_in_cell(lines: &[OcrLine], x0: u32, y0: u32, x1: u32, y1: u32) -> Vec<&OcrLine> {
+    lines
+        .iter()
+        .filter(|line| {
+            let cx = line.quad.iter().map(|p| p[0]).sum::<f32>() / 4.0;
+            let cy = line.quad.iter().map(|p| p[1]).sum::<f32>() / 4.0;
+            cx > x0 as f32 && cx < x1 as f32 && cy > y0 as f32 && cy < y1 as f32
+        })
+        .collect()
+}
+
+/// Rebuilds a grid page as one line per row. `None` keeps the original lines.
+pub fn recover_table_rows(
+    engine: &dyn LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    lines: &[OcrLine],
+) -> Option<Vec<OcrLine>> {
+    let grid = detect_grid(rgb, width, height)?;
+    let (x0, x1) = (grid.xs[0], *grid.xs.last()?);
+    let inside: Vec<&OcrLine> = lines
+        .iter()
+        .filter(|line| {
+            let cx = line.quad.iter().map(|p| p[0]).sum::<f32>() / 4.0;
+            let cy = line.quad.iter().map(|p| p[1]).sum::<f32>() / 4.0;
+            grid.contains(cx, cy)
+        })
+        .collect();
+    if inside.len() < 3 {
+        return None;
+    }
+
+    let mut crops = 0usize;
+    let mut rows: Vec<(u32, OcrLine)> = Vec::new();
+    for band in grid.ys.windows(2) {
+        let (ry0, ry1) = (band[0], band[1]);
+        let mut cells: Vec<String> = Vec::new();
+        let mut confidences: Vec<f32> = Vec::new();
+        for column in grid.xs.windows(2) {
+            let (cx0, cx1) = (column[0], column[1]);
+            let found = lines_in_cell(lines, cx0, ry0, cx1, ry1);
+            let existing = found
+                .iter()
+                .map(|line| line.text.trim())
+                .filter(|t| !t.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let existing_conf = found.iter().map(|line| line.confidence).fold(1.0f32, f32::min);
+            let existing_ok = !existing.is_empty() && existing_conf >= TRUST_CONFIDENCE;
+            let mut text = existing.clone();
+            if !existing_ok && crops < MAX_CELL_CROPS {
+                if let Some((cw, ch, pixels)) = crop(rgb, width as usize, cx0, ry0, cx1, ry1, 3) {
+                    crops += 1;
+                    if let Ok(recognized) = engine.recognize_rgb(cw, ch, &pixels) {
+                        let candidate = recognized
+                            .iter()
+                            .map(|line| line.text.trim())
+                            .filter(|t| !t.is_empty())
+                            .collect::<Vec<_>>()
+                            .join(" ");
+                        let confidence =
+                            recognized.iter().map(|line| line.confidence).fold(0.0f32, f32::max);
+                        if !candidate.is_empty()
+                            && (text.is_empty() || confidence > existing_conf + 0.05)
+                        {
+                            text = candidate;
+                        }
+                    }
+                }
+            }
+            cells.push(text);
+            confidences.push(existing_conf);
+        }
+        let row_text =
+            cells.iter().filter(|cell| !cell.is_empty()).cloned().collect::<Vec<_>>().join(" ");
+        if row_text.is_empty() {
+            continue;
+        }
+        let size = ((ry1 - ry0) as f32 * 0.55).max(8.0);
+        let quad = [
+            [x0 as f32, ry0 as f32],
+            [x1 as f32, ry0 as f32],
+            [x1 as f32, ry1 as f32],
+            [x0 as f32, ry1 as f32],
+        ];
+        rows.push((
+            ry0,
+            OcrLine {
+                text: row_text,
+                confidence: confidences.iter().copied().fold(1.0f32, f32::min),
+                quad,
+                size: Some(size),
+                source: crate::layout::TextSource::Ocr,
+                fill_color: None,
+                alpha: None,
+            },
+        ));
+    }
+    if rows.len() < 2 {
+        return None;
+    }
+    rows.sort_by_key(|(y, _)| *y);
+    let mut rebuilt: Vec<OcrLine> = rows.into_iter().map(|(_, line)| line).collect();
+
+    // Replace the original cell lines with the rebuilt row lines at the
+    // position of the first cell line, keeping the page's reading order.
+    let mut out = Vec::with_capacity(lines.len());
+    let mut inserted = false;
+    for line in lines {
+        let cx = line.quad.iter().map(|p| p[0]).sum::<f32>() / 4.0;
+        let cy = line.quad.iter().map(|p| p[1]).sum::<f32>() / 4.0;
+        if grid.contains(cx, cy) {
+            if !inserted {
+                out.append(&mut rebuilt);
+                inserted = true;
+            }
+        } else {
+            out.push(line.clone());
+        }
+    }
+    log::debug!("table: grid xs={:?} ys={:?}", grid.xs, grid.ys);
+    log::info!(
+        "table: rebuilt {}x{} grid, {} row line(s), {} cell crop(s)",
+        grid.ys.len() - 1,
+        grid.xs.len() - 1,
+        out.len(),
+        crops
+    );
+    Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn blank(w: usize, h: usize) -> Vec<u8> {
+        vec![255u8; w * h * 3]
+    }
+
+    fn hline(rgb: &mut [u8], w: usize, y: usize, x0: usize, x1: usize) {
+        for x in x0..x1 {
+            let i = (y * w + x) * 3;
+            rgb[i..i + 3].copy_from_slice(&[0, 0, 0]);
+        }
+    }
+
+    fn vline(rgb: &mut [u8], w: usize, x: usize, y0: usize, y1: usize) {
+        for y in y0..y1 {
+            let i = (y * w + x) * 3;
+            rgb[i..i + 3].copy_from_slice(&[0, 0, 0]);
+        }
+    }
+
+    #[test]
+    fn detects_a_two_by_two_grid_and_ignores_a_page_rule() {
+        let (w, h) = (400usize, 300usize);
+        let mut rgb = blank(w, h);
+        // Page-wide header rule: must not become a table row.
+        hline(&mut rgb, w, 20, 2, 398);
+        for y in [80usize, 150, 220] {
+            hline(&mut rgb, w, y, 60, 340);
+        }
+        for x in [60usize, 200, 340] {
+            vline(&mut rgb, w, x, 80, 220);
+        }
+        let grid = detect_grid(&rgb, w as u32, h as u32).expect("grid");
+        assert_eq!(grid.ys, vec![80, 150, 220]);
+        assert_eq!(grid.xs, vec![60, 200, 340]);
+    }
+
+    fn cell_line(text: &str, cx: f32, cy: f32) -> OcrLine {
+        OcrLine {
+            text: text.to_string(),
+            confidence: 0.99,
+            quad: [
+                [cx - 8.0, cy - 6.0],
+                [cx + 8.0, cy - 6.0],
+                [cx + 8.0, cy + 6.0],
+                [cx - 8.0, cy + 6.0],
+            ],
+            size: Some(12.0),
+            source: crate::layout::TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
+        }
+    }
+
+    #[test]
+    fn rows_are_rebuilt_from_cells_and_empty_cells_are_re_recognized() {
+        let (w, h) = (400usize, 300usize);
+        let mut rgb = blank(w, h);
+        for y in [80usize, 150, 220] {
+            hline(&mut rgb, w, y, 60, 340);
+        }
+        for x in [60usize, 200, 340] {
+            vline(&mut rgb, w, x, 80, 220);
+        }
+        let lines = vec![
+            cell_line("序号", 130.0, 115.0),
+            cell_line("项目", 270.0, 115.0),
+            cell_line("1", 130.0, 185.0),
+            // bottom-right cell is empty; the engine crop supplies "补".
+        ];
+        let engine = crate::ocr::engine::FakeOcr::new(vec![cell_line("补", 5.0, 5.0)]);
+        let rows = recover_table_rows(&engine, w as u32, h as u32, &rgb, &lines).expect("rows");
+        let texts: Vec<&str> = rows.iter().map(|line| line.text.as_str()).collect();
+        assert_eq!(texts, vec!["序号 项目", "1 补"]);
+    }
+
+    #[test]
+    fn prose_page_without_a_grid_is_untouched() {
+        let (w, h) = (400usize, 300usize);
+        let mut rgb = blank(w, h);
+        for y in (40..260).step_by(20) {
+            hline(&mut rgb, w, y, 40, 120); // short text-like runs
+        }
+        assert!(detect_grid(&rgb, w as u32, h as u32).is_none());
+    }
+}

@@ -49,6 +49,48 @@ pub(crate) const EDGE_BAND_BOTTOM_PERCENT: usize = 6;
 /// furniture (relaxed to 2 for documents of at most 3 pages).
 const MIN_REPEAT_PAGES: usize = 3;
 
+/// Uppercase document identifiers such as `GH-2026-1221` in a line.
+///
+/// At least two ASCII letters, at least two hyphen-separated digit groups and
+/// four digits total; this is deliberately narrower than a generic word so
+/// body prose is not touched.
+fn document_ids(text: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for token in text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '-')) {
+        if !(8..=24).contains(&token.len()) || !token.contains('-') {
+            continue;
+        }
+        let letters = token.chars().filter(|c| c.is_ascii_uppercase()).count();
+        let digits = token.chars().filter(|c| c.is_ascii_digit()).count();
+        let groups =
+            token.split('-').filter(|part| part.chars().all(|c| c.is_ascii_digit())).count();
+        if letters >= 2 && digits >= 4 && groups >= 2 {
+            out.push(token.trim_matches('-').to_string());
+        }
+    }
+    out
+}
+
+/// Removes `id` only when it is embedded between non-space characters, which
+/// is the fused form; a standalone identifier line is handled by the edge band.
+fn remove_embedded(text: &mut String, id: &str) {
+    let mut search = 0;
+    while let Some(offset) = text[search..].find(id) {
+        let start = search + offset;
+        let end = start + id.len();
+        let before = text[..start].chars().next_back();
+        let after = text[end..].chars().next();
+        let embedded = before.is_some_and(|c| !c.is_whitespace() && c != '(' && c != '（')
+            && after.is_some_and(|c| !c.is_whitespace() && c != ')' && c != '）');
+        if embedded {
+            text.replace_range(start..end, "");
+            search = start;
+        } else {
+            search = end;
+        }
+    }
+}
+
 #[derive(PartialEq, Eq, Hash, Clone, Copy)]
 enum Band {
     Top,
@@ -132,6 +174,17 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
         }
     }
 
+    // Document identifiers seen in an edge band (a header like "GH-2026-1221")
+    // are furniture even when they occur once and get fused into a body line
+    // by pdf-inspector's line grouper on a rotated page. Collect the tokens
+    // first, then drop them from prose lines only; the document's own metadata
+    // line ("文档编号：…") is left alone.
+    let document_ids: HashSet<String> = lines
+        .iter()
+        .filter(|line| edge_of(line))
+        .flat_map(|line| document_ids(&line.text))
+        .collect();
+
     // Pass 2: strip repeated banded lines and standalone page numbers.
     let mut stripped = Vec::new();
     lines.retain(|line| {
@@ -165,6 +218,17 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
             true
         }
     });
+    // Pass 2b: remove a document identifier that leaked into a prose line.
+    if !document_ids.is_empty() {
+        for line in lines.iter_mut() {
+            if edge_of(line) || line.text.contains("编号") {
+                continue;
+            }
+            for id in &document_ids {
+                remove_embedded(&mut line.text, id);
+            }
+        }
+    }
     // Pass 3: banded lines whose masked text is a stripped furniture key plus
     // a glued-on fragment. A side-band element sharing a baseline with a
     // running head (a vertical stamp on the right edge) gets clustered into
@@ -307,6 +371,22 @@ mod tests {
     use super::*;
     use crate::layout::reconstruct;
     use crate::layout::testutil::{body_lines, page, run};
+
+    #[test]
+    fn fused_document_id_is_removed_from_prose_only() {
+        // The identifier sits in the top edge band once; pdf-inspector fuses
+        // it into a body line on a rotated page. It must be removed there but
+        // kept in the document's own metadata line.
+        let runs = vec![
+            run("GH-2026-1221", 60.0, 784.0, 10.0, 0),
+            run("先过滤再旋转，页GH-2026-1221旋转页的页眉", 60.0, 700.0, 10.0, 0),
+            run("文档编号：GH-2026-1221版本：1.0", 60.0, 650.0, 10.0, 0),
+        ];
+        let layout = reconstruct(&[page(runs)]);
+        let text = layout.text();
+        assert!(!text.contains("页GH-2026-1221旋转"), "fused id removed: {text}");
+        assert!(text.contains("文档编号：GH-2026-1221版本"), "metadata kept: {text}");
+    }
 
     #[test]
     fn masking_equates_page_numbers() {

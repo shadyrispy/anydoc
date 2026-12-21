@@ -39,6 +39,11 @@ pub struct TextRun {
     pub page: usize,
     /// Text origin, which rules out cleanup meant for recognition noise.
     pub source: TextSource,
+    /// Text-layer fill colour (RGB), when the frontend exposes it.
+    pub fill_color: Option<[u8; 3]>,
+    /// Text-layer fill alpha, page-level when the frontend knows the page uses
+    /// transparency. `None` when unknown or opaque.
+    pub alpha: Option<f32>,
 }
 
 /// A page's dimensions plus every run on it, in source (not reading) order.

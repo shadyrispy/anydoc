@@ -11,6 +11,8 @@ fn line(text: &str, x0: f32, y0: f32, x1: f32, y1: f32) -> OcrLine {
         quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
         size: None,
         source: anydoc::layout::TextSource::Ocr,
+        fill_color: None,
+        alpha: None,
     }
 }
 
