@@ -458,6 +458,10 @@ fn bridge_lines(lines: Vec<BridgeLine>) -> Vec<OcrLine> {
             quad: line.quad,
             size: None,
             source: crate::layout::TextSource::Ocr,
+            // MNN recognition reports no fill colour or alpha; those signals
+            // only exist for text-layer frontends.
+            fill_color: None,
+            alpha: None,
         })
         .collect()
 }
