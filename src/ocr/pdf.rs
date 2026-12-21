@@ -104,6 +104,27 @@ fn to_markdown_bytes_with_engine(
         .map(|page| page.page + 1)
         .collect();
 
+    // Diagonal text that is common to the whole document is the watermark
+    // phrase. Table pages take pdf-inspector's Markdown (GFM rows), which
+    // bypasses the line-level direction filter, so their Markdown is scrubbed
+    // with these words before output.
+    let watermark_tokens: Vec<String> = {
+        let mut tokens: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        for item in &items {
+            let angle = item.rotation.rem_euclid(180.0);
+            if !(5.0..85.0).contains(&angle) {
+                continue;
+            }
+            for token in item.text.split_whitespace() {
+                let token = token.trim_matches(['|', '*', '_']);
+                if (2..=12).contains(&token.chars().count()) {
+                    tokens.insert(token.to_string());
+                }
+            }
+        }
+        tokens.into_iter().collect()
+    };
+
     // Text-layer lines, per page.
     let mut pages: BTreeMap<u32, assemble::PageLines> = BTreeMap::new();
     let mut by_page: BTreeMap<u32, Vec<pdf_inspector::TextItem>> = BTreeMap::new();
@@ -179,7 +200,7 @@ fn to_markdown_bytes_with_engine(
     // pdf-inspector's table Markdown leak the running head in different ways.
     let header = dominant_header(&markdown_by_page);
     for markdown in markdown_by_page.values_mut() {
-        *markdown = strip_edge_furniture(markdown, header.as_deref());
+        *markdown = strip_edge_furniture(markdown, header.as_deref(), &watermark_tokens);
     }
     stitch_page_breaks(&mut markdown_by_page, page_count);
 
@@ -327,11 +348,28 @@ fn dominant_header(pages: &std::collections::BTreeMap<u32, String>) -> Option<St
         .map(|(key, _)| key)
 }
 
-/// Drops bare folios and the running head from a page's Markdown edges.
+/// Drops bare folios, running heads and confirmed watermark words from a
+/// page's Markdown edges.
 ///
-/// Only the first and last three content lines are considered, so a number or
-/// title inside the body is never touched.
-fn strip_edge_furniture(markdown: &str, header: Option<&str>) -> String {
+/// Only the first and last three content lines are considered for furniture,
+/// so a number or title inside the body is never touched. Watermark words are
+/// removed wherever they occur (pdf-inspector joins them into table cells).
+fn strip_edge_furniture(
+    markdown: &str,
+    header: Option<&str>,
+    watermark_tokens: &[String],
+) -> String {
+    let mut markdown = markdown.to_string();
+    for token in watermark_tokens {
+        if markdown.contains(token.as_str()) {
+            markdown = markdown.replace(token.as_str(), "");
+        }
+    }
+    let markdown = markdown
+        .lines()
+        .map(|line| line.split_whitespace().collect::<Vec<_>>().join(" "))
+        .collect::<Vec<_>>()
+        .join("\n");
     let lines: Vec<&str> = markdown.lines().collect();
     let content: Vec<usize> = lines
         .iter()
@@ -349,16 +387,34 @@ fn strip_edge_furniture(markdown: &str, header: Option<&str>) -> String {
             }
         }
     }
+    // A table page's Markdown starts with the page head before the first
+    // heading/table row. Heads vary per page, so the repetition-based
+    // `header` match cannot see them; anything short and non-Markdown before
+    // the first heading or pipe row is that page's head.
+    if markdown.contains('|') {
+        for &index in &content {
+            let text = lines[index].trim();
+            if text.starts_with('#') || text.starts_with('|') {
+                break;
+            }
+            if text.chars().count() <= 40 {
+                drop[index] = true;
+            } else {
+                break;
+            }
+        }
+    }
     let edges = content.iter().take(3).chain(content.iter().rev().take(3));
     for &index in edges {
         let text = lines[index].trim();
         // 代价说明：年份（"2023"）单独出现在页边缘时也会被当成 folio 删掉——
         // 实测 GJB/扫描件语料里页边缘的短数字几乎都是页码，取舍成立。
         let bare_folio = !text.is_empty()
-            && text.chars().count() <= 6
-            && text
-                .chars()
-                .all(|c| c.is_ascii_digit() || matches!(c, 'I' | 'V' | 'X' | 'i' | 'v' | 'x'));
+            && (crate::ocr::assemble::looks_like_folio(text)
+                || (text.chars().count() <= 6
+                    && text.chars().all(|c| {
+                        c.is_ascii_digit() || matches!(c, 'I' | 'V' | 'X' | 'i' | 'v' | 'x')
+                    })));
         if bare_folio {
             drop[index] = true;
         }
@@ -659,35 +715,48 @@ fn merge_native_into_ocr(
 
 /// Text-layer items of one page, grouped into lines with top-left pixel boxes.
 fn text_lines(items: Vec<pdf_inspector::TextItem>, page_height: f32) -> Vec<crate::ocr::OcrLine> {
+    // Group by writing angle first. pdf-inspector's preserving grouper puts
+    // same-baseline items on one line regardless of rotation, so a diagonal
+    // watermark item and a horizontal body line can become one diagonally
+    // spanning line — and the direction filter then deletes the body text
+    // together with the watermark. Keeping angles in separate buckets keeps
+    // the watermark a watermark and the body line horizontal.
+    let mut buckets: BTreeMap<i32, Vec<pdf_inspector::TextItem>> = BTreeMap::new();
+    for item in items {
+        let bucket = ((item.rotation / 5.0).round() as i32).rem_euclid(72);
+        buckets.entry(bucket).or_default().push(item);
+    }
     let mut out = Vec::new();
-    for line in pdf_inspector::extractor::group_into_lines_preserving_all_text(items) {
-        // The preserving grouper merges same-baseline items across a column
-        // gutter into one run (two-column pages read as one line). Split a
-        // line into runs wherever the horizontal gap is far wider than a
-        // space, so the column/paragraph logic downstream sees the gutter.
-        // The run→line rules live in one place for every frontend:
-        // `assemble::group_runs` (also used by OFD and recognition output).
-        let mut items = line.items.clone();
-        items.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
-        let runs: Vec<crate::ocr::OcrLine> = items
-            .iter()
-            .map(|item| crate::ocr::OcrLine {
-                text: item.text.clone(),
-                confidence: 1.0,
-                quad: [
-                    [item.x, page_height - (item.y + item.height)],
-                    [item.x + item.width, page_height - (item.y + item.height)],
-                    [item.x + item.width, page_height - item.y],
-                    [item.x, page_height - item.y],
-                ],
-                size: Some(item.height.max(1.0)),
-                source: crate::layout::TextSource::TextLayer,
-            })
-            .collect();
-        for segment in crate::ocr::assemble::group_runs(&runs) {
-            let segment: Vec<pdf_inspector::TextItem> =
-                segment.into_iter().map(|index| items[index].clone()).collect();
-            push_text_line(&mut out, segment, &line, page_height);
+    for items in buckets.into_values() {
+        for line in pdf_inspector::extractor::group_into_lines_preserving_all_text(items) {
+            // The preserving grouper merges same-baseline items across a column
+            // gutter into one run (two-column pages read as one line). Split a
+            // line into runs wherever the horizontal gap is far wider than a
+            // space, so the column/paragraph logic downstream sees the gutter.
+            // The run→line rules live in one place for every frontend:
+            // `assemble::group_runs` (also used by OFD and recognition output).
+            let mut items = line.items.clone();
+            items.sort_by(|a, b| a.x.partial_cmp(&b.x).unwrap_or(std::cmp::Ordering::Equal));
+            let runs: Vec<crate::ocr::OcrLine> = items
+                .iter()
+                .map(|item| crate::ocr::OcrLine {
+                    text: item.text.clone(),
+                    confidence: 1.0,
+                    quad: [
+                        [item.x, page_height - (item.y + item.height)],
+                        [item.x + item.width, page_height - (item.y + item.height)],
+                        [item.x + item.width, page_height - item.y],
+                        [item.x, page_height - item.y],
+                    ],
+                    size: Some(item.height.max(1.0)),
+                    source: crate::layout::TextSource::TextLayer,
+                })
+                .collect();
+            for segment in crate::ocr::assemble::group_runs(&runs) {
+                let segment: Vec<pdf_inspector::TextItem> =
+                    segment.into_iter().map(|index| items[index].clone()).collect();
+                push_text_line(&mut out, segment, &line, page_height);
+            }
         }
     }
     out
@@ -893,6 +962,33 @@ mod tests {
     }
 
     #[test]
+    fn diagonal_and_horizontal_items_do_not_share_a_line() {
+        // The preserving grouper used to put a 30° watermark item and a
+        // same-baseline body line on one diagonal line, so the direction
+        // filter deleted the body text with the watermark.
+        let body = item("八、回归口径", 60.0, 120.0, 400.0);
+        let mut watermark = item("祝贺光辉公司", 60.0, 400.0, 400.0);
+        watermark.rotation = 30.0;
+        watermark.height = 400.0;
+        let lines = text_lines(vec![body, watermark], 800.0);
+        use crate::ocr::assemble::skew_degrees;
+        let body_line =
+            lines.iter().find(|line| line.text.contains("回归口径")).expect("body line");
+        assert!(
+            skew_degrees(body_line) < 5.0,
+            "body line kept its angle: {}",
+            skew_degrees(body_line)
+        );
+        let watermark_line =
+            lines.iter().find(|line| line.text.contains("祝贺")).expect("watermark line");
+        assert!(
+            skew_degrees(watermark_line) > 5.0,
+            "watermark angle was flattened: {}",
+            skew_degrees(watermark_line)
+        );
+    }
+
+    #[test]
     fn text_layer_gutter_splits_runs() {
         // Two columns on one baseline: the shared grouper preserves the
         // gutter so the downstream column logic still sees two cells.
@@ -949,7 +1045,7 @@ mod tests {
     #[test]
     fn edge_furniture_drops_head_and_folio_only() {
         let page = "## GJB 9001C―2017\n\n正文第一行。\n\nVII\n";
-        let stripped = strip_edge_furniture(page, Some("GJB9001C-2017"));
+        let stripped = strip_edge_furniture(page, Some("GJB9001C-2017"), &[]);
         assert!(!stripped.contains("GJB 9001C"));
         assert!(!stripped.lines().any(|line| line.trim() == "VII"));
         assert!(stripped.contains("正文第一行。"));

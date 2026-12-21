@@ -349,7 +349,7 @@ const WATERMARK_FRAGMENT_MAX_CHARS: usize = 6;
 ///
 /// Uses the longer of the top and bottom quad edges so a reversed quad still
 /// reports the same skew; vertical text reports 90, not 0.
-fn skew_degrees(line: &OcrLine) -> f32 {
+pub(crate) fn skew_degrees(line: &OcrLine) -> f32 {
     let [p0, p1, _, p3] = line.quad;
     let top = (p1[0] - p0[0], p1[1] - p0[1]);
     let bottom = (p0[0] - p3[0], p0[1] - p3[1]);
