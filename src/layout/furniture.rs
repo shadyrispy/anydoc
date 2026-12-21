@@ -16,6 +16,14 @@ use super::input::PageRuns;
 
 use super::Line;
 
+/// True when a line's top/bottom edge falls in the unconditional header or
+/// footer band. Fractions are measured from the page's top edge; shared with
+/// the form frontend, which bypasses [`strip`] and removes rows by text.
+pub(crate) fn in_edge_band(top: f32, bottom: f32) -> bool {
+    top <= EDGE_BAND_TOP_PERCENT as f32 / 100.0
+        || bottom >= 1.0 - EDGE_BAND_BOTTOM_PERCENT as f32 / 100.0
+}
+
 /// Top band: baselines above this fraction of the page height. Raised from
 /// 0.88 to 0.93 after the directory-mode lost-line regression: OCR rows whose
 /// baselines sat at ~0.88–0.92 were body lines (a "… page N of five." line
@@ -28,6 +36,15 @@ const TOP_BAND: f32 = 0.93;
 /// Bottom band: baselines below this fraction of the page height. Kept
 /// tighter than the top band because dense body pages run text down to ~11%.
 const BOTTOM_BAND: f32 = 0.10;
+/// Unconditional header/footer band (owner rule, 2026-12-21): every line whose
+/// baseline lies this close to the true page edge is page furniture, whether
+/// or not it repeats, carries a folio, or has a separator line. The sample's
+/// heads sit at 0.96 and footers at 0.04; body text stops at 0.16 on the
+/// densest page, so this band never reaches content. It is deliberately
+/// narrower than the repetition bands above, which still catch running heads
+/// that sit slightly lower and repeat across pages.
+pub(crate) const EDGE_BAND_TOP_PERCENT: usize = 7;
+pub(crate) const EDGE_BAND_BOTTOM_PERCENT: usize = 6;
 /// Minimum distinct pages a masked text must appear on to count as repeated
 /// furniture (relaxed to 2 for documents of at most 3 pages).
 const MIN_REPEAT_PAGES: usize = 3;
@@ -57,6 +74,18 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
         } else {
             None
         }
+    };
+
+    let edge_of = |line: &Line| -> bool {
+        let Some(page) = line.pages.first().copied() else {
+            return false;
+        };
+        let Some(height) = pages.get(page).map(|page| page.height).filter(|h| *h > 0.0) else {
+            return false;
+        };
+        let frac = line.baseline / height;
+        frac >= 1.0 - EDGE_BAND_TOP_PERCENT as f32 / 100.0
+            || frac <= EDGE_BAND_BOTTOM_PERCENT as f32 / 100.0
     };
 
     // Pass 1: how many distinct pages does each banded masked text occur on?
@@ -106,6 +135,13 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
     // Pass 2: strip repeated banded lines and standalone page numbers.
     let mut stripped = Vec::new();
     lines.retain(|line| {
+        // Owner rule: the header/footer band is removed as a band. Repetition,
+        // folio shape and separator lines are not required — per-page headers
+        // and the boilerplate that varies page to page must go too.
+        if edge_of(line) && line.pages.len() == 1 {
+            stripped.push(line.clone());
+            return false;
+        }
         let Some(band) = band_of(line) else {
             return true;
         };
@@ -419,13 +455,16 @@ mod body_repeat_tests {
         }
         let layout = reconstruct(&pages_vec);
         let text = layout.text();
+        // Owner rule (2026-12-21): the header/footer band is removed as a
+        // band, so a body-shaped line sitting in it goes too. The off-band
+        // occurrence of the same key survives, and so does the body itself.
         assert!(
-            text.contains("第1页第1行这是一份扫描件正文内容"),
-            "top body line dropped:\n{text}"
+            !text.contains("第1页第1行这是一份扫描件正文内容"),
+            "edge-band line must be stripped:\n{text}"
         );
         assert!(
-            text.contains("第1页第22行这是一份扫描件正文内容"),
-            "bottom body line dropped:\n{text}"
+            text.contains("第1页第2行这是一份扫描件正文内容"),
+            "mid-page body line dropped:\n{text}"
         );
     }
 

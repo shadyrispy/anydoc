@@ -38,6 +38,56 @@ pub struct OcrLine {
     pub source: crate::layout::TextSource,
 }
 
+/// Recognizes one page, retrying with the pixels turned upright when the first
+/// pass reads predominantly vertically.
+///
+/// Rotating recognized *boxes* after the fact restores reading order but not
+/// the text: the recognizer reads sideways glyphs as garbage (the owner's
+/// page 4). Turning the pixels and recognizing again is what actually recovers
+/// the page. Returns the (possibly swapped) pixel size and lines.
+pub fn recognize_page_upright(
+    engine: &dyn crate::ocr::engine::LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+) -> Result<(u32, u32, Vec<OcrLine>), OcrError> {
+    let lines = engine.recognize_rgb(width, height, rgb)?;
+    let Some(turn) = assemble::page_turn(&lines) else {
+        return Ok((width, height, lines));
+    };
+    log::info!("orientation: page turn {turn:?}");
+    let (turned_width, turned_height, turned) = turn_rgb(width, height, rgb, turn);
+    let lines = engine.recognize_rgb(turned_width, turned_height, &turned)?;
+    log::info!(
+        "orientation: recognized {width}x{height} page upright as {turned_width}x{turned_height}"
+    );
+    Ok((turned_width, turned_height, lines))
+}
+
+/// Rotates tightly packed RGB pixels to undo a whole-page turn.
+fn turn_rgb(width: u32, height: u32, rgb: &[u8], turn: assemble::PageTurn) -> (u32, u32, Vec<u8>) {
+    use assemble::PageTurn;
+    let (out_width, out_height) = match turn {
+        PageTurn::Ccw | PageTurn::Cw => (height, width),
+        PageTurn::Half => (width, height),
+    };
+    let mut out = vec![0u8; rgb.len()];
+    let stride = width as usize * 3;
+    for y in 0..height {
+        for x in 0..width {
+            let (dx, dy) = match turn {
+                PageTurn::Ccw => (y, width - 1 - x),
+                PageTurn::Cw => (height - 1 - y, x),
+                PageTurn::Half => (width - 1 - x, height - 1 - y),
+            };
+            let source = y as usize * stride + x as usize * 3;
+            let target = dy as usize * (out_width as usize * 3) + dx as usize * 3;
+            out[target..target + 3].copy_from_slice(&rgb[source..source + 3]);
+        }
+    }
+    (out_width, out_height, out)
+}
+
 /// Errors from model resolution, decoding, inference, or layout.
 #[derive(Debug)]
 pub enum OcrError {

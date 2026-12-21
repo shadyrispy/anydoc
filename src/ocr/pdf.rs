@@ -56,7 +56,33 @@ fn to_markdown_bytes_with_engine(
         .map_err(|error| OcrError::Engine(format!("pdf-inspector: {error}")))?;
     let page_count = extraction.pages.len() as u32;
     let boxes = page_boxes(bytes, page_count);
+    let (items, page_rotations) =
+        pdf_inspector::extract_text_with_positions_and_rotations_mem(bytes)
+            .map_err(|error| OcrError::Engine(format!("pdf-inspector: {error}")))?;
     let flagged = pages_to_recognize(&extraction);
+    // A page whose text is predominantly rotated comes back from the
+    // extractor in a *turned* frame: its items read left-to-right, and the
+    // frame's width/height are the page box's swapped. Using the raw MediaBox
+    // there flips y against the wrong height, which tears the page into
+    // vertical fragments (the 0.2.13 landscape-rotated page regression).
+    let turned = |number: u32| {
+        page_rotations.get(&number).is_some_and(|rot| *rot != pdf_inspector::PageRotation::Upright)
+    };
+    let frame_size = |number: u32| {
+        let (width, height) = boxes.get(&number).copied().unwrap_or((595.0, 842.0));
+        if turned(number) { (height, width) } else { (width, height) }
+    };
+    // pdf-inspector reports these pages' text as unreliable (GID-encoded
+    // fonts, garbled encoding). Their "native" lines are mojibake, not a
+    // helpful side channel: keeping them is what left rows of U+FFFD around
+    // the recognized body. Only pages with a readable text layer contribute
+    // native lines.
+    let garbled: std::collections::BTreeSet<u32> = extraction
+        .pages
+        .iter()
+        .filter(|page| page.ocr_reason.as_deref().is_some_and(|reason| reason.contains("garbled")))
+        .map(|page| page.page + 1)
+        .collect();
     // Pages pdf-inspector recognised as tables keep its table Markdown: the
     // flow pipeline models paragraphs only and would flatten a table into an
     // unreadable run of cells.
@@ -80,8 +106,6 @@ fn to_markdown_bytes_with_engine(
 
     // Text-layer lines, per page.
     let mut pages: BTreeMap<u32, assemble::PageLines> = BTreeMap::new();
-    let items = pdf_inspector::extract_text_with_positions_mem(bytes)
-        .map_err(|error| OcrError::Engine(format!("pdf-inspector: {error}")))?;
     let mut by_page: BTreeMap<u32, Vec<pdf_inspector::TextItem>> = BTreeMap::new();
     for item in items {
         // pdf-inspector emits a page-sized placeholder for each embedded
@@ -93,10 +117,10 @@ fn to_markdown_bytes_with_engine(
         by_page.entry(item.page).or_default().push(item);
     }
     for (number, items) in by_page {
-        if table_pages.contains(&number) {
+        if table_pages.contains(&number) || garbled.contains(&number) {
             continue;
         }
-        let (width, height) = boxes.get(&number).copied().unwrap_or((595.0, 842.0));
+        let (width, height) = frame_size(number);
         pages.insert(
             number,
             assemble::PageLines { number, width, height, lines: text_lines(items, height) },
@@ -448,6 +472,14 @@ fn recognize_scanned_pages(
                         .copied()
                         .flatten()
                         .unwrap_or_else(|| estimated_page_size(boxes, *number, options.dpi));
+                    // Rotated pages are re-rendered and recognized upright:
+                    // the streaming pass saw sideways glyphs.
+                    let (width, height, lines) = if assemble::page_turn(&lines).is_some() {
+                        let (w, h, rgb) = render_page(document, config, *number)?;
+                        crate::ocr::recognize_page_upright(engine, w, h, &rgb)?
+                    } else {
+                        (width, height, lines)
+                    };
                     store_ocr_page(
                         pages,
                         boxes,
@@ -473,22 +505,17 @@ fn recognize_scanned_pages(
     for &number in flagged {
         let (width, height, rgb) = render_page(document, config, number)?;
         let page_started = std::time::Instant::now();
-        let (mut lines, mut timings) = if options.timing {
-            let (lines, timings) = engine.recognize_rgb_timed(width, height, &rgb)?;
-            (lines, Some(timings))
-        } else {
-            (engine.recognize_rgb(width, height, &rgb)?, None)
-        };
+        let (width, height, mut lines) =
+            crate::ocr::recognize_page_upright(engine, width, height, &rgb)?;
         lines.retain(|line| line.confidence >= options.min_confidence);
+        if options.timing {
+            log::info!("OCR timing page {number}: {} ms", millis(page_started.elapsed()));
+        }
+        // Recognized pixels and the extractor's native lines now share the
+        // reading frame (both were turned upright), so their scales line up.
         let native = pages.get(&number).map(|page| page.lines.as_slice()).unwrap_or(&[]);
         let merged =
             merge_native_into_ocr(native, lines, (width, height), boxes.get(&number).copied());
-        if let Some(timings) = timings.as_mut() {
-            let total = millis(page_started.elapsed());
-            let ocr_ms = timings.ocr_ms;
-            *timings = timings.with_post(total - ocr_ms);
-            log::info!("OCR timing page {number}: {}", timings.describe());
-        }
         pages.insert(
             number,
             assemble::PageLines {
@@ -705,17 +732,38 @@ fn push_text_line(
     // superscript does not decide it.
     sizes.sort_by(f32::total_cmp);
     let size = sizes.get(sizes.len() / 2).copied();
-    // PDF space grows up from the bottom-left; the assembler and the OCR
-    // frontends work in pixels from the top-left.
-    out.push(crate::ocr::OcrLine {
-        text,
-        confidence: 1.0,
-        quad: [
+    // A run's `rotation` is the angle of its baseline. A diagonal watermark
+    // must keep that angle into the shared layout: an axis-aligned bounding
+    // box would report every diagonal line as horizontal, so the direction
+    // rule could not tell it from body text.
+    let rotation = line
+        .items
+        .iter()
+        .max_by(|a, b| a.text.chars().count().cmp(&b.text.chars().count()))
+        .map(|item| item.rotation)
+        .unwrap_or(0.0);
+    let quad = if rotation.abs() > 0.5 {
+        let (sin, cos) = rotation.to_radians().sin_cos();
+        let rotate = |x: f32, y: f32| {
+            let (dx, dy) = (x - x0, y - y0);
+            (x0 + dx * cos - dy * sin, y0 + dx * sin + dy * cos)
+        };
+        [rotate(x0, y0), rotate(x1, y0), rotate(x1, y1), rotate(x0, y1)]
+            // PDF space grows up from the bottom-left; the assembler and the OCR
+            // frontends work in pixels from the top-left.
+            .map(|(x, y)| [x, page_height - y])
+    } else {
+        [
             [x0, page_height - y1],
             [x1, page_height - y1],
             [x1, page_height - y0],
             [x0, page_height - y0],
-        ],
+        ]
+    };
+    out.push(crate::ocr::OcrLine {
+        text,
+        confidence: 1.0,
+        quad,
         size,
         source: crate::layout::TextSource::TextLayer,
     });
@@ -808,15 +856,27 @@ mod tests {
             y,
             width,
             height: 10.0,
+            rotation: 0.0,
+            advance_known: true,
             font: "F1".to_string(),
+            font_tag: "F1".to_string(),
+            legacy_symbol_rewrite: false,
             font_size: 10.0,
             page: 1,
             is_bold: false,
             is_italic: false,
+            font_weight: None,
+            bold_source: None,
+            fixed_pitch: None,
+            fill_color: None,
+            stroke_color: None,
+            render_mode: None,
             is_underline: false,
             is_strikeout: false,
+            layout_strikeout: false,
             item_type: pdf_inspector::types::ItemType::Text,
             mcid: None,
+            baseline_shift: 0.0,
         }
     }
 

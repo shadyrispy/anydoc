@@ -87,6 +87,7 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
             lines: page.lines.clone(),
         })
         .collect();
+    let pages: Vec<PageLines> = restore_page_directions(&pages);
     let watermarks = watermark_plan(&pages, strip_furniture);
     // 水印行不输出，但保留下来参与版面判定：它们跨过双栏表单的栏缝，
     // 删掉后再分类会把“行带表单”误判成“双栏按列”（item 88 F1）。
@@ -214,6 +215,18 @@ fn assemble_form(
                 }
                 None => lines.clone(),
             };
+            // The form frontend lays out the raw rows itself, so the layout's
+            // furniture list is matched by exact text and misses a head that
+            // OCR merged with a watermark fragment. Drop the whole edge band
+            // here too, using the same rule as `furniture::strip`.
+            let kept: Vec<OcrLine> = kept
+                .into_iter()
+                .filter(|line| {
+                    let (_, top, _, bottom) = bbox(line, page.height);
+                    let height = page.height.max(1.0);
+                    !crate::layout::furniture::in_edge_band(top / height, bottom / height)
+                })
+                .collect();
             (
                 page.number,
                 // 被删的水印仍参与版面判定：有它时该页是“行带表单”，
@@ -319,21 +332,13 @@ fn dashed_folio_variant(text: &str) -> bool {
     dashed_folio(&squeezed)
 }
 
-/// 斜向水印的倾角范围：文字推进轴偏离水平 15°–75°。
-///
-/// 90°（竖排正文、旋转表头）与接近 0°（正常正文）都不在此列，所以竖排
-/// 文字不会被误删；整页扫描倾斜由 [`watermark_plan`] 的页级占比兜底。
-const WATERMARK_MIN_SKEW: f32 = 15.0;
-const WATERMARK_MAX_SKEW: f32 = 75.0;
-/// 水印字号通常是正文的 1.4 倍以上（扫描件实测）。
-const WATERMARK_SIZE_RATIO: f32 = 1.4;
-/// 斜行识别置信度低于此值且文字很短时按水印处理（淡化水印常读不全）。
-const WATERMARK_MAX_CONFIDENCE: f32 = 0.75;
-/// 淡色短文本的上限（字数，不含空白）。
-const WATERMARK_MAX_CHARS: usize = 12;
-/// 淡色水印还必须够宽（占页宽比例）：低置信度的单字/列表标记（实测把
-/// “h)”误识别成 45° 的“①”，置信度 0.11）不能被当成水印删掉。
-const WATERMARK_MIN_WIDTH_RATIO: f32 = 0.1;
+/// 水平/垂直的容差：文字推进轴偏离 0°/90°（模 180°）在此范围内都算正文
+/// 方向，其余一律是水印候选（owner 2026-12-21 规则）。5° 覆盖扫描/OCR 的
+/// 轻微倾斜，又远小于典型 30° 水印。
+const AXIS_TOLERANCE_DEGREES: f32 = 5.0;
+/// 一页里斜行占到这么高的比例就按“整页拍歪/扫歪”处理，不删任何行；否则
+/// 斜行就是水印。水印页的正文永远是水平/垂直的多数，所以阈值取高。
+const SKEWED_SCAN_DIAGONAL_RATIO_PERCENT: usize = 70;
 /// 水印被检测器拆出的残片：置信度极低、只有几个字。它们的 quad 可能被估成
 /// 近水平（实测 45° 水印的末字残片只有 6°），所以只在本页已确认有水印时按
 /// 这一条兜掉。
@@ -353,15 +358,18 @@ fn skew_degrees(line: &OcrLine) -> f32 {
     angle.min(180.0 - angle)
 }
 
-fn is_diagonal_skew(degrees: f32) -> bool {
-    (WATERMARK_MIN_SKEW..=WATERMARK_MAX_SKEW).contains(&degrees)
+/// The line's direction as a signed screen-space angle in `0..360`
+/// (0 = right, 90 = down), used to recover the reading direction of a page.
+fn signed_degrees(line: &OcrLine) -> f32 {
+    let [p0, p1, _, p3] = line.quad;
+    let top = (p1[0] - p0[0], p1[1] - p0[1]);
+    let bottom = (p0[0] - p3[0], p0[1] - p3[1]);
+    let (dx, dy) = if top.0.hypot(top.1) >= bottom.0.hypot(bottom.1) { top } else { bottom };
+    dy.atan2(dx).to_degrees().rem_euclid(360.0)
 }
 
-/// The quad's advance length (the longer of the top and bottom edges).
-fn quad_advance(quad: &[[f32; 2]; 4]) -> f32 {
-    let top = (quad[1][0] - quad[0][0]).hypot(quad[1][1] - quad[0][1]);
-    let bottom = (quad[2][0] - quad[3][0]).hypot(quad[2][1] - quad[3][1]);
-    top.max(bottom)
+fn is_diagonal_skew(degrees: f32) -> bool {
+    degrees > AXIS_TOLERANCE_DEGREES && degrees < 90.0 - AXIS_TOLERANCE_DEGREES
 }
 
 /// The quad's perpendicular text height (the short edge), which is the only
@@ -373,108 +381,145 @@ fn quad_thickness(quad: &[[f32; 2]; 4]) -> f32 {
     ((left + right) * 0.5).max(1.0)
 }
 
-fn watermark_key(text: &str) -> String {
-    text.chars()
-        .filter(|c| !c.is_whitespace() && *c != '\u{3000}')
-        .collect::<String>()
-        .to_lowercase()
+/// Whole-page rotation needed to put the text back into reading orientation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum PageTurn {
+    /// Rotate the page 90° counter-clockwise: reading direction is downward.
+    Ccw,
+    /// Rotate the page 90° clockwise: reading direction is upward.
+    Cw,
+    /// Rotate 180°: upright characters, reversed reading direction.
+    Half,
 }
 
-fn median_ocr_thickness(pages: &[PageLines]) -> f32 {
-    let mut heights: Vec<f32> = pages
-        .iter()
-        .flat_map(|page| page.lines.iter())
-        .filter(|line| {
-            line.source == crate::layout::TextSource::Ocr && !is_diagonal_skew(skew_degrees(line))
-        })
-        .map(|line| quad_thickness(&line.quad))
-        .collect();
-    if heights.is_empty() {
-        heights = pages
-            .iter()
-            .flat_map(|page| page.lines.iter())
-            .filter(|line| line.source == crate::layout::TextSource::Ocr)
-            .map(|line| quad_thickness(&line.quad))
-            .collect();
-    }
-    if heights.is_empty() {
-        return 1.0;
-    }
-    heights.sort_by(f32::total_cmp);
-    heights[heights.len() / 2].max(1.0)
-}
-
-/// Marks recognition lines that are a diagonal watermark, per page.
+/// Restores the reading orientation of every page from the text direction.
 ///
-/// Three independent clues, any one of which is enough once the line is
-/// diagonal: the same text repeats on another page, its glyphs are much larger
-/// than the page's body text, or it is faint and short. A page whose lines are
-/// mostly diagonal is a skewed scan, not a watermark, and keeps everything.
+/// A page must be judged by where its *text* points, not by width/height: a
+/// portrait page rotated into a landscape box is landscape but reads
+/// vertically, whereas a genuine landscape page reads horizontally (owner
+/// sample, page 4 vs page 5). Only axis-aligned lines vote — diagonal
+/// watermark lines do not decide orientation — and a page needs a clear
+/// majority (60%) before it is turned.
+fn restore_page_directions(pages: &[PageLines]) -> Vec<PageLines> {
+    pages
+        .iter()
+        .map(|page| {
+            let Some(turn) = page_turn(&page.lines) else {
+                return page.clone();
+            };
+            let (width, height) = (page.width, page.height);
+            let rotate = |point: [f32; 2]| -> [f32; 2] {
+                let [x, y] = point;
+                match turn {
+                    PageTurn::Ccw => [y, width - x],
+                    PageTurn::Cw => [height - y, x],
+                    PageTurn::Half => [width - x, height - y],
+                }
+            };
+            let lines: Vec<OcrLine> = page
+                .lines
+                .iter()
+                .map(|line| OcrLine { quad: line.quad.map(rotate), ..line.clone() })
+                .collect();
+            let (width, height) = match turn {
+                PageTurn::Ccw | PageTurn::Cw => (height, width),
+                PageTurn::Half => (width, height),
+            };
+            log::info!("orientation: page {} restored ({} lines)", page.number, lines.len());
+            PageLines { number: page.number, width, height, lines }
+        })
+        .collect()
+}
+
+/// Votes the page's reading direction from its axis-aligned lines.
+pub(crate) fn page_turn(lines: &[OcrLine]) -> Option<PageTurn> {
+    let mut horizontal = 0usize;
+    let mut vertical = 0usize;
+    let mut down = 0usize;
+    let mut up = 0usize;
+    let mut flipped = 0usize;
+    for line in lines {
+        if line.text.trim().is_empty() || is_diagonal_skew(skew_degrees(line)) {
+            continue;
+        }
+        let degrees = signed_degrees(line);
+        if degrees <= AXIS_TOLERANCE_DEGREES || degrees >= 360.0 - AXIS_TOLERANCE_DEGREES {
+            horizontal += 1;
+        } else if (degrees - 180.0).abs() <= AXIS_TOLERANCE_DEGREES {
+            horizontal += 1;
+            flipped += 1;
+        } else if (degrees - 90.0).abs() <= AXIS_TOLERANCE_DEGREES {
+            vertical += 1;
+            down += 1;
+        } else {
+            vertical += 1;
+            up += 1;
+        }
+    }
+    let axis = horizontal + vertical;
+    if axis < 3 {
+        return None;
+    }
+    if vertical * 10 >= axis * 6 {
+        return Some(if up >= down { PageTurn::Ccw } else { PageTurn::Cw });
+    }
+    if horizontal * 10 >= axis * 6 && flipped * 10 >= horizontal * 6 {
+        return Some(PageTurn::Half);
+    }
+    None
+}
+
+/// Marks lines whose reading direction is neither horizontal nor vertical.
+///
+/// Owner rule (2026-12-21): direction alone decides. A line tilted off
+/// 0°/90°/180°/270° (with a small tolerance) is page decoration — a diagonal
+/// watermark — whatever its colour, size, confidence, font or repetition, and
+/// whichever frontend produced it (text layer, OCR, OFD). Colour and size are
+/// not available in [`OcrLine`] anyway, and requiring repetition is what let
+/// per-page watermarks and single-page inputs through.
+///
+/// A page whose lines are *mostly* diagonal is a skewed scan, not a watermark:
+/// deleting every line would lose the page, so such pages keep their content.
+/// The threshold is deliberately high (70%) because watermarked pages always
+/// still have a majority of axis-aligned body lines.
 fn watermark_plan(pages: &[PageLines], enabled: bool) -> Vec<Vec<bool>> {
     let mut plan: Vec<Vec<bool>> = pages.iter().map(|page| vec![false; page.lines.len()]).collect();
     if !enabled {
         return plan;
     }
-    let mut pages_with_key: BTreeMap<String, usize> = BTreeMap::new();
-    for page in pages {
-        let mut seen: BTreeSet<String> = BTreeSet::new();
-        for line in &page.lines {
-            if line.source == crate::layout::TextSource::Ocr && is_diagonal_skew(skew_degrees(line))
-            {
-                let key = watermark_key(&line.text);
-                if !key.is_empty() {
-                    seen.insert(key);
-                }
-            }
-        }
-        for key in seen {
-            *pages_with_key.entry(key).or_default() += 1;
-        }
-    }
-    let median = median_ocr_thickness(pages);
     let mut stripped = 0usize;
     for (index, page) in pages.iter().enumerate() {
-        let ocr_lines =
-            page.lines.iter().filter(|line| line.source == crate::layout::TextSource::Ocr).count();
+        let lines = page.lines.iter().filter(|line| !line.text.trim().is_empty()).count();
         let diagonal = page
             .lines
             .iter()
-            .filter(|line| {
-                line.source == crate::layout::TextSource::Ocr
-                    && is_diagonal_skew(skew_degrees(line))
-            })
+            .filter(|line| !line.text.trim().is_empty() && is_diagonal_skew(skew_degrees(line)))
             .count();
-        // 斜行占三分之一以上：整页被拍歪/扫歪，删任何一行都会误伤正文。
-        if diagonal == 0 || diagonal * 3 >= ocr_lines {
+        if diagonal == 0 || diagonal * 100 >= lines * SKEWED_SCAN_DIAGONAL_RATIO_PERCENT {
             continue;
         }
         let mut stripped_on_page = 0usize;
         let mut watermark_quads: Vec<([[f32; 2]; 4], f32)> = Vec::new();
+        // Characters that make up this page's confirmed diagonal watermark.
+        // The detector sometimes returns a lone glyph of a rotated watermark
+        // as an axis-aligned box and with high confidence ("祝", "司"); those
+        // no longer look diagonal, so only a fragment whose characters all
+        // come from the watermark and that sits on a removed watermark line
+        // is cleaned up. A real table cell or folio is not made of watermark
+        // characters, so it survives.
+        let mut watermark_chars: BTreeSet<char> = BTreeSet::new();
         for (slot, line) in page.lines.iter().enumerate() {
-            if line.source != crate::layout::TextSource::Ocr
-                || !is_diagonal_skew(skew_degrees(line))
-            {
+            if line.text.trim().is_empty() || !is_diagonal_skew(skew_degrees(line)) {
                 continue;
             }
-            let repeated =
-                pages_with_key.get(&watermark_key(&line.text)).copied().unwrap_or(0) >= 2;
-            let thickness = quad_thickness(&line.quad);
-            let large = thickness >= WATERMARK_SIZE_RATIO * median;
-            let chars =
-                line.text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').count();
-            // 低置信度单独不足以判定水印：列表标记/单字被误识别时也是低置信度。
-            // 要求至少两个字并占到页宽 10% 以上。
-            let faint = line.confidence < WATERMARK_MAX_CONFIDENCE
-                && (2..=WATERMARK_MAX_CHARS).contains(&chars)
-                && quad_advance(&line.quad) >= WATERMARK_MIN_WIDTH_RATIO * page.width.max(1.0);
-            if repeated || large || faint {
-                plan[index][slot] = true;
-                stripped_on_page += 1;
-                watermark_quads.push((line.quad, thickness));
-            }
+            plan[index][slot] = true;
+            stripped_on_page += 1;
+            watermark_quads.push((line.quad, quad_thickness(&line.quad)));
+            watermark_chars.extend(line.text.chars().filter(|c| !c.is_whitespace()));
         }
         // 同一水印被 det 拆出来的低置信度短残片：它的 quad 角度可能已经失真
         // （实测 45° 水印的末字只剩 6°），但位置仍贴着已确认的水印字形。
+        // 这是对已删除水印的清理，不是新的水印判据。
         if !watermark_quads.is_empty() {
             for (slot, line) in page.lines.iter().enumerate() {
                 if plan[index][slot] || line.source != crate::layout::TextSource::Ocr {
@@ -482,16 +527,25 @@ fn watermark_plan(pages: &[PageLines], enabled: bool) -> Vec<Vec<bool>> {
                 }
                 let chars =
                     line.text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').count();
-                if line.confidence >= WATERMARK_FRAGMENT_MAX_CONFIDENCE
-                    || chars > WATERMARK_FRAGMENT_MAX_CHARS
-                {
+                let faint = line.confidence < WATERMARK_FRAGMENT_MAX_CONFIDENCE
+                    && chars <= WATERMARK_FRAGMENT_MAX_CHARS;
+                let from_watermark = chars > 0
+                    && chars <= WATERMARK_FRAGMENT_MAX_CHARS
+                    && line
+                        .text
+                        .chars()
+                        .filter(|c| !c.is_whitespace() && *c != '\u{3000}')
+                        .all(|c| watermark_chars.contains(&c));
+                if !faint && !from_watermark {
                     continue;
                 }
-                let center = quad_center(&line.quad);
-                if watermark_quads
-                    .iter()
-                    .any(|(quad, thickness)| distance_to_quad(center, quad) <= 1.5 * thickness)
-                {
+                let on_watermark = from_watermark || {
+                    let center = quad_center(&line.quad);
+                    watermark_quads
+                        .iter()
+                        .any(|(quad, thickness)| distance_to_quad(center, quad) <= 1.5 * thickness)
+                };
+                if on_watermark {
                     plan[index][slot] = true;
                     stripped_on_page += 1;
                 }
@@ -1673,17 +1727,51 @@ mod tests {
     }
 
     #[test]
-    fn faint_diagonal_list_marker_is_kept() {
-        // nuaa_tupian.pdf page 12: det reports the "h)" marker as a 45° box
-        // misread as "①" with confidence 0.11. It is a one-character, narrow
-        // line, so low confidence alone must not call it a watermark.
+    fn diagonal_line_is_stripped_regardless_of_confidence() {
+        // Owner rule (2026-12-21): direction alone decides. A 45° line is a
+        // watermark candidate even when it is short, narrow and low-confidence
+        // (the old rule kept this OCR misread of "h)" as "①").
         let mut lines = body_lines(4);
         let mut marker = rotated_line("①", 232.0, 560.0, 20.0, 20.0, 45.0);
         marker.confidence = 0.11;
         lines.push(marker);
         let markdown = assemble_page(lines, 600.0, 800.0, true);
-        assert!(markdown.contains('①'), "list marker dropped as a watermark: {markdown}");
+        assert!(!markdown.contains('①'), "diagonal line kept: {markdown}");
         assert!(markdown.contains("正文第1行"));
+    }
+
+    #[test]
+    fn axis_aligned_text_survives_the_direction_filter() {
+        // 0°/90° (mod 180°) are body directions; only the diagonal line goes.
+        let mut lines = body_lines(4);
+        lines.push(rotated_line("竖排正文", 40.0, 400.0, 80.0, 16.0, 90.0));
+        lines.push(rotated_line("轻微倾斜", 300.0, 300.0, 120.0, 16.0, 4.0));
+        lines.push(rotated_line("斜向水印", 300.0, 200.0, 120.0, 16.0, 30.0));
+        let markdown = assemble_page(lines, 600.0, 800.0, true);
+        assert!(markdown.contains("正文第1行"));
+        assert!(markdown.contains("竖排正文"));
+        assert!(markdown.contains("轻微倾斜"));
+        assert!(!markdown.contains("斜向水印"), "diagonal line kept: {markdown}");
+    }
+
+    #[test]
+    fn downward_text_marks_the_page_for_a_quarter_turn() {
+        // Page 4: the detector's tall quads report the sideways page as 270°
+        // (the same convention qppocr produced on the real fixture), and the
+        // page must be turned before row assembly.
+        let lines: Vec<OcrLine> = (0..4)
+            .map(|index| {
+                let x = 200.0 + index as f32 * 24.0;
+                OcrLine {
+                    text: format!("旋转页正文第{}行。", index + 1),
+                    confidence: 0.99,
+                    quad: [[x, 80.0], [x + 16.0, 80.0], [x + 16.0, 380.0], [x, 380.0]],
+                    size: None,
+                    source: crate::layout::TextSource::Ocr,
+                }
+            })
+            .collect();
+        assert_eq!(page_turn(&lines), Some(PageTurn::Ccw));
     }
 
     #[test]

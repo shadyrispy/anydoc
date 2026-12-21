@@ -984,6 +984,7 @@ fn recognize_page(
     };
     let identity = engine.model().to_string();
     let recognize_started = Instant::now();
+    let (mut width, mut height) = (request.width, request.height);
     let (mut lines, mut timings) = if params.timings {
         let (lines, timings) = engine
             .recognize_rgb_timed(request.width, request.height, pixels)
@@ -995,15 +996,23 @@ fn recognize_page(
             })?;
         (lines, Some(timings))
     } else {
-        let lines =
-            engine.recognize_rgb(request.width, request.height, pixels).map_err(|error| {
-                PageFailure {
-                    code: ocr_code(&error),
-                    message: error.to_string(),
-                    load_ms,
-                    engine: identity.clone(),
-                }
-            })?;
+        // A screenshot of a rotated page arrives with sideways glyphs. Turn
+        // the pixels and recognize again, like the PDF frontend does, so the
+        // 见字 path sees the same reading orientation as every other entry.
+        let (w, h, lines) = anydoc::ocr::recognize_page_upright(
+            engine.as_ref(),
+            request.width,
+            request.height,
+            pixels,
+        )
+        .map_err(|error| PageFailure {
+            code: ocr_code(&error),
+            message: error.to_string(),
+            load_ms,
+            engine: identity.clone(),
+        })?;
+        width = w;
+        height = h;
         (lines, None)
     };
     if params.min_confidence > 0.0 {
@@ -1013,8 +1022,8 @@ fn recognize_page(
         Want::Text => render_plain_text(&lines),
         Want::Markdown => ocr::assemble::assemble_page(
             lines,
-            request.width as f32,
-            request.height as f32,
+            width as f32,
+            height as f32,
             options.strip_furniture,
         ),
     };

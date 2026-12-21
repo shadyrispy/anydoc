@@ -51,7 +51,7 @@ encoding_rs = "0.8.35"
 libc = "0.2"
 libloading = { version = "0.8", optional = true }
 log = "0.4"
-pdf-inspector = "1.14.2"
+pdf-inspector = "1.27.2"
 quick-xml = "0.41.0"
 zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
 # 兼容性：上游 ofdsdk 0.2.3 对现实常见写法直接判整包失败——数字字符引用

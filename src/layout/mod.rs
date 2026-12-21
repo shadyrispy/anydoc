@@ -45,7 +45,7 @@ pub use input::{PageRuns, TextRun, TextSource};
 
 mod columns;
 mod flow;
-mod furniture;
+pub(crate) mod furniture;
 mod rows;
 
 /// A logical line in reading order, with the layout facts Layer 3 needs.
