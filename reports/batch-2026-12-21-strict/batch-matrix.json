@@ -7,10 +7,10 @@
       "description": "默认：tiny 模型，PDF 渲染 150 dpi",
       "totals": {
         "entries": 60,
-        "passed": 37,
+        "passed": 40,
         "per_entry": {
           "text": {
-            "passed": 18,
+            "passed": 20,
             "total": 20
           },
           "image": {
@@ -18,19 +18,19 @@
             "total": 20
           },
           "png": {
-            "passed": 19,
+            "passed": 20,
             "total": 20
           }
         },
         "serve_passed": 6,
         "serve_total": 6
       },
-      "seconds": 29.795,
+      "seconds": 33.132,
       "variants": {
         "v01-base": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.16,
+            "elapsed_s": 0.154,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -39,7 +39,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.055,
+            "elapsed_s": 1.236,
             "code": 0,
             "first_diff": {
               "index": 1295,
@@ -54,7 +54,7 @@
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.256,
+            "elapsed_s": 0.254,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -65,7 +65,7 @@
         "v02-light": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.162,
+            "elapsed_s": 0.16,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -74,7 +74,42 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.074,
+            "elapsed_s": 1.292,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.253,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v03-dark": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.228,
             "code": 0,
             "first_diff": {
               "index": 1295,
@@ -97,7 +132,7 @@
             "out_chars": 653
           }
         },
-        "v03-dark": {
+        "v04-black": {
           "text": {
             "pass": true,
             "elapsed_s": 0.159,
@@ -109,42 +144,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.068,
-            "code": 0,
-            "first_diff": {
-              "index": 1295,
-              "expected": "、",
-              "actual": "段",
-              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.263,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v04-black": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.153,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 1.084,
+            "elapsed_s": 1.36,
             "code": 0,
             "first_diff": {
               "index": 1295,
@@ -170,7 +170,7 @@
         "v05-angle15": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.162,
+            "elapsed_s": 0.158,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -179,118 +179,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.189,
-            "code": 0,
-            "first_diff": {
-              "index": 1295,
-              "expected": "、",
-              "actual": "段",
-              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.269,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v06-angle45": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.154,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 1.059,
-            "code": 0,
-            "first_diff": {
-              "index": 1295,
-              "expected": "、",
-              "actual": "段",
-              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.254,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v07-angle60": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.156,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 1.062,
-            "code": 0,
-            "first_diff": {
-              "index": 1295,
-              "expected": "、",
-              "actual": "段",
-              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.255,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v08-angle75": {
-          "text": {
-            "pass": false,
-            "elapsed_s": 0.16,
-            "code": 0,
-            "first_diff": {
-              "index": 1964,
-              "expected": "本",
-              "actual": "度",
-              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 1.07,
+            "elapsed_s": 1.233,
             "code": 0,
             "first_diff": {
               "index": 1295,
@@ -313,10 +202,10 @@
             "out_chars": 653
           }
         },
-        "v09-angle-30": {
+        "v06-angle45": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.159,
+            "elapsed_s": 0.152,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -325,7 +214,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.067,
+            "elapsed_s": 1.221,
             "code": 0,
             "first_diff": {
               "index": 1295,
@@ -340,7 +229,112 @@
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.258,
+            "elapsed_s": 0.252,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v07-angle60": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.154,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.338,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.254,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v08-angle75": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.152,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.238,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.254,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v09-angle-30": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.264,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.254,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -351,7 +345,7 @@
         "v10-dense": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.158,
+            "elapsed_s": 0.163,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -360,7 +354,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.072,
+            "elapsed_s": 1.282,
             "code": 0,
             "first_diff": {
               "index": 1295,
@@ -375,7 +369,7 @@
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.26,
+            "elapsed_s": 0.274,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -386,7 +380,7 @@
         "v11-sparse": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.164,
+            "elapsed_s": 0.155,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -395,7 +389,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.117,
+            "elapsed_s": 1.218,
             "code": 0,
             "first_diff": {
               "index": 1295,
@@ -410,7 +404,7 @@
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.257,
+            "elapsed_s": 0.254,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -421,7 +415,7 @@
         "v12-small": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.158,
+            "elapsed_s": 0.156,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -430,7 +424,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.066,
+            "elapsed_s": 1.225,
             "code": 0,
             "first_diff": {
               "index": 1295,
@@ -445,7 +439,7 @@
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.256,
+            "elapsed_s": 0.253,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -456,7 +450,7 @@
         "v13-big": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.16,
+            "elapsed_s": 0.156,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -465,7 +459,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.092,
+            "elapsed_s": 1.226,
             "code": 0,
             "first_diff": {
               "index": 1295,
@@ -480,7 +474,7 @@
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.261,
+            "elapsed_s": 0.254,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -491,7 +485,7 @@
         "v14-heiti": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.133,
+            "elapsed_s": 0.134,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -500,7 +494,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.032,
+            "elapsed_s": 1.205,
             "code": 0,
             "first_diff": {
               "index": 678,
@@ -514,16 +508,10 @@
             "out_chars": null
           },
           "png": {
-            "pass": false,
-            "elapsed_s": 0.25,
+            "pass": true,
+            "elapsed_s": 0.247,
             "code": 0,
-            "first_diff": {
-              "index": 511,
-              "expected": "全",
-              "actual": "至",
-              "expected_context": "对比。2.页眉、页脚、页码、水印必须⟦全⟧部消失。3.表格页必须保留行列，不能",
-              "actual_context": "对比。2.页眉、页脚、页码、水印必须⟦至⟧部消失。3.表格页必须保留行列，不能"
-            },
+            "first_diff": null,
             "table_diff": null,
             "gt_chars": 653,
             "out_chars": 653
@@ -532,7 +520,7 @@
         "v15-songti": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.143,
+            "elapsed_s": 0.142,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -541,7 +529,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.03,
+            "elapsed_s": 1.184,
             "code": 0,
             "first_diff": {
               "index": 15,
@@ -556,7 +544,7 @@
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.257,
+            "elapsed_s": 0.252,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -565,6 +553,146 @@
           }
         },
         "v16-near-horizontal": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.23,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.258,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v17-near-vertical": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.301,
+            "code": 0,
+            "first_diff": {
+              "index": 1295,
+              "expected": "、",
+              "actual": "段",
+              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.255,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v18-black-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.251,
+            "code": 0,
+            "first_diff": {
+              "index": 2413,
+              "expected": "、",
+              "actual": "旋",
+              "expected_context": "是否被误判为表格线或正文下划线。十五⟦、⟧旋转页的边界检查旋转页还原后，页面上",
+              "actual_context": "是否被误判为表格线或正文下划线。十五⟦旋⟧转页的边界检查旋转页还原后，页面上下"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.258,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v19-songti-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.147,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 1.189,
+            "code": 0,
+            "first_diff": {
+              "index": 150,
+              "expected": "页",
+              "actual": "贞",
+              "expected_context": "后续自动化测试的真值（GT）。页眉、⟦页⟧脚、页码和斜向水印均不属于正文，应在",
+              "actual_context": "后续自动化测试的真值（GT）。页眉、⟦贞⟧脚、页码和斜向水印均不属于正文，应在"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.253,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v20-angle45-dense": {
           "text": {
             "pass": true,
             "elapsed_s": 0.158,
@@ -576,7 +704,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.067,
+            "elapsed_s": 1.225,
             "code": 0,
             "first_diff": {
               "index": 1295,
@@ -598,152 +726,6 @@
             "gt_chars": 653,
             "out_chars": 653
           }
-        },
-        "v17-near-vertical": {
-          "text": {
-            "pass": false,
-            "elapsed_s": 0.155,
-            "code": 0,
-            "first_diff": {
-              "index": 1964,
-              "expected": "本",
-              "actual": "度",
-              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 1.085,
-            "code": 0,
-            "first_diff": {
-              "index": 1295,
-              "expected": "、",
-              "actual": "段",
-              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.258,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v18-black-dense": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.164,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 1.072,
-            "code": 0,
-            "first_diff": {
-              "index": 2413,
-              "expected": "、",
-              "actual": "旋",
-              "expected_context": "是否被误判为表格线或正文下划线。十五⟦、⟧旋转页的边界检查旋转页还原后，页面上",
-              "actual_context": "是否被误判为表格线或正文下划线。十五⟦旋⟧转页的边界检查旋转页还原后，页面上下"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.259,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v19-songti-light": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.141,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 1.063,
-            "code": 0,
-            "first_diff": {
-              "index": 150,
-              "expected": "页",
-              "actual": "贞",
-              "expected_context": "后续自动化测试的真值（GT）。页眉、⟦页⟧脚、页码和斜向水印均不属于正文，应在",
-              "actual_context": "后续自动化测试的真值（GT）。页眉、⟦贞⟧脚、页码和斜向水印均不属于正文，应在"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.276,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v20-angle45-dense": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.155,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 1.08,
-            "code": 0,
-            "first_diff": {
-              "index": 1295,
-              "expected": "、",
-              "actual": "段",
-              "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-              "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.258,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
         }
       },
       "serve": {
@@ -754,7 +736,139 @@
               "pass": true,
               "first_diff": null,
               "table_diff": null,
+              "elapsed_ms": 240
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 233
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 234
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 462
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 215
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 303
+            }
+          },
+          "elapsed_s": 1.797,
+          "engine": "auto",
+          "errors": []
+        },
+        "v04-black": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
               "elapsed_ms": 245
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 236
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 241
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 555
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 233
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 306
+            }
+          },
+          "elapsed_s": 1.928,
+          "engine": "auto",
+          "errors": []
+        },
+        "v10-dense": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 242
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 236
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 236
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 463
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 215
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 303
+            }
+          },
+          "elapsed_s": 1.807,
+          "engine": "auto",
+          "errors": []
+        },
+        "v15-songti": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 242
             },
             "2": {
               "pass": true,
@@ -772,95 +886,7 @@
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 338
-            },
-            "5": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 215
-            },
-            "6": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 245
-            }
-          },
-          "elapsed_s": 1.631,
-          "engine": "auto",
-          "errors": []
-        },
-        "v04-black": {
-          "pass": true,
-          "pages": {
-            "1": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 243
-            },
-            "2": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 236
-            },
-            "3": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 235
-            },
-            "4": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 339
-            },
-            "5": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 216
-            },
-            "6": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 269
-            }
-          },
-          "elapsed_s": 1.654,
-          "engine": "auto",
-          "errors": []
-        },
-        "v10-dense": {
-          "pass": true,
-          "pages": {
-            "1": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 248
-            },
-            "2": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 233
-            },
-            "3": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 236
-            },
-            "4": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 352
+              "elapsed_ms": 455
             },
             "5": {
               "pass": true,
@@ -872,54 +898,10 @@
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 243
+              "elapsed_ms": 301
             }
           },
-          "elapsed_s": 1.647,
-          "engine": "auto",
-          "errors": []
-        },
-        "v15-songti": {
-          "pass": true,
-          "pages": {
-            "1": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 256
-            },
-            "2": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 257
-            },
-            "3": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 255
-            },
-            "4": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 339
-            },
-            "5": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 212
-            },
-            "6": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 246
-            }
-          },
-          "elapsed_s": 1.694,
+          "elapsed_s": 1.787,
           "engine": "auto",
           "errors": []
         },
@@ -930,40 +912,40 @@
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 241
+              "elapsed_ms": 246
             },
             "2": {
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 232
+              "elapsed_ms": 235
             },
             "3": {
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 235
+              "elapsed_ms": 237
             },
             "4": {
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 341
+              "elapsed_ms": 477
             },
             "5": {
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 215
+              "elapsed_ms": 217
             },
             "6": {
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 242
+              "elapsed_ms": 300
             }
           },
-          "elapsed_s": 1.629,
+          "elapsed_s": 1.824,
           "engine": "auto",
           "errors": []
         },
@@ -974,40 +956,40 @@
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 245
+              "elapsed_ms": 243
             },
             "2": {
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 234
+              "elapsed_ms": 239
             },
             "3": {
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 240
+              "elapsed_ms": 238
             },
             "4": {
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 340
+              "elapsed_ms": 470
             },
             "5": {
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 220
+              "elapsed_ms": 218
             },
             "6": {
               "pass": true,
               "first_diff": null,
               "table_diff": null,
-              "elapsed_ms": 247
+              "elapsed_ms": 300
             }
           },
-          "elapsed_s": 1.648,
+          "elapsed_s": 1.822,
           "engine": "auto",
           "errors": []
         }
@@ -1017,27 +999,56 @@
       "description": "tiny 模型 + `--ocr-dpi 300`",
       "totals": {
         "entries": 60,
-        "passed": 54,
+        "passed": 60,
         "per_entry": {
           "text": {
-            "passed": 18,
+            "passed": 20,
             "total": 20
           },
           "image": {
-            "passed": 17,
+            "passed": 20,
             "total": 20
           },
           "png": {
-            "passed": 19,
+            "passed": 20,
             "total": 20
           }
         },
         "serve_passed": 6,
         "serve_total": 6
       },
-      "seconds": 41.08,
+      "seconds": 45.343,
       "variants": {
         "v01-base": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.635,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.904,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.263,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v02-light": {
           "text": {
             "pass": true,
             "elapsed_s": 0.159,
@@ -1049,7 +1060,7 @@
           },
           "image": {
             "pass": true,
-            "elapsed_s": 1.625,
+            "elapsed_s": 1.9,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1058,36 +1069,7 @@
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.255,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v02-light": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.163,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": true,
-            "elapsed_s": 1.67,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.253,
+            "elapsed_s": 0.289,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1098,7 +1080,7 @@
         "v03-dark": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.16,
+            "elapsed_s": 0.158,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1107,7 +1089,65 @@
           },
           "image": {
             "pass": true,
-            "elapsed_s": 1.642,
+            "elapsed_s": 1.836,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.266,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v04-black": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.152,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.857,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.258,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v05-angle15": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.157,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.989,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1124,68 +1164,10 @@
             "out_chars": 653
           }
         },
-        "v04-black": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.154,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": true,
-            "elapsed_s": 1.644,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.257,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v05-angle15": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.154,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": true,
-            "elapsed_s": 1.634,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.253,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
         "v06-angle45": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.154,
+            "elapsed_s": 0.156,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1194,36 +1176,7 @@
           },
           "image": {
             "pass": true,
-            "elapsed_s": 1.609,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.253,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v07-angle60": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.16,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": true,
-            "elapsed_s": 1.682,
+            "elapsed_s": 1.761,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1240,45 +1193,10 @@
             "out_chars": 653
           }
         },
-        "v08-angle75": {
-          "text": {
-            "pass": false,
-            "elapsed_s": 0.154,
-            "code": 0,
-            "first_diff": {
-              "index": 1964,
-              "expected": "本",
-              "actual": "度",
-              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": true,
-            "elapsed_s": 1.633,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.252,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v09-angle-30": {
+        "v07-angle60": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.154,
+            "elapsed_s": 0.156,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1287,7 +1205,7 @@
           },
           "image": {
             "pass": true,
-            "elapsed_s": 1.628,
+            "elapsed_s": 1.778,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1304,10 +1222,10 @@
             "out_chars": 653
           }
         },
-        "v10-dense": {
+        "v08-angle75": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.155,
+            "elapsed_s": 0.153,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1316,7 +1234,7 @@
           },
           "image": {
             "pass": true,
-            "elapsed_s": 1.625,
+            "elapsed_s": 1.897,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1325,7 +1243,7 @@
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.259,
+            "elapsed_s": 0.254,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1333,7 +1251,36 @@
             "out_chars": 653
           }
         },
-        "v11-sparse": {
+        "v09-angle-30": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.791,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.257,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v10-dense": {
           "text": {
             "pass": true,
             "elapsed_s": 0.159,
@@ -1345,7 +1292,7 @@
           },
           "image": {
             "pass": true,
-            "elapsed_s": 1.74,
+            "elapsed_s": 1.772,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1354,7 +1301,36 @@
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.253,
+            "elapsed_s": 0.256,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v11-sparse": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.15,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.788,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.256,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1365,7 +1341,7 @@
         "v12-small": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.155,
+            "elapsed_s": 0.162,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1374,7 +1350,7 @@
           },
           "image": {
             "pass": true,
-            "elapsed_s": 1.636,
+            "elapsed_s": 1.854,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1383,7 +1359,7 @@
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.253,
+            "elapsed_s": 0.256,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1403,7 +1379,7 @@
           },
           "image": {
             "pass": true,
-            "elapsed_s": 1.644,
+            "elapsed_s": 1.803,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1412,7 +1388,2649 @@
           },
           "png": {
             "pass": true,
+            "elapsed_s": 0.255,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v14-heiti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.136,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.768,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.293,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v15-songti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.149,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.797,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.254,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v16-near-horizontal": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.821,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.27,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v17-near-vertical": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.161,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.846,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.268,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v18-black-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.789,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.26,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v19-songti-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.14,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.781,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.253,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v20-angle45-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.154,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.817,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.253,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        }
+      },
+      "serve": {
+        "v01-base": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 242
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 233
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 234
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 472
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 219
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 301
+            }
+          },
+          "elapsed_s": 1.824,
+          "engine": "auto",
+          "errors": []
+        },
+        "v04-black": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 255
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 240
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 239
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 474
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 225
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 307
+            }
+          },
+          "elapsed_s": 1.855,
+          "engine": "auto",
+          "errors": []
+        },
+        "v10-dense": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 245
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 237
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 269
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 492
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 216
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 328
+            }
+          },
+          "elapsed_s": 1.908,
+          "engine": "auto",
+          "errors": []
+        },
+        "v15-songti": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 240
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 231
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 235
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 451
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 211
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 301
+            }
+          },
+          "elapsed_s": 1.791,
+          "engine": "auto",
+          "errors": []
+        },
+        "v05-angle15": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 245
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 234
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 235
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 464
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 217
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 308
+            }
+          },
+          "elapsed_s": 1.825,
+          "engine": "auto",
+          "errors": []
+        },
+        "v17-near-vertical": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 272
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 271
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 254
+            },
+            "4": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 472
+            },
+            "5": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 217
+            },
+            "6": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 304
+            }
+          },
+          "elapsed_s": 1.917,
+          "engine": "auto",
+          "errors": []
+        }
+      }
+    },
+    "tiny@400": {
+      "description": "tiny 模型 + `--ocr-dpi 400`",
+      "totals": {
+        "entries": 60,
+        "passed": 40,
+        "per_entry": {
+          "text": {
+            "passed": 20,
+            "total": 20
+          },
+          "image": {
+            "passed": 0,
+            "total": 20
+          },
+          "png": {
+            "passed": 20,
+            "total": 20
+          }
+        },
+        "serve_passed": 0,
+        "serve_total": 0
+      },
+      "seconds": 59.17,
+      "variants": {
+        "v01-base": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.525,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.295,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v02-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.176,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.502,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.256,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v03-dark": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.152,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.551,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.26,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v04-black": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.577,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.26,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v05-angle15": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.517,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.258,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v06-angle45": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.503,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.257,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v07-angle60": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.156,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.566,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.259,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v08-angle75": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.151,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.502,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.275,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v09-angle-30": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.498,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.257,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v10-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.558,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.258,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v11-sparse": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.151,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.503,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.256,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v12-small": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.494,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.255,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v13-big": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.497,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.257,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v14-heiti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.134,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.541,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.303,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v15-songti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.141,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.56,
+            "code": 0,
+            "first_diff": {
+              "index": 511,
+              "expected": "全",
+              "actual": "部",
+              "expected_context": "对比。2.页眉、页脚、页码、水印必须⟦全⟧部消失。3.表格页必须保留行列，不能",
+              "actual_context": "对比。2.页眉、页脚、页码、水印必须⟦部⟧消失。3.表格页必须保留行列，不能并"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.254,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v16-near-horizontal": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.165,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.546,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.255,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v17-near-vertical": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.151,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.546,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.259,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v18-black-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.645,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.26,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v19-songti-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.141,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.688,
+            "code": 0,
+            "first_diff": {
+              "index": 511,
+              "expected": "全",
+              "actual": "部",
+              "expected_context": "对比。2.页眉、页脚、页码、水印必须⟦全⟧部消失。3.表格页必须保留行列，不能",
+              "actual_context": "对比。2.页眉、页脚、页码、水印必须⟦部⟧消失。3.表格页必须保留行列，不能并"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.256,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v20-angle45-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 2.525,
+            "code": 0,
+            "first_diff": {
+              "index": 835,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "并，图片版就会保持一行一行；如果只在⟦O⟧CR做合并，文字版又会重复合并。统一",
+              "actual_context": "并，图片版就会保持一行一行；如果只在⟦C⟧R做合并，文字版又会重复合并。统一后"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.255,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        }
+      },
+      "serve": {}
+    },
+    "tiny@600": {
+      "description": "tiny 模型 + `--ocr-dpi 600`",
+      "totals": {
+        "entries": 60,
+        "passed": 40,
+        "per_entry": {
+          "text": {
+            "passed": 20,
+            "total": 20
+          },
+          "image": {
+            "passed": 0,
+            "total": 20
+          },
+          "png": {
+            "passed": 20,
+            "total": 20
+          }
+        },
+        "serve_passed": 0,
+        "serve_total": 0
+      },
+      "seconds": 135.379,
+      "variants": {
+        "v01-base": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.152,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.333,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.256,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v02-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.357,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.257,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v03-dark": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.158,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.416,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.259,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v04-black": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.439,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.258,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v05-angle15": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.253,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.256,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v06-angle45": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.366,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.263,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v07-angle60": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.151,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.316,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.256,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v08-angle75": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.156,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.246,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.257,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v09-angle-30": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.152,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.359,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.296,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v10-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.171,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.459,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.262,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v11-sparse": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.282,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.26,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v12-small": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.359,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.257,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v13-big": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.33,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.256,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v14-heiti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.136,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.329,
+            "code": 0,
+            "first_diff": {
+              "index": 219,
+              "expected": "O",
+              "actual": "C",
+              "expected_context": "段落合并输出。2.图片型PDF：逐页⟦O⟧CR后进入统一后处理管线。3.见字截",
+              "actual_context": "段落合并输出。2.图片型PDF：逐页⟦C⟧R后进入统一后处理管线。3.见字截屏"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
             "elapsed_s": 0.252,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v15-songti": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.141,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.282,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.256,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v16-near-horizontal": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.448,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.266,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v17-near-vertical": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.152,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.378,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.258,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v18-black-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.159,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.496,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.266,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v19-songti-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.145,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.27,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.254,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v20-angle45-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 6.399,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": "1"
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.254,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        }
+      },
+      "serve": {}
+    },
+    "small@300": {
+      "description": "`--ocr-tier small` + `--ocr-dpi 300`",
+      "totals": {
+        "entries": 60,
+        "passed": 39,
+        "per_entry": {
+          "text": {
+            "passed": 20,
+            "total": 20
+          },
+          "image": {
+            "passed": 0,
+            "total": 20
+          },
+          "png": {
+            "passed": 19,
+            "total": 20
+          }
+        },
+        "serve_passed": 0,
+        "serve_total": 0
+      },
+      "seconds": 121.946,
+      "variants": {
+        "v01-base": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.236,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.727,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v02-light": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.155,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.121,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.727,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v03-dark": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.161,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.196,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.72,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v04-black": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.229,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.727,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v05-angle15": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.147,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.721,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v06-angle45": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.156,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.218,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.724,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v07-angle60": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.142,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.726,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v08-angle75": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.151,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.338,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.736,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v09-angle-30": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.161,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.285,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.825,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v10-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.177,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.384,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.737,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v11-sparse": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.153,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.156,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.73,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v12-small": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.16,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.231,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.735,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v13-big": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.158,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.137,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.73,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -1432,1752 +4050,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 1.588,
-            "code": 0,
-            "first_diff": {
-              "index": 511,
-              "expected": "全",
-              "actual": "至",
-              "expected_context": "对比。2.页眉、页脚、页码、水印必须⟦全⟧部消失。3.表格页必须保留行列，不能",
-              "actual_context": "对比。2.页眉、页脚、页码、水印必须⟦至⟧部消失。3.表格页必须保留行列，不能"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": false,
-            "elapsed_s": 0.248,
-            "code": 0,
-            "first_diff": {
-              "index": 511,
-              "expected": "全",
-              "actual": "至",
-              "expected_context": "对比。2.页眉、页脚、页码、水印必须⟦全⟧部消失。3.表格页必须保留行列，不能",
-              "actual_context": "对比。2.页眉、页脚、页码、水印必须⟦至⟧部消失。3.表格页必须保留行列，不能"
-            },
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v15-songti": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.143,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 1.643,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": {
-              "kind": "cell",
-              "table": 0,
-              "row": 5,
-              "column": 4,
-              "expected": "含税",
-              "actual": "合税"
-            },
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.282,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v16-near-horizontal": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.167,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": true,
-            "elapsed_s": 1.642,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.254,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v17-near-vertical": {
-          "text": {
-            "pass": false,
-            "elapsed_s": 0.152,
-            "code": 0,
-            "first_diff": {
-              "index": 1964,
-              "expected": "本",
-              "actual": "度",
-              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": true,
-            "elapsed_s": 1.703,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.263,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v18-black-dense": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.156,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": true,
-            "elapsed_s": 1.624,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.254,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v19-songti-light": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.142,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 1.66,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": {
-              "kind": "cell",
-              "table": 0,
-              "row": 5,
-              "column": 4,
-              "expected": "含税",
-              "actual": "合税"
-            },
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.255,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v20-angle45-dense": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.155,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": true,
-            "elapsed_s": 1.611,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.255,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        }
-      },
-      "serve": {
-        "v01-base": {
-          "pass": true,
-          "pages": {
-            "1": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 240
-            },
-            "2": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 237
-            },
-            "3": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 257
-            },
-            "4": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 392
-            },
-            "5": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 225
-            },
-            "6": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 243
-            }
-          },
-          "elapsed_s": 1.707,
-          "engine": "auto",
-          "errors": []
-        },
-        "v04-black": {
-          "pass": true,
-          "pages": {
-            "1": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 244
-            },
-            "2": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 232
-            },
-            "3": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 236
-            },
-            "4": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 341
-            },
-            "5": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 216
-            },
-            "6": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 243
-            }
-          },
-          "elapsed_s": 1.622,
-          "engine": "auto",
-          "errors": []
-        },
-        "v10-dense": {
-          "pass": true,
-          "pages": {
-            "1": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 241
-            },
-            "2": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 235
-            },
-            "3": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 235
-            },
-            "4": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 339
-            },
-            "5": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 215
-            },
-            "6": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 244
-            }
-          },
-          "elapsed_s": 1.621,
-          "engine": "auto",
-          "errors": []
-        },
-        "v15-songti": {
-          "pass": true,
-          "pages": {
-            "1": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 243
-            },
-            "2": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 231
-            },
-            "3": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 237
-            },
-            "4": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 342
-            },
-            "5": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 216
-            },
-            "6": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 242
-            }
-          },
-          "elapsed_s": 1.623,
-          "engine": "auto",
-          "errors": []
-        },
-        "v05-angle15": {
-          "pass": true,
-          "pages": {
-            "1": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 241
-            },
-            "2": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 237
-            },
-            "3": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 237
-            },
-            "4": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 349
-            },
-            "5": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 216
-            },
-            "6": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 247
-            }
-          },
-          "elapsed_s": 1.643,
-          "engine": "auto",
-          "errors": []
-        },
-        "v17-near-vertical": {
-          "pass": true,
-          "pages": {
-            "1": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 280
-            },
-            "2": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 252
-            },
-            "3": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 235
-            },
-            "4": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 346
-            },
-            "5": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 213
-            },
-            "6": {
-              "pass": true,
-              "first_diff": null,
-              "table_diff": null,
-              "elapsed_ms": 241
-            }
-          },
-          "elapsed_s": 1.685,
-          "engine": "auto",
-          "errors": []
-        }
-      }
-    },
-    "small@150": {
-      "description": "`--ocr-tier small`，150 dpi",
-      "totals": {
-        "entries": 60,
-        "passed": 35,
-        "per_entry": {
-          "text": {
-            "passed": 18,
-            "total": 20
-          },
-          "image": {
-            "passed": 0,
-            "total": 20
-          },
-          "png": {
-            "passed": 17,
-            "total": 20
-          }
-        },
-        "serve_passed": 0,
-        "serve_total": 0
-      },
-      "seconds": 106.028,
-      "variants": {
-        "v01-base": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.153,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 3.897,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.73,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v02-light": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.155,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 5.562,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 1.387,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v03-dark": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.218,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 5.538,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.728,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v04-black": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.157,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 6.017,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 1.421,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v05-angle15": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.22,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 5.117,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.755,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v06-angle45": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.159,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.098,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.729,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v07-angle60": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.158,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.004,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.756,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v08-angle75": {
-          "text": {
-            "pass": false,
-            "elapsed_s": 0.161,
-            "code": 0,
-            "first_diff": {
-              "index": 1964,
-              "expected": "本",
-              "actual": "度",
-              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.312,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.77,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v09-angle-30": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.155,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 3.997,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.749,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v10-dense": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.176,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.035,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.743,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v11-sparse": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.163,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.0,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.748,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v12-small": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.156,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.015,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.748,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v13-big": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.155,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 3.964,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.747,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v14-heiti": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.138,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 3.896,
-            "code": 0,
-            "first_diff": {
-              "index": 244,
-              "expected": "O",
-              "actual": "C",
-              "expected_context": "一后处理管线。3.见字截屏：按页提交⟦O⟧CR，输出顺序与截图顺序一致。4.横",
-              "actual_context": "一后处理管线。3.见字截屏：按页提交⟦C⟧R，输出顺序与截图顺序一致。4.横版"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": false,
-            "elapsed_s": 0.738,
-            "code": 0,
-            "first_diff": {
-              "index": 436,
-              "expected": "O",
-              "actual": "C",
-              "expected_context": "文字层是否被正确分组；图片版重点检查⟦O⟧CR后的行合并是否与文字版一致。两条",
-              "actual_context": "文字层是否被正确分组；图片版重点检查⟦C⟧R后的行合并是否与文字版一致。两条路"
-            },
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 652
-          }
-        },
-        "v15-songti": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.142,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 3.987,
-            "code": 0,
-            "first_diff": {
-              "index": 594,
-              "expected": "。",
-              "actual": "本",
-              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
-              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": false,
-            "elapsed_s": 0.766,
-            "code": 0,
-            "first_diff": {
-              "index": 594,
-              "expected": "。",
-              "actual": "本",
-              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
-              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
-            },
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 652
-          }
-        },
-        "v16-near-horizontal": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.155,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 3.954,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.739,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v17-near-vertical": {
-          "text": {
-            "pass": false,
-            "elapsed_s": 0.165,
-            "code": 0,
-            "first_diff": {
-              "index": 1964,
-              "expected": "本",
-              "actual": "度",
-              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.236,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.738,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v18-black-dense": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.156,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 3.955,
-            "code": 0,
-            "first_diff": {
-              "index": 55,
-              "expected": "完",
-              "actual": "宪",
-              "expected_context": "概况本项目由光辉公司信息技术部牵头，⟦完⟧成了文档识别、版面还原和批量处理三项",
-              "actual_context": "概况本项目由光辉公司信息技术部牵头，⟦宪⟧成了文档识别、版面还原和批量处理三项"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.737,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v19-songti-light": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.142,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 3.939,
-            "code": 0,
-            "first_diff": {
-              "index": 594,
-              "expected": "。",
-              "actual": "本",
-              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
-              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": false,
-            "elapsed_s": 0.759,
-            "code": 0,
-            "first_diff": {
-              "index": 594,
-              "expected": "。",
-              "actual": "本",
-              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
-              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
-            },
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 652
-          }
-        },
-        "v20-angle45-dense": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.159,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 3.993,
-            "code": 0,
-            "first_diff": {
-              "index": 941,
-              "expected": "。",
-              "actual": "旋",
-              "expected_context": "先看文字行的方向，再决定是否旋转还原⟦。⟧旋转页还原后，页眉页脚才会回到上下两",
-              "actual_context": "先看文字行的方向，再决定是否旋转还原⟦旋⟧转页还原后，页眉页脚才会回到上下两边"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.781,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        }
-      },
-      "serve": {}
-    },
-    "small@300": {
-      "description": "`--ocr-tier small` + `--ocr-dpi 300`",
-      "totals": {
-        "entries": 60,
-        "passed": 35,
-        "per_entry": {
-          "text": {
-            "passed": 18,
-            "total": 20
-          },
-          "image": {
-            "passed": 0,
-            "total": 20
-          },
-          "png": {
-            "passed": 17,
-            "total": 20
-          }
-        },
-        "serve_passed": 0,
-        "serve_total": 0
-      },
-      "seconds": 109.172,
-      "variants": {
-        "v01-base": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.153,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.543,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.753,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v02-light": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.162,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.463,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.723,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v03-dark": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.162,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.533,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.725,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v04-black": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.164,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.557,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.717,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v05-angle15": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.159,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.592,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.724,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v06-angle45": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.162,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.506,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.76,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v07-angle60": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.168,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.582,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.723,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v08-angle75": {
-          "text": {
-            "pass": false,
-            "elapsed_s": 0.162,
-            "code": 0,
-            "first_diff": {
-              "index": 1964,
-              "expected": "本",
-              "actual": "度",
-              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.609,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.725,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v09-angle-30": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.157,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.613,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.74,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v10-dense": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.162,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.575,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.725,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v11-sparse": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.153,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.563,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.735,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v12-small": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.16,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.598,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.727,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v13-big": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.161,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.57,
-            "code": 0,
-            "first_diff": {
-              "index": 871,
-              "expected": "、",
-              "actual": "方",
-              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": true,
-            "elapsed_s": 0.74,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 653
-          }
-        },
-        "v14-heiti": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.138,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.427,
+            "elapsed_s": 5.039,
             "code": 0,
             "first_diff": {
               "index": 279,
@@ -3186,13 +4059,20 @@
               "expected_context": ".横版页面：包括整页旋转、横页横排和⟦横⟧页表格三种情况。以上四类输入必须进入",
               "actual_context": ".横版页面：包括整页旋转、横页横排和⟦橫⟧页表格三种情况。以上四类输入必须进入"
             },
-            "table_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
             "gt_chars": null,
             "out_chars": null
           },
           "png": {
             "pass": false,
-            "elapsed_s": 0.734,
+            "elapsed_s": 0.744,
             "code": 0,
             "first_diff": {
               "index": 436,
@@ -3218,48 +4098,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 4.513,
-            "code": 0,
-            "first_diff": {
-              "index": 594,
-              "expected": "。",
-              "actual": "本",
-              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
-              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": false,
-            "elapsed_s": 0.751,
-            "code": 0,
-            "first_diff": {
-              "index": 594,
-              "expected": "。",
-              "actual": "本",
-              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
-              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
-            },
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 652
-          }
-        },
-        "v16-near-horizontal": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.163,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.708,
+            "elapsed_s": 5.199,
             "code": 0,
             "first_diff": {
               "index": 871,
@@ -3268,13 +4107,62 @@
               "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
               "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
             },
-            "table_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
             "gt_chars": null,
             "out_chars": null
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.764,
+            "elapsed_s": 0.738,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v16-near-horizontal": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.161,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.329,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.748,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -3284,23 +4172,17 @@
         },
         "v17-near-vertical": {
           "text": {
-            "pass": false,
-            "elapsed_s": 0.153,
+            "pass": true,
+            "elapsed_s": 0.155,
             "code": 0,
-            "first_diff": {
-              "index": 1964,
-              "expected": "本",
-              "actual": "度",
-              "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-              "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-            },
+            "first_diff": null,
             "table_diff": null,
             "gt_chars": null,
             "out_chars": null
           },
           "image": {
             "pass": false,
-            "elapsed_s": 4.631,
+            "elapsed_s": 5.182,
             "code": 0,
             "first_diff": {
               "index": 871,
@@ -3309,13 +4191,20 @@
               "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
               "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
             },
-            "table_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
             "gt_chars": null,
             "out_chars": null
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.727,
+            "elapsed_s": 0.734,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -3335,7 +4224,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 4.544,
+            "elapsed_s": 5.182,
             "code": 0,
             "first_diff": {
               "index": 871,
@@ -3344,13 +4233,20 @@
               "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
               "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
             },
-            "table_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
             "gt_chars": null,
             "out_chars": null
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.772,
+            "elapsed_s": 0.741,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -3361,7 +4257,7 @@
         "v19-songti-light": {
           "text": {
             "pass": true,
-            "elapsed_s": 0.162,
+            "elapsed_s": 0.141,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -3370,48 +4266,7 @@
           },
           "image": {
             "pass": false,
-            "elapsed_s": 4.555,
-            "code": 0,
-            "first_diff": {
-              "index": 594,
-              "expected": "。",
-              "actual": "本",
-              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
-              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
-            },
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "png": {
-            "pass": false,
-            "elapsed_s": 0.736,
-            "code": 0,
-            "first_diff": {
-              "index": 594,
-              "expected": "。",
-              "actual": "本",
-              "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
-              "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
-            },
-            "table_diff": null,
-            "gt_chars": 653,
-            "out_chars": 652
-          }
-        },
-        "v20-angle45-dense": {
-          "text": {
-            "pass": true,
-            "elapsed_s": 0.16,
-            "code": 0,
-            "first_diff": null,
-            "table_diff": null,
-            "gt_chars": null,
-            "out_chars": null
-          },
-          "image": {
-            "pass": false,
-            "elapsed_s": 4.598,
+            "elapsed_s": 5.202,
             "code": 0,
             "first_diff": {
               "index": 871,
@@ -3420,13 +4275,62 @@
               "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
               "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
             },
-            "table_diff": null,
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
             "gt_chars": null,
             "out_chars": null
           },
           "png": {
             "pass": true,
-            "elapsed_s": 0.732,
+            "elapsed_s": 0.734,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 653,
+            "out_chars": 653
+          }
+        },
+        "v20-angle45-dense": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.158,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": false,
+            "elapsed_s": 5.14,
+            "code": 0,
+            "first_diff": {
+              "index": 871,
+              "expected": "、",
+              "actual": "方",
+              "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+              "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+            },
+            "table_diff": {
+              "kind": "cell",
+              "table": 0,
+              "row": 5,
+              "column": 3,
+              "expected": "—",
+              "actual": ""
+            },
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.738,
             "code": 0,
             "first_diff": null,
             "table_diff": null,
@@ -3437,5 +4341,138 @@
       },
       "serve": {}
     }
+  },
+  "left_rot": {
+    "fixture": "/Users/esc/Documents/kylin/_shared/fixtures/postprocess-left-rot-2026-12-21",
+    "configs": [
+      {
+        "config": "tiny-dpi300",
+        "entries": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 1.211,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 1.165,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.514,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 508,
+            "out_chars": 508
+          }
+        },
+        "serve": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 440
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 347
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 341
+            }
+          },
+          "elapsed_s": 1.195,
+          "engine": "auto",
+          "errors": []
+        },
+        "totals": {
+          "passed": 3,
+          "total": 3,
+          "serve_passed": 3,
+          "serve_total": 3
+        }
+      },
+      {
+        "config": "tiny",
+        "entries": {
+          "text": {
+            "pass": true,
+            "elapsed_s": 0.843,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "image": {
+            "pass": true,
+            "elapsed_s": 0.792,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": null,
+            "out_chars": null
+          },
+          "png": {
+            "pass": true,
+            "elapsed_s": 0.433,
+            "code": 0,
+            "first_diff": null,
+            "table_diff": null,
+            "gt_chars": 508,
+            "out_chars": 508
+          }
+        },
+        "serve": {
+          "pass": true,
+          "pages": {
+            "1": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 420
+            },
+            "2": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 352
+            },
+            "3": {
+              "pass": true,
+              "first_diff": null,
+              "table_diff": null,
+              "elapsed_ms": 337
+            }
+          },
+          "elapsed_s": 1.169,
+          "engine": "auto",
+          "errors": []
+        },
+        "totals": {
+          "passed": 3,
+          "total": 3,
+          "serve_passed": 3,
+          "serve_total": 3
+        }
+      }
+    ]
   }
 }

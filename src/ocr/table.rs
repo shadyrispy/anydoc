@@ -12,9 +12,6 @@
 use crate::ocr::OcrLine;
 use crate::ocr::engine::LocalOcr;
 
-/// Dark pixels that count as ruling ink. The caller has usually binarized the
-/// page already, so this is a safety net for pages that were left alone.
-const INK: u8 = 100;
 /// A horizontal ruling line must cover this share of the page width.
 const MIN_HORIZONTAL: f32 = 0.25;
 /// A vertical ruling line must cover this share of the page height.
@@ -49,8 +46,18 @@ fn luma(rgb: &[u8], width: usize, x: usize, y: usize) -> u8 {
     ((rgb[i] as u32 * 299 + rgb[i + 1] as u32 * 587 + rgb[i + 2] as u32 * 114) / 1000) as u8
 }
 
+/// Luminance below which a pixel can belong to a ruling line.
+///
+/// Higher than the OCR ink threshold: a one-pixel rule that lands between
+/// render pixels antialiases to ~142–210 even though it is a solid black line
+/// in the PDF. At 150 dpi the left-rotated sample's right border sits at 142
+/// and the binarizer (ink < 140) erased it, so the 4-column table came back
+/// as 3 columns. Text stays a short run at this threshold, so the long-run
+/// requirement still keeps glyphs out of the grid.
+const RULE_INK: u8 = 210;
+
 fn dark(rgb: &[u8], width: usize, x: usize, y: usize) -> bool {
-    luma(rgb, width, x, y) < INK
+    luma(rgb, width, x, y) < RULE_INK
 }
 
 /// A ruling-line candidate: its fixed coordinate and the run it covers.
@@ -279,7 +286,25 @@ pub fn recover_table_rows(
     rgb: &[u8],
     lines: &[OcrLine],
 ) -> Option<Vec<OcrLine>> {
-    let grid = detect_grid(rgb, width, height)?;
+    recover_table_rows_with_rules(engine, width, height, rgb, rgb, lines)
+}
+
+/// Like [`recover_table_rows`], but detects the ruling grid on `rule_rgb` and
+/// crops cells from `rgb`.
+///
+/// The OCR frontends binarize the page for recognition, which erases a thin
+/// antialiased rule (the left-rotated table's right border at luminance 142
+/// against the 140 cutoff). Detection uses the pixels before binarization;
+/// crops still use the cleaned page the recognizer saw.
+pub fn recover_table_rows_with_rules(
+    engine: &dyn LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    rule_rgb: &[u8],
+    lines: &[OcrLine],
+) -> Option<Vec<OcrLine>> {
+    let grid = detect_grid(rule_rgb, width, height)?;
     let (x0, x1) = (grid.xs[0], *grid.xs.last()?);
     let inside: Vec<&OcrLine> = lines
         .iter()
@@ -312,23 +337,41 @@ pub fn recover_table_rows(
             let existing_ok = !existing.is_empty() && existing_conf >= TRUST_CONFIDENCE;
             let mut text = existing.clone();
             if !existing_ok && crops < MAX_CELL_CROPS {
-                if let Some((cw, ch, pixels)) = crop(rgb, width as usize, cx0, ry0, cx1, ry1, 3) {
-                    crops += 1;
-                    if let Ok(recognized) = engine.recognize_rgb(cw, ch, &pixels) {
-                        let candidate = recognized
-                            .iter()
-                            .map(|line| line.text.trim())
-                            .filter(|t| !t.is_empty())
-                            .collect::<Vec<_>>()
-                            .join(" ");
-                        let confidence =
-                            recognized.iter().map(|line| line.confidence).fold(0.0f32, f32::max);
-                        if !candidate.is_empty()
-                            && (text.is_empty() || confidence > existing_conf + 0.05)
-                        {
-                            text = candidate;
-                        }
+                // A tight crop can clip the top stroke of a glyph: `含` read
+                // as `合` at a 3 px inset on the 300 dpi table. Try a tight
+                // and a looser inset and keep the more confident read.
+                let mut best: Option<(String, f32)> = None;
+                for inset in [2u32, 5] {
+                    if crops >= MAX_CELL_CROPS {
+                        break;
                     }
+                    let Some((cw, ch, pixels)) =
+                        crop(rgb, width as usize, cx0, ry0, cx1, ry1, inset)
+                    else {
+                        continue;
+                    };
+                    crops += 1;
+                    let Ok(recognized) = engine.recognize_rgb(cw, ch, &pixels) else {
+                        continue;
+                    };
+                    let candidate = recognized
+                        .iter()
+                        .map(|line| line.text.trim())
+                        .filter(|t| !t.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    let confidence =
+                        recognized.iter().map(|line| line.confidence).fold(0.0f32, f32::max);
+                    if !candidate.is_empty()
+                        && best.as_ref().is_none_or(|(_, best_conf)| confidence > *best_conf)
+                    {
+                        best = Some((candidate, confidence));
+                    }
+                }
+                if let Some((candidate, confidence)) = best
+                    && (text.is_empty() || confidence > existing_conf + 0.05)
+                {
+                    text = candidate;
                 }
             }
             cells.push(text);

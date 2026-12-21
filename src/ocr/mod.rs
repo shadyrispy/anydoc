@@ -68,29 +68,108 @@ pub fn recognize_page_upright(
     height: u32,
     rgb: &[u8],
 ) -> Result<(u32, u32, Vec<OcrLine>), OcrError> {
+    let source = rgb;
     let cleaned = preprocess::clean_for_ocr(width, height, rgb);
     let rgb = cleaned.as_deref().unwrap_or(rgb);
     let mut lines = engine.recognize_rgb(width, height, rgb)?;
     let Some(turn) = assemble::page_turn(&lines) else {
         recover_uncovered_rows(engine, width, height, rgb, &mut lines)?;
-        if let Some(rebuilt) = table::recover_table_rows(engine, width, height, rgb, &lines) {
+        if let Some(rebuilt) =
+            table::recover_table_rows_with_rules(engine, width, height, rgb, source, &lines)
+        {
             lines = rebuilt;
         }
         return Ok((width, height, lines));
     };
     log::info!("orientation: page turn {turn:?}");
-    let (turned_width, turned_height, turned) = turn_rgb(width, height, rgb, turn);
-    let mut lines = engine.recognize_rgb(turned_width, turned_height, &turned)?;
+    let (turned_width, turned_height, turned, mut lines, chosen) =
+        recognize_turned(engine, width, height, rgb, turn)?;
     log::info!(
         "orientation: recognized {width}x{height} page upright as {turned_width}x{turned_height}"
     );
     recover_uncovered_rows(engine, turned_width, turned_height, &turned, &mut lines)?;
-    if let Some(rebuilt) =
-        table::recover_table_rows(engine, turned_width, turned_height, &turned, &lines)
-    {
+    let (_, _, rules) = turn_rgb(width, height, source, chosen);
+    if let Some(rebuilt) = table::recover_table_rows_with_rules(
+        engine,
+        turned_width,
+        turned_height,
+        &turned,
+        &rules,
+        &lines,
+    ) {
         lines = rebuilt;
     }
     Ok((turned_width, turned_height, lines))
+}
+
+/// Turns the pixels and recognizes the result.
+///
+/// Recognition boxes are axis-aligned, so a 90°-rotated page gives the same
+/// vertical boxes whether the text was turned left or right; geometry alone
+/// cannot tell `Ccw` from `Cw` (the left-rotated 2026-12-21 sample came out
+/// upside down). Both directions are recognized and the read with the higher
+/// confidence wins. Only vertical pages pay for the second pass.
+fn recognize_turned(
+    engine: &dyn crate::ocr::engine::LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    turn: assemble::PageTurn,
+) -> Result<(u32, u32, Vec<u8>, Vec<OcrLine>, assemble::PageTurn), OcrError> {
+    let (turned_width, turned_height, turned) = turn_rgb(width, height, rgb, turn);
+    let lines = engine.recognize_rgb(turned_width, turned_height, &turned)?;
+    let Some(other) = opposite_turn(turn) else {
+        return Ok((turned_width, turned_height, turned, lines, turn));
+    };
+    let (other_width, other_height, other_pixels) = turn_rgb(width, height, rgb, other);
+    let other_lines = engine.recognize_rgb(other_width, other_height, &other_pixels)?;
+    let chosen = orientation_score(&lines, turned_width, turned_height);
+    let alternative = orientation_score(&other_lines, other_width, other_height);
+    log::info!(
+        "orientation: vertical page {turn:?} score {chosen:.3} vs {other:?} score {alternative:.3}"
+    );
+    if alternative > chosen {
+        Ok((other_width, other_height, other_pixels, other_lines, other))
+    } else {
+        Ok((turned_width, turned_height, turned, lines, turn))
+    }
+}
+
+fn opposite_turn(turn: assemble::PageTurn) -> Option<assemble::PageTurn> {
+    match turn {
+        assemble::PageTurn::Ccw => Some(assemble::PageTurn::Cw),
+        assemble::PageTurn::Cw => Some(assemble::PageTurn::Ccw),
+        assemble::PageTurn::Half => None,
+    }
+}
+
+/// How much to trust one recognition of a rotated page.
+///
+/// The sideways read of the same pixels produces the same kind of CJK glyphs
+/// but with lower detector/recognizer confidence; weighting confidence by the
+/// number of non-space characters keeps a page with a few very confident
+/// garbage lines from winning over a page of clean text.
+fn orientation_score(lines: &[OcrLine], width: u32, height: u32) -> f64 {
+    let mut weighted = 0.0f64;
+    let mut weight = 0.0f64;
+    let mut chars = 0usize;
+    for line in lines {
+        let count = line.text.chars().filter(|ch| !ch.is_whitespace()).count();
+        if count == 0 {
+            continue;
+        }
+        let confidence = f64::from(line.confidence).clamp(0.0, 1.0);
+        weighted += confidence * count as f64;
+        weight += count as f64;
+        chars += count;
+    }
+    if weight == 0.0 {
+        return -1.0;
+    }
+    // A page whose boxes cover more of its area read more text; tiny weight so
+    // confidence still decides.
+    let area = f64::from(width.max(1)) * f64::from(height.max(1));
+    weighted / weight + (chars as f64 / area).min(1.0) * 0.05
 }
 
 /// [`recognize_page_upright`] with stage timings from the final recognition.
@@ -105,29 +184,65 @@ pub fn recognize_page_upright_timed(
     height: u32,
     rgb: &[u8],
 ) -> Result<(u32, u32, Vec<OcrLine>, StageTimings), OcrError> {
+    let source = rgb;
     let cleaned = preprocess::clean_for_ocr(width, height, rgb);
     let rgb = cleaned.as_deref().unwrap_or(rgb);
     let (mut lines, first_timings) = engine.recognize_rgb_timed(width, height, rgb)?;
     let Some(turn) = assemble::page_turn(&lines) else {
         recover_uncovered_rows(engine, width, height, rgb, &mut lines)?;
-        if let Some(rebuilt) = table::recover_table_rows(engine, width, height, rgb, &lines) {
+        if let Some(rebuilt) =
+            table::recover_table_rows_with_rules(engine, width, height, rgb, source, &lines)
+        {
             lines = rebuilt;
         }
         return Ok((width, height, lines, first_timings));
     };
     log::info!("orientation: page turn {turn:?}");
-    let (turned_width, turned_height, turned) = turn_rgb(width, height, rgb, turn);
-    let (mut lines, timings) = engine.recognize_rgb_timed(turned_width, turned_height, &turned)?;
+    let (turned_width, turned_height, turned, mut lines, timings, chosen) =
+        recognize_turned_timed(engine, width, height, rgb, turn)?;
     log::info!(
         "orientation: recognized {width}x{height} page upright as {turned_width}x{turned_height}"
     );
     recover_uncovered_rows(engine, turned_width, turned_height, &turned, &mut lines)?;
-    if let Some(rebuilt) =
-        table::recover_table_rows(engine, turned_width, turned_height, &turned, &lines)
-    {
+    let (_, _, rules) = turn_rgb(width, height, source, chosen);
+    if let Some(rebuilt) = table::recover_table_rows_with_rules(
+        engine,
+        turned_width,
+        turned_height,
+        &turned,
+        &rules,
+        &lines,
+    ) {
         lines = rebuilt;
     }
     Ok((turned_width, turned_height, lines, StageTimings::merged(first_timings, timings)))
+}
+
+fn recognize_turned_timed(
+    engine: &dyn crate::ocr::engine::LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    turn: assemble::PageTurn,
+) -> Result<(u32, u32, Vec<u8>, Vec<OcrLine>, StageTimings, assemble::PageTurn), OcrError> {
+    let (turned_width, turned_height, turned) = turn_rgb(width, height, rgb, turn);
+    let (lines, timings) = engine.recognize_rgb_timed(turned_width, turned_height, &turned)?;
+    let Some(other) = opposite_turn(turn) else {
+        return Ok((turned_width, turned_height, turned, lines, timings, turn));
+    };
+    let (other_width, other_height, other_pixels) = turn_rgb(width, height, rgb, other);
+    let (other_lines, other_timings) =
+        engine.recognize_rgb_timed(other_width, other_height, &other_pixels)?;
+    let chosen = orientation_score(&lines, turned_width, turned_height);
+    let alternative = orientation_score(&other_lines, other_width, other_height);
+    log::info!(
+        "orientation: vertical page {turn:?} score {chosen:.3} vs {other:?} score {alternative:.3}"
+    );
+    if alternative > chosen {
+        Ok((other_width, other_height, other_pixels, other_lines, other_timings, other))
+    } else {
+        Ok((turned_width, turned_height, turned, lines, timings, turn))
+    }
 }
 
 /// Re-recognizes dark text rows that the page-level detection missed.

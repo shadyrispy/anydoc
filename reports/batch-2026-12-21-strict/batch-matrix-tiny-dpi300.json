@@ -5,7 +5,7 @@
     "v01-base": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.159,
+        "elapsed_s": 0.635,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -14,7 +14,7 @@
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.625,
+        "elapsed_s": 1.904,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -23,7 +23,7 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.255,
+        "elapsed_s": 0.263,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -34,7 +34,7 @@
     "v02-light": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.163,
+        "elapsed_s": 0.159,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -43,7 +43,7 @@
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.67,
+        "elapsed_s": 1.9,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -52,7 +52,7 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.253,
+        "elapsed_s": 0.289,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -63,7 +63,7 @@
     "v03-dark": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.16,
+        "elapsed_s": 0.158,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -72,7 +72,65 @@
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.642,
+        "elapsed_s": 1.836,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.266,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v04-black": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.152,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": true,
+        "elapsed_s": 1.857,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.258,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v05-angle15": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.157,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": true,
+        "elapsed_s": 1.989,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -89,68 +147,10 @@
         "out_chars": 653
       }
     },
-    "v04-black": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.154,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": true,
-        "elapsed_s": 1.644,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.257,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v05-angle15": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.154,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": true,
-        "elapsed_s": 1.634,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.253,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
     "v06-angle45": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.154,
+        "elapsed_s": 0.156,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -159,36 +159,7 @@
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.609,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.253,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v07-angle60": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.16,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": true,
-        "elapsed_s": 1.682,
+        "elapsed_s": 1.761,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -205,45 +176,10 @@
         "out_chars": 653
       }
     },
-    "v08-angle75": {
-      "text": {
-        "pass": false,
-        "elapsed_s": 0.154,
-        "code": 0,
-        "first_diff": {
-          "index": 1964,
-          "expected": "本",
-          "actual": "度",
-          "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-          "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": true,
-        "elapsed_s": 1.633,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.252,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v09-angle-30": {
+    "v07-angle60": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.154,
+        "elapsed_s": 0.156,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -252,7 +188,7 @@
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.628,
+        "elapsed_s": 1.778,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -269,10 +205,10 @@
         "out_chars": 653
       }
     },
-    "v10-dense": {
+    "v08-angle75": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.155,
+        "elapsed_s": 0.153,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -281,7 +217,7 @@
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.625,
+        "elapsed_s": 1.897,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -290,7 +226,7 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.259,
+        "elapsed_s": 0.254,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -298,7 +234,36 @@
         "out_chars": 653
       }
     },
-    "v11-sparse": {
+    "v09-angle-30": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.16,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": true,
+        "elapsed_s": 1.791,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.257,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v10-dense": {
       "text": {
         "pass": true,
         "elapsed_s": 0.159,
@@ -310,7 +275,7 @@
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.74,
+        "elapsed_s": 1.772,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -319,7 +284,36 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.253,
+        "elapsed_s": 0.256,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v11-sparse": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.15,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": true,
+        "elapsed_s": 1.788,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.256,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -330,7 +324,7 @@
     "v12-small": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.155,
+        "elapsed_s": 0.162,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -339,7 +333,7 @@
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.636,
+        "elapsed_s": 1.854,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -348,7 +342,7 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.253,
+        "elapsed_s": 0.256,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -368,7 +362,7 @@
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.644,
+        "elapsed_s": 1.803,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -377,7 +371,7 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.252,
+        "elapsed_s": 0.255,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -388,7 +382,7 @@
     "v14-heiti": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.133,
+        "elapsed_s": 0.136,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -396,31 +390,19 @@
         "out_chars": null
       },
       "image": {
-        "pass": false,
-        "elapsed_s": 1.588,
+        "pass": true,
+        "elapsed_s": 1.768,
         "code": 0,
-        "first_diff": {
-          "index": 511,
-          "expected": "全",
-          "actual": "至",
-          "expected_context": "对比。2.页眉、页脚、页码、水印必须⟦全⟧部消失。3.表格页必须保留行列，不能",
-          "actual_context": "对比。2.页眉、页脚、页码、水印必须⟦至⟧部消失。3.表格页必须保留行列，不能"
-        },
+        "first_diff": null,
         "table_diff": null,
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
-        "pass": false,
-        "elapsed_s": 0.248,
+        "pass": true,
+        "elapsed_s": 0.293,
         "code": 0,
-        "first_diff": {
-          "index": 511,
-          "expected": "全",
-          "actual": "至",
-          "expected_context": "对比。2.页眉、页脚、页码、水印必须⟦全⟧部消失。3.表格页必须保留行列，不能",
-          "actual_context": "对比。2.页眉、页脚、页码、水印必须⟦至⟧部消失。3.表格页必须保留行列，不能"
-        },
+        "first_diff": null,
         "table_diff": null,
         "gt_chars": 653,
         "out_chars": 653
@@ -429,7 +411,7 @@
     "v15-songti": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.143,
+        "elapsed_s": 0.149,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -437,24 +419,17 @@
         "out_chars": null
       },
       "image": {
-        "pass": false,
-        "elapsed_s": 1.643,
+        "pass": true,
+        "elapsed_s": 1.797,
         "code": 0,
         "first_diff": null,
-        "table_diff": {
-          "kind": "cell",
-          "table": 0,
-          "row": 5,
-          "column": 4,
-          "expected": "含税",
-          "actual": "合税"
-        },
+        "table_diff": null,
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.282,
+        "elapsed_s": 0.254,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -465,7 +440,7 @@
     "v16-near-horizontal": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.167,
+        "elapsed_s": 0.16,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -474,7 +449,7 @@
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.642,
+        "elapsed_s": 1.821,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -483,7 +458,7 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.254,
+        "elapsed_s": 0.27,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -493,23 +468,17 @@
     },
     "v17-near-vertical": {
       "text": {
-        "pass": false,
-        "elapsed_s": 0.152,
+        "pass": true,
+        "elapsed_s": 0.161,
         "code": 0,
-        "first_diff": {
-          "index": 1964,
-          "expected": "本",
-          "actual": "度",
-          "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-          "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-        },
+        "first_diff": null,
         "table_diff": null,
         "gt_chars": null,
         "out_chars": null
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.703,
+        "elapsed_s": 1.846,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -518,7 +487,7 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.263,
+        "elapsed_s": 0.268,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -529,7 +498,7 @@
     "v18-black-dense": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.156,
+        "elapsed_s": 0.159,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -538,7 +507,7 @@
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.624,
+        "elapsed_s": 1.789,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -547,7 +516,7 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.254,
+        "elapsed_s": 0.26,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -558,7 +527,7 @@
     "v19-songti-light": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.142,
+        "elapsed_s": 0.14,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -566,24 +535,17 @@
         "out_chars": null
       },
       "image": {
-        "pass": false,
-        "elapsed_s": 1.66,
+        "pass": true,
+        "elapsed_s": 1.781,
         "code": 0,
         "first_diff": null,
-        "table_diff": {
-          "kind": "cell",
-          "table": 0,
-          "row": 5,
-          "column": 4,
-          "expected": "含税",
-          "actual": "合税"
-        },
+        "table_diff": null,
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.255,
+        "elapsed_s": 0.253,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -594,7 +556,7 @@
     "v20-angle45-dense": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.155,
+        "elapsed_s": 0.154,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -603,7 +565,7 @@
       },
       "image": {
         "pass": true,
-        "elapsed_s": 1.611,
+        "elapsed_s": 1.817,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -612,7 +574,7 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.255,
+        "elapsed_s": 0.253,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -629,25 +591,69 @@
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 240
+          "elapsed_ms": 242
         },
         "2": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 237
+          "elapsed_ms": 233
         },
         "3": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 257
+          "elapsed_ms": 234
         },
         "4": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 392
+          "elapsed_ms": 472
+        },
+        "5": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 219
+        },
+        "6": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 301
+        }
+      },
+      "elapsed_s": 1.824,
+      "engine": "auto",
+      "errors": []
+    },
+    "v04-black": {
+      "pass": true,
+      "pages": {
+        "1": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 255
+        },
+        "2": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 240
+        },
+        "3": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 239
+        },
+        "4": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 474
         },
         "5": {
           "pass": true,
@@ -659,39 +665,39 @@
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 243
+          "elapsed_ms": 307
         }
       },
-      "elapsed_s": 1.707,
+      "elapsed_s": 1.855,
       "engine": "auto",
       "errors": []
     },
-    "v04-black": {
+    "v10-dense": {
       "pass": true,
       "pages": {
         "1": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 244
+          "elapsed_ms": 245
         },
         "2": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 232
+          "elapsed_ms": 237
         },
         "3": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 236
+          "elapsed_ms": 269
         },
         "4": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 341
+          "elapsed_ms": 492
         },
         "5": {
           "pass": true,
@@ -703,54 +709,10 @@
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 243
+          "elapsed_ms": 328
         }
       },
-      "elapsed_s": 1.622,
-      "engine": "auto",
-      "errors": []
-    },
-    "v10-dense": {
-      "pass": true,
-      "pages": {
-        "1": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 241
-        },
-        "2": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 235
-        },
-        "3": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 235
-        },
-        "4": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 339
-        },
-        "5": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 215
-        },
-        "6": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 244
-        }
-      },
-      "elapsed_s": 1.621,
+      "elapsed_s": 1.908,
       "engine": "auto",
       "errors": []
     },
@@ -761,7 +723,7 @@
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 243
+          "elapsed_ms": 240
         },
         "2": {
           "pass": true,
@@ -773,28 +735,28 @@
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 237
+          "elapsed_ms": 235
         },
         "4": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 342
+          "elapsed_ms": 451
         },
         "5": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 216
+          "elapsed_ms": 211
         },
         "6": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 242
+          "elapsed_ms": 301
         }
       },
-      "elapsed_s": 1.623,
+      "elapsed_s": 1.791,
       "engine": "auto",
       "errors": []
     },
@@ -805,57 +767,13 @@
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 241
+          "elapsed_ms": 245
         },
         "2": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 237
-        },
-        "3": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 237
-        },
-        "4": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 349
-        },
-        "5": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 216
-        },
-        "6": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 247
-        }
-      },
-      "elapsed_s": 1.643,
-      "engine": "auto",
-      "errors": []
-    },
-    "v17-near-vertical": {
-      "pass": true,
-      "pages": {
-        "1": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 280
-        },
-        "2": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 252
+          "elapsed_ms": 234
         },
         "3": {
           "pass": true,
@@ -867,40 +785,84 @@
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 346
+          "elapsed_ms": 464
         },
         "5": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 213
+          "elapsed_ms": 217
         },
         "6": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 241
+          "elapsed_ms": 308
         }
       },
-      "elapsed_s": 1.685,
+      "elapsed_s": 1.825,
+      "engine": "auto",
+      "errors": []
+    },
+    "v17-near-vertical": {
+      "pass": true,
+      "pages": {
+        "1": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 272
+        },
+        "2": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 271
+        },
+        "3": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 254
+        },
+        "4": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 472
+        },
+        "5": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 217
+        },
+        "6": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 304
+        }
+      },
+      "elapsed_s": 1.917,
       "engine": "auto",
       "errors": []
     }
   },
   "totals": {
     "entries": 60,
-    "passed": 54,
+    "passed": 60,
     "per_entry": {
       "text": {
-        "passed": 18,
+        "passed": 20,
         "total": 20
       },
       "image": {
-        "passed": 17,
+        "passed": 20,
         "total": 20
       },
       "png": {
-        "passed": 19,
+        "passed": 20,
         "total": 20
       }
     },

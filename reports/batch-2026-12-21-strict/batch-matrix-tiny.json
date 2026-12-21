@@ -5,181 +5,6 @@
     "v01-base": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.16,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.055,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.256,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v02-light": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.162,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.074,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.257,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v03-dark": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.159,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.068,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.263,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v04-black": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.153,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.084,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.258,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v05-angle15": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.162,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.189,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.269,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v06-angle45": {
-      "text": {
-        "pass": true,
         "elapsed_s": 0.154,
         "code": 0,
         "first_diff": null,
@@ -189,7 +14,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 1.059,
+        "elapsed_s": 1.236,
         "code": 0,
         "first_diff": {
           "index": 1295,
@@ -212,7 +37,357 @@
         "out_chars": 653
       }
     },
+    "v02-light": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.16,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.292,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.253,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v03-dark": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.155,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.228,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.257,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v04-black": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.159,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.36,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.258,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v05-angle15": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.158,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.233,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.259,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v06-angle45": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.152,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.221,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.252,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
     "v07-angle60": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.154,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.338,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.254,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v08-angle75": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.152,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.238,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.254,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v09-angle-30": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.155,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.264,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.254,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v10-dense": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.163,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.282,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.274,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v11-sparse": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.155,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.218,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.254,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v12-small": {
       "text": {
         "pass": true,
         "elapsed_s": 0.156,
@@ -224,7 +399,182 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 1.062,
+        "elapsed_s": 1.225,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.253,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v13-big": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.156,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.226,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.254,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v14-heiti": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.134,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.205,
+        "code": 0,
+        "first_diff": {
+          "index": 678,
+          "expected": "O",
+          "actual": "C",
+          "expected_context": "CR的差异文字层给出的是字符和坐标，⟦O⟧CR给出的是检测框和识别结果。两者进",
+          "actual_context": "CR的差异文字层给出的是字符和坐标，⟦C⟧R给出的是检测框和识别结果。两者进入"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.247,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v15-songti": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.142,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.184,
+        "code": 0,
+        "first_diff": {
+          "index": 15,
+          "expected": "G",
+          "actual": "C",
+          "expected_context": "光辉公司项目验收报告文档编号：⟦G⟧H-2026-1221版本：1.0一",
+          "actual_context": "光辉公司项目验收报告文档编号：⟦C⟧H-2026-1221版本：1.0一"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.252,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v16-near-horizontal": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.153,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.23,
+        "code": 0,
+        "first_diff": {
+          "index": 1295,
+          "expected": "、",
+          "actual": "段",
+          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
+          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
+        },
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.258,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v17-near-vertical": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.159,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 1.301,
         "code": 0,
         "first_diff": {
           "index": 1295,
@@ -247,378 +597,10 @@
         "out_chars": 653
       }
     },
-    "v08-angle75": {
-      "text": {
-        "pass": false,
-        "elapsed_s": 0.16,
-        "code": 0,
-        "first_diff": {
-          "index": 1964,
-          "expected": "本",
-          "actual": "度",
-          "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-          "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.07,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.259,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v09-angle-30": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.159,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.067,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.258,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v10-dense": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.158,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.072,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.26,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v11-sparse": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.164,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.117,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.257,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v12-small": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.158,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.066,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.256,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v13-big": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.16,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.092,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.261,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v14-heiti": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.133,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.032,
-        "code": 0,
-        "first_diff": {
-          "index": 678,
-          "expected": "O",
-          "actual": "C",
-          "expected_context": "CR的差异文字层给出的是字符和坐标，⟦O⟧CR给出的是检测框和识别结果。两者进",
-          "actual_context": "CR的差异文字层给出的是字符和坐标，⟦C⟧R给出的是检测框和识别结果。两者进入"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": false,
-        "elapsed_s": 0.25,
-        "code": 0,
-        "first_diff": {
-          "index": 511,
-          "expected": "全",
-          "actual": "至",
-          "expected_context": "对比。2.页眉、页脚、页码、水印必须⟦全⟧部消失。3.表格页必须保留行列，不能",
-          "actual_context": "对比。2.页眉、页脚、页码、水印必须⟦至⟧部消失。3.表格页必须保留行列，不能"
-        },
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v15-songti": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.143,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.03,
-        "code": 0,
-        "first_diff": {
-          "index": 15,
-          "expected": "G",
-          "actual": "C",
-          "expected_context": "光辉公司项目验收报告文档编号：⟦G⟧H-2026-1221版本：1.0一",
-          "actual_context": "光辉公司项目验收报告文档编号：⟦C⟧H-2026-1221版本：1.0一"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.257,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v16-near-horizontal": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.158,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.067,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.256,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
-    "v17-near-vertical": {
-      "text": {
-        "pass": false,
-        "elapsed_s": 0.155,
-        "code": 0,
-        "first_diff": {
-          "index": 1964,
-          "expected": "本",
-          "actual": "度",
-          "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-          "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 1.085,
-        "code": 0,
-        "first_diff": {
-          "index": 1295,
-          "expected": "、",
-          "actual": "段",
-          "expected_context": "留。四个入口各一份，最后并排对比。九⟦、⟧段落与行合并示例这是一段用于检查行合",
-          "actual_context": "留。四个入口各一份，最后并排对比。九⟦段⟧落与行合并示例这是一段用于检查行合并"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.258,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
     "v18-black-dense": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.164,
+        "elapsed_s": 0.155,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -627,7 +609,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 1.072,
+        "elapsed_s": 1.251,
         "code": 0,
         "first_diff": {
           "index": 2413,
@@ -642,7 +624,7 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.259,
+        "elapsed_s": 0.258,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -653,7 +635,7 @@
     "v19-songti-light": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.141,
+        "elapsed_s": 0.147,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -662,7 +644,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 1.063,
+        "elapsed_s": 1.189,
         "code": 0,
         "first_diff": {
           "index": 150,
@@ -677,7 +659,7 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.276,
+        "elapsed_s": 0.253,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -688,7 +670,7 @@
     "v20-angle45-dense": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.155,
+        "elapsed_s": 0.158,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -697,7 +679,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 1.08,
+        "elapsed_s": 1.225,
         "code": 0,
         "first_diff": {
           "index": 1295,
@@ -712,7 +694,7 @@
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.258,
+        "elapsed_s": 0.256,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -729,7 +711,139 @@
           "pass": true,
           "first_diff": null,
           "table_diff": null,
+          "elapsed_ms": 240
+        },
+        "2": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 233
+        },
+        "3": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 234
+        },
+        "4": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 462
+        },
+        "5": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 215
+        },
+        "6": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 303
+        }
+      },
+      "elapsed_s": 1.797,
+      "engine": "auto",
+      "errors": []
+    },
+    "v04-black": {
+      "pass": true,
+      "pages": {
+        "1": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
           "elapsed_ms": 245
+        },
+        "2": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 236
+        },
+        "3": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 241
+        },
+        "4": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 555
+        },
+        "5": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 233
+        },
+        "6": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 306
+        }
+      },
+      "elapsed_s": 1.928,
+      "engine": "auto",
+      "errors": []
+    },
+    "v10-dense": {
+      "pass": true,
+      "pages": {
+        "1": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 242
+        },
+        "2": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 236
+        },
+        "3": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 236
+        },
+        "4": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 463
+        },
+        "5": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 215
+        },
+        "6": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 303
+        }
+      },
+      "elapsed_s": 1.807,
+      "engine": "auto",
+      "errors": []
+    },
+    "v15-songti": {
+      "pass": true,
+      "pages": {
+        "1": {
+          "pass": true,
+          "first_diff": null,
+          "table_diff": null,
+          "elapsed_ms": 242
         },
         "2": {
           "pass": true,
@@ -747,95 +861,7 @@
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 338
-        },
-        "5": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 215
-        },
-        "6": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 245
-        }
-      },
-      "elapsed_s": 1.631,
-      "engine": "auto",
-      "errors": []
-    },
-    "v04-black": {
-      "pass": true,
-      "pages": {
-        "1": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 243
-        },
-        "2": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 236
-        },
-        "3": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 235
-        },
-        "4": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 339
-        },
-        "5": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 216
-        },
-        "6": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 269
-        }
-      },
-      "elapsed_s": 1.654,
-      "engine": "auto",
-      "errors": []
-    },
-    "v10-dense": {
-      "pass": true,
-      "pages": {
-        "1": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 248
-        },
-        "2": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 233
-        },
-        "3": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 236
-        },
-        "4": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 352
+          "elapsed_ms": 455
         },
         "5": {
           "pass": true,
@@ -847,54 +873,10 @@
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 243
+          "elapsed_ms": 301
         }
       },
-      "elapsed_s": 1.647,
-      "engine": "auto",
-      "errors": []
-    },
-    "v15-songti": {
-      "pass": true,
-      "pages": {
-        "1": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 256
-        },
-        "2": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 257
-        },
-        "3": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 255
-        },
-        "4": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 339
-        },
-        "5": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 212
-        },
-        "6": {
-          "pass": true,
-          "first_diff": null,
-          "table_diff": null,
-          "elapsed_ms": 246
-        }
-      },
-      "elapsed_s": 1.694,
+      "elapsed_s": 1.787,
       "engine": "auto",
       "errors": []
     },
@@ -905,40 +887,40 @@
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 241
+          "elapsed_ms": 246
         },
         "2": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 232
+          "elapsed_ms": 235
         },
         "3": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 235
+          "elapsed_ms": 237
         },
         "4": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 341
+          "elapsed_ms": 477
         },
         "5": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 215
+          "elapsed_ms": 217
         },
         "6": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 242
+          "elapsed_ms": 300
         }
       },
-      "elapsed_s": 1.629,
+      "elapsed_s": 1.824,
       "engine": "auto",
       "errors": []
     },
@@ -949,50 +931,50 @@
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 245
+          "elapsed_ms": 243
         },
         "2": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 234
+          "elapsed_ms": 239
         },
         "3": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 240
+          "elapsed_ms": 238
         },
         "4": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 340
+          "elapsed_ms": 470
         },
         "5": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 220
+          "elapsed_ms": 218
         },
         "6": {
           "pass": true,
           "first_diff": null,
           "table_diff": null,
-          "elapsed_ms": 247
+          "elapsed_ms": 300
         }
       },
-      "elapsed_s": 1.648,
+      "elapsed_s": 1.822,
       "engine": "auto",
       "errors": []
     }
   },
   "totals": {
     "entries": 60,
-    "passed": 37,
+    "passed": 40,
     "per_entry": {
       "text": {
-        "passed": 18,
+        "passed": 20,
         "total": 20
       },
       "image": {
@@ -1000,7 +982,7 @@
         "total": 20
       },
       "png": {
-        "passed": 19,
+        "passed": 20,
         "total": 20
       }
     },

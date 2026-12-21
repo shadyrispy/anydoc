@@ -768,7 +768,7 @@ fn text_lines(
         buckets.entry(bucket).or_default().push(item);
     }
     let mut out = Vec::new();
-    for items in buckets.into_values() {
+    for (_, items) in buckets {
         for line in pdf_inspector::extractor::group_into_lines_preserving_all_text(items) {
             // The preserving grouper merges same-baseline items across a column
             // gutter into one run (two-column pages read as one line). Split a
@@ -783,12 +783,14 @@ fn text_lines(
                 .map(|item| crate::ocr::OcrLine {
                     text: item.text.clone(),
                     confidence: 1.0,
-                    quad: [
-                        [item.x, page_height - (item.y + item.height)],
-                        [item.x + item.width, page_height - (item.y + item.height)],
-                        [item.x + item.width, page_height - item.y],
-                        [item.x, page_height - item.y],
-                    ],
+                    quad: text_item_quad(
+                        item.x,
+                        item.y,
+                        item.width,
+                        item.height,
+                        item.rotation,
+                        page_height,
+                    ),
                     size: Some(item.height.max(1.0)),
                     source: crate::layout::TextSource::TextLayer,
                     fill_color: item.fill_color,
@@ -803,6 +805,76 @@ fn text_lines(
         }
     }
     out
+}
+
+/// Quad for one extracted text item or one grouped line.
+///
+/// `x0..x1, y0..y1` is the extractor's axis-aligned box in PDF points, which
+/// already contains the rotated text. `rotation` is the baseline angle, so the
+/// quad is a rectangle of the same box turned about its centre: the first edge
+/// follows the baseline (the layout reads direction and skew from it) while
+/// the box itself keeps the real position and size.
+fn text_item_quad(
+    x: f32,
+    y: f32,
+    width: f32,
+    height: f32,
+    rotation: f32,
+    page_height: f32,
+) -> [[f32; 2]; 4] {
+    text_layer_quad(x, y, x + width, y + height, rotation, page_height)
+}
+
+fn text_layer_quad(
+    x0: f32,
+    y0: f32,
+    x1: f32,
+    y1: f32,
+    rotation: f32,
+    page_height: f32,
+) -> [[f32; 2]; 4] {
+    let width = (x1 - x0).abs().max(0.1);
+    let height = (y1 - y0).abs().max(0.1);
+    if rotation.abs() <= 0.5 {
+        return [
+            [x0, page_height - y1],
+            [x1, page_height - y1],
+            [x1, page_height - y0],
+            [x0, page_height - y0],
+        ];
+    }
+    let (sin, cos) = rotation.to_radians().sin_cos();
+    let (a, b) = (cos.abs(), sin.abs());
+    // w = length*a + thickness*b; h = length*b + thickness*a.
+    let det = a * a - b * b;
+    let (length, thickness) = if det.abs() > 0.2 {
+        let length = (width * a - height * b) / det;
+        let thickness = (height * a - width * b) / det;
+        if length.is_finite() && thickness.is_finite() && length > 0.5 && thickness > 0.5 {
+            (length, thickness)
+        } else {
+            (width.max(height), width.min(height))
+        }
+    } else {
+        // Near 45° the box cannot separate a long thin line from a small
+        // square; keep the box's size so the diagonal still reaches the
+        // watermark filter.
+        (width.max(height), width.min(height))
+    };
+    let (cx, cy) = (x0 + width / 2.0, y0 + height / 2.0);
+    let ux = cos * length / 2.0;
+    let uy = sin * length / 2.0;
+    let vx = -sin * thickness / 2.0;
+    let vy = cos * thickness / 2.0;
+    [
+        (cx - ux - vx, cy - uy - vy),
+        (cx + ux - vx, cy + uy - vy),
+        (cx + ux + vx, cy + uy + vy),
+        (cx - ux + vx, cy - uy + vy),
+    ]
+    // PDF space grows up from the bottom-left; the assembler and the OCR
+    // frontends work in pixels from the top-left.
+    .map(|(x, y)| [x, page_height - y])
 }
 
 fn push_text_line(
@@ -845,34 +917,18 @@ fn push_text_line(
     // superscript does not decide it.
     sizes.sort_by(f32::total_cmp);
     let size = sizes.get(sizes.len() / 2).copied();
-    // A run's `rotation` is the angle of its baseline. A diagonal watermark
-    // must keep that angle into the shared layout: an axis-aligned bounding
-    // box would report every diagonal line as horizontal, so the direction
-    // rule could not tell it from body text.
+    // A run's `rotation` is the angle of its baseline. The extractor's
+    // width/height are the axis-aligned box of the *rotated* text, so the
+    // reading direction is encoded in a true rotated rectangle with the same
+    // box: rotating the box a second time (as this used to) turned a vertical
+    // 11×172 line into a horizontal 172×11 one and scrambled the page.
     let rotation = line
         .items
         .iter()
         .max_by(|a, b| a.text.chars().count().cmp(&b.text.chars().count()))
         .map(|item| item.rotation)
         .unwrap_or(0.0);
-    let quad = if rotation.abs() > 0.5 {
-        let (sin, cos) = rotation.to_radians().sin_cos();
-        let rotate = |x: f32, y: f32| {
-            let (dx, dy) = (x - x0, y - y0);
-            (x0 + dx * cos - dy * sin, y0 + dx * sin + dy * cos)
-        };
-        [rotate(x0, y0), rotate(x1, y0), rotate(x1, y1), rotate(x0, y1)]
-            // PDF space grows up from the bottom-left; the assembler and the OCR
-            // frontends work in pixels from the top-left.
-            .map(|(x, y)| [x, page_height - y])
-    } else {
-        [
-            [x0, page_height - y1],
-            [x1, page_height - y1],
-            [x1, page_height - y0],
-            [x0, page_height - y0],
-        ]
-    };
+    let quad = text_layer_quad(x0, y0, x1, y1, rotation, page_height);
     out.push(crate::ocr::OcrLine {
         text,
         confidence: 1.0,
@@ -1201,7 +1257,8 @@ mod tests {
     fn ocr_table_page_keeps_short_intro_above_the_grid() {
         // The OCR assembler already removed this page's head by geometry; the
         // short heading and sentence above the grid are body text.
-        let page = "十八、横版表格\n\n下表为横版表格。\n\n| 序号 | 项目 |\n|---|---|\n| 1 | 文档扫描 |\n";
+        let page =
+            "十八、横版表格\n\n下表为横版表格。\n\n| 序号 | 项目 |\n|---|---|\n| 1 | 文档扫描 |\n";
         let kept = strip_edge_furniture(page, None, &[], false);
         assert!(kept.contains("十八、横版表格"), "{kept}");
         assert!(kept.contains("下表为横版表格。"), "{kept}");

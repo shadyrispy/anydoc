@@ -85,7 +85,11 @@ fn parse_tier(value: &str) -> Result<Tier, String> {
 
 fn parse_dpi(value: &str) -> Result<f32, String> {
     let dpi: f32 = value.parse().map_err(|_| format!("`{value}` is not a number"))?;
-    if (50.0..=1200.0).contains(&dpi) { Ok(dpi) } else { Err(format!("DPI must be between 50 and 1200")) }
+    if (50.0..=1200.0).contains(&dpi) {
+        Ok(dpi)
+    } else {
+        Err(format!("DPI must be between 50 and 1200"))
+    }
 }
 
 fn parse_engine(value: &str) -> Result<EngineChoice, String> {

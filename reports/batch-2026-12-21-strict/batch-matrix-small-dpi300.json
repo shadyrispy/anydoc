@@ -14,7 +14,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.543,
+        "elapsed_s": 5.236,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -23,13 +23,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.753,
+        "elapsed_s": 0.727,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -40,7 +47,7 @@
     "v02-light": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.162,
+        "elapsed_s": 0.155,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -49,7 +56,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.463,
+        "elapsed_s": 5.121,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -58,13 +65,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.723,
+        "elapsed_s": 0.727,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -75,7 +89,7 @@
     "v03-dark": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.162,
+        "elapsed_s": 0.161,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -84,7 +98,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.533,
+        "elapsed_s": 5.196,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -93,13 +107,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.725,
+        "elapsed_s": 0.72,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -110,7 +131,7 @@
     "v04-black": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.164,
+        "elapsed_s": 0.16,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -119,7 +140,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.557,
+        "elapsed_s": 5.229,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -128,13 +149,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.717,
+        "elapsed_s": 0.727,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -145,7 +173,7 @@
     "v05-angle15": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.159,
+        "elapsed_s": 0.16,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -154,7 +182,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.592,
+        "elapsed_s": 5.147,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -163,7 +191,56 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.721,
+        "code": 0,
+        "first_diff": null,
         "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v06-angle45": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.156,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 5.218,
+        "code": 0,
+        "first_diff": {
+          "index": 871,
+          "expected": "、",
+          "actual": "方",
+          "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+          "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+        },
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
@@ -177,45 +254,10 @@
         "out_chars": 653
       }
     },
-    "v06-angle45": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.162,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 4.506,
-        "code": 0,
-        "first_diff": {
-          "index": 871,
-          "expected": "、",
-          "actual": "方",
-          "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
-          "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": true,
-        "elapsed_s": 0.76,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 653
-      }
-    },
     "v07-angle60": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.168,
+        "elapsed_s": 0.16,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -224,7 +266,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.582,
+        "elapsed_s": 5.142,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -233,13 +275,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.723,
+        "elapsed_s": 0.726,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -249,23 +298,17 @@
     },
     "v08-angle75": {
       "text": {
-        "pass": false,
-        "elapsed_s": 0.162,
+        "pass": true,
+        "elapsed_s": 0.151,
         "code": 0,
-        "first_diff": {
-          "index": 1964,
-          "expected": "本",
-          "actual": "度",
-          "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-          "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-        },
+        "first_diff": null,
         "table_diff": null,
         "gt_chars": null,
         "out_chars": null
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.609,
+        "elapsed_s": 5.338,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -274,13 +317,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.725,
+        "elapsed_s": 0.736,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -291,7 +341,7 @@
     "v09-angle-30": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.157,
+        "elapsed_s": 0.161,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -300,7 +350,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.613,
+        "elapsed_s": 5.285,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -309,13 +359,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.74,
+        "elapsed_s": 0.825,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -326,7 +383,7 @@
     "v10-dense": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.162,
+        "elapsed_s": 0.177,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -335,7 +392,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.575,
+        "elapsed_s": 5.384,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -344,13 +401,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.725,
+        "elapsed_s": 0.737,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -370,7 +434,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.563,
+        "elapsed_s": 5.156,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -379,13 +443,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.735,
+        "elapsed_s": 0.73,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -405,7 +476,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.598,
+        "elapsed_s": 5.231,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -414,13 +485,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.727,
+        "elapsed_s": 0.735,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -431,7 +509,7 @@
     "v13-big": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.161,
+        "elapsed_s": 0.158,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -440,7 +518,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.57,
+        "elapsed_s": 5.137,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -449,13 +527,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.74,
+        "elapsed_s": 0.73,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -466,7 +551,7 @@
     "v14-heiti": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.138,
+        "elapsed_s": 0.133,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -475,7 +560,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.427,
+        "elapsed_s": 5.039,
         "code": 0,
         "first_diff": {
           "index": 279,
@@ -484,13 +569,20 @@
           "expected_context": ".横版页面：包括整页旋转、横页横排和⟦横⟧页表格三种情况。以上四类输入必须进入",
           "actual_context": ".横版页面：包括整页旋转、横页横排和⟦橫⟧页表格三种情况。以上四类输入必须进入"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": false,
-        "elapsed_s": 0.734,
+        "elapsed_s": 0.744,
         "code": 0,
         "first_diff": {
           "index": 436,
@@ -516,48 +608,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.513,
-        "code": 0,
-        "first_diff": {
-          "index": 594,
-          "expected": "。",
-          "actual": "本",
-          "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
-          "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": false,
-        "elapsed_s": 0.751,
-        "code": 0,
-        "first_diff": {
-          "index": 594,
-          "expected": "。",
-          "actual": "本",
-          "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
-          "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
-        },
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 652
-      }
-    },
-    "v16-near-horizontal": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.163,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 4.708,
+        "elapsed_s": 5.199,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -566,13 +617,62 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.764,
+        "elapsed_s": 0.738,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v16-near-horizontal": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.161,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 5.329,
+        "code": 0,
+        "first_diff": {
+          "index": 871,
+          "expected": "、",
+          "actual": "方",
+          "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+          "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+        },
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.748,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -582,23 +682,17 @@
     },
     "v17-near-vertical": {
       "text": {
-        "pass": false,
-        "elapsed_s": 0.153,
+        "pass": true,
+        "elapsed_s": 0.155,
         "code": 0,
-        "first_diff": {
-          "index": 1964,
-          "expected": "本",
-          "actual": "度",
-          "expected_context": "会被误删。十二、横版页面（竖向文字）⟦本⟧页模拟一张竖版页面向右旋转90度后的",
-          "actual_context": "会被误删。十二、横版页面（竖向文字）⟦度⟧后的效果。页面显示为横版，文字方向为"
-        },
+        "first_diff": null,
         "table_diff": null,
         "gt_chars": null,
         "out_chars": null
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.631,
+        "elapsed_s": 5.182,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -607,13 +701,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.727,
+        "elapsed_s": 0.734,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -633,7 +734,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.544,
+        "elapsed_s": 5.182,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -642,13 +743,20 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.772,
+        "elapsed_s": 0.741,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -659,7 +767,7 @@
     "v19-songti-light": {
       "text": {
         "pass": true,
-        "elapsed_s": 0.162,
+        "elapsed_s": 0.141,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -668,48 +776,7 @@
       },
       "image": {
         "pass": false,
-        "elapsed_s": 4.555,
-        "code": 0,
-        "first_diff": {
-          "index": 594,
-          "expected": "。",
-          "actual": "本",
-          "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
-          "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
-        },
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "png": {
-        "pass": false,
-        "elapsed_s": 0.736,
-        "code": 0,
-        "first_diff": {
-          "index": 594,
-          "expected": "。",
-          "actual": "本",
-          "expected_context": "段、多一段、把噪声混进正文，都算失败⟦。⟧本样本的正文覆盖标题、编号、章节、列",
-          "actual_context": "段、多一段、把噪声混进正文，都算失败⟦本⟧样本的正文覆盖标题、编号、章节、列表"
-        },
-        "table_diff": null,
-        "gt_chars": 653,
-        "out_chars": 652
-      }
-    },
-    "v20-angle45-dense": {
-      "text": {
-        "pass": true,
-        "elapsed_s": 0.16,
-        "code": 0,
-        "first_diff": null,
-        "table_diff": null,
-        "gt_chars": null,
-        "out_chars": null
-      },
-      "image": {
-        "pass": false,
-        "elapsed_s": 4.598,
+        "elapsed_s": 5.202,
         "code": 0,
         "first_diff": {
           "index": 871,
@@ -718,13 +785,62 @@
           "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
           "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
         },
-        "table_diff": null,
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
         "gt_chars": null,
         "out_chars": null
       },
       "png": {
         "pass": true,
-        "elapsed_s": 0.732,
+        "elapsed_s": 0.734,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": 653,
+        "out_chars": 653
+      }
+    },
+    "v20-angle45-dense": {
+      "text": {
+        "pass": true,
+        "elapsed_s": 0.158,
+        "code": 0,
+        "first_diff": null,
+        "table_diff": null,
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "image": {
+        "pass": false,
+        "elapsed_s": 5.14,
+        "code": 0,
+        "first_diff": {
+          "index": 871,
+          "expected": "、",
+          "actual": "方",
+          "expected_context": "一后处理的第一步就是消除这个差异。六⟦、⟧方向判断页面方向不能只看宽高。横版横",
+          "actual_context": "一后处理的第一步就是消除这个差异。六⟦方⟧向判断页面方向不能只看宽高。横版横排"
+        },
+        "table_diff": {
+          "kind": "cell",
+          "table": 0,
+          "row": 5,
+          "column": 3,
+          "expected": "—",
+          "actual": ""
+        },
+        "gt_chars": null,
+        "out_chars": null
+      },
+      "png": {
+        "pass": true,
+        "elapsed_s": 0.738,
         "code": 0,
         "first_diff": null,
         "table_diff": null,
@@ -736,10 +852,10 @@
   "serve": {},
   "totals": {
     "entries": 60,
-    "passed": 35,
+    "passed": 39,
     "per_entry": {
       "text": {
-        "passed": 18,
+        "passed": 20,
         "total": 20
       },
       "image": {
@@ -747,7 +863,7 @@
         "total": 20
       },
       "png": {
-        "passed": 17,
+        "passed": 19,
         "total": 20
       }
     },

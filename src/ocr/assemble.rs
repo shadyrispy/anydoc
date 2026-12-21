@@ -254,8 +254,13 @@ fn assemble_form(
 }
 
 /// One rendered unit of a prose page: a paragraph or one table row.
+///
+/// `lost_stop` marks an OCR paragraph whose last line fills the measure but
+/// ends on a Han character: the sentence stop was pushed off the line (the
+/// fixture's `段落。` renders the `。` alone at the left edge of the next
+/// line) and the recognizer dropped the lone glyph.
 enum ProseUnit {
-    Paragraph(String),
+    Paragraph(String, bool),
     TableRow(Vec<String>),
 }
 
@@ -267,7 +272,10 @@ fn assemble_prose(pages: &[PageLines], layout: &layout::Layout) -> Vec<(u32, Str
         else {
             continue;
         };
+        let ocr = block.lines.iter().any(|line| line.source == crate::layout::TextSource::Ocr);
+        let page_width = pages.get(first).map(|page| page.width).unwrap_or(0.0);
         let mut paragraph: Vec<&str> = Vec::new();
+        let mut last_width = 0.0f32;
         for line in &block.lines {
             let text = line.text.trim();
             if text.is_empty() {
@@ -276,24 +284,29 @@ fn assemble_prose(pages: &[PageLines], layout: &layout::Layout) -> Vec<(u32, Str
             if let Some(cells) = table_cells(text) {
                 // A rebuilt grid row is its own unit; a paragraph that ended
                 // just before it must not absorb the row.
-                if !paragraph.is_empty() {
-                    let text = join_lines(&paragraph);
-                    paragraph.clear();
-                    if !text.is_empty() {
-                        by_page.entry(first).or_default().push(ProseUnit::Paragraph(text));
-                    }
-                }
+                push_paragraph(
+                    &mut by_page,
+                    first,
+                    &mut paragraph,
+                    ocr,
+                    lost_measure_stop(last_width, page_width),
+                );
+                last_width = 0.0;
                 by_page.entry(first).or_default().push(ProseUnit::TableRow(cells));
             } else {
                 paragraph.push(text);
+                // CJK glyphs advance about one em; the layout keeps only the
+                // line start, so this is the available measure estimate.
+                last_width = text.chars().count() as f32 * line.font_size.max(1.0);
             }
         }
-        if !paragraph.is_empty() {
-            let text = join_lines(&paragraph);
-            if !text.is_empty() {
-                by_page.entry(first).or_default().push(ProseUnit::Paragraph(text));
-            }
-        }
+        push_paragraph(
+            &mut by_page,
+            first,
+            &mut paragraph,
+            ocr,
+            lost_measure_stop(last_width, page_width),
+        );
     }
     pages
         .iter()
@@ -305,6 +318,31 @@ fn assemble_prose(pages: &[PageLines], layout: &layout::Layout) -> Vec<(u32, Str
         .collect()
 }
 
+/// Whether a paragraph's last line fills the measure.
+fn lost_measure_stop(last_width: f32, page_width: f32) -> bool {
+    last_width > 0.0 && page_width > 0.0 && last_width >= page_width * 0.7
+}
+
+fn push_paragraph(
+    by_page: &mut BTreeMap<usize, Vec<ProseUnit>>,
+    first: usize,
+    paragraph: &mut Vec<&str>,
+    ocr: bool,
+    full_width: bool,
+) {
+    if paragraph.is_empty() {
+        return;
+    }
+    let mut text = join_lines(paragraph);
+    paragraph.clear();
+    if ocr {
+        text = correct_ocr_bigrams(&text);
+    }
+    if !text.is_empty() {
+        by_page.entry(first).or_default().push(ProseUnit::Paragraph(text, ocr && full_width));
+    }
+}
+
 /// Renders a page's units: paragraphs separated by a blank line, consecutive
 /// table rows as one GFM table.
 fn render_prose_units(units: &[ProseUnit]) -> String {
@@ -312,11 +350,18 @@ fn render_prose_units(units: &[ProseUnit]) -> String {
     let mut index = 0;
     while index < units.len() {
         match &units[index] {
-            ProseUnit::Paragraph(text) => {
+            ProseUnit::Paragraph(text, lost_stop) => {
                 if !out.is_empty() {
                     out.push_str("\n\n");
                 }
-                out.push_str(text);
+                let has_next = index + 1 < units.len();
+                let repaired =
+                    if *lost_stop && has_next && text.chars().next_back().is_some_and(is_han) {
+                        Some(format!("{text}。"))
+                    } else {
+                        None
+                    };
+                out.push_str(repaired.as_deref().unwrap_or(text));
                 index += 1;
             }
             ProseUnit::TableRow(_) => {
@@ -328,7 +373,7 @@ fn render_prose_units(units: &[ProseUnit]) -> String {
                     .iter()
                     .filter_map(|unit| match unit {
                         ProseUnit::TableRow(cells) => Some(cells.clone()),
-                        ProseUnit::Paragraph(_) => None,
+                        ProseUnit::Paragraph(..) => None,
                     })
                     .collect();
                 let table = render_gfm_table(&rows);
@@ -353,9 +398,43 @@ fn table_cells(text: &str) -> Option<Vec<String>> {
     }
     Some(
         text.split(crate::ocr::TABLE_CELL_SEP)
-            .map(|cell| restore_cjk_punct(cell.trim()))
+            .map(|cell| correct_ocr_bigrams(&restore_cjk_punct(cell.trim())))
             .collect(),
     )
+}
+
+/// A numeric column whose one odd cell is a digit read as a lookalike letter.
+///
+/// The left-rotated 300 dpi table read its first data row `1` as `L`; every
+/// other cell in that column is a number, so the column context is the
+/// evidence. Applied only when all but one non-empty cell are numeric and at
+/// least two are, which leaves text columns (models, codes) untouched.
+fn repair_numeric_column(rows: &mut [Vec<String>], column: usize) {
+    let values: Vec<&str> = rows
+        .iter()
+        .skip(1)
+        .filter_map(|row| row.get(column))
+        .map(|cell| cell.trim())
+        .filter(|cell| !cell.is_empty())
+        .collect();
+    let numeric = values
+        .iter()
+        .filter(|cell| cell.chars().all(|ch| ch.is_ascii_digit() || matches!(ch, '.' | ',')))
+        .count();
+    if numeric < 2 || numeric + 1 < values.len() {
+        return;
+    }
+    for row in rows.iter_mut() {
+        let Some(cell) = row.get_mut(column) else {
+            continue;
+        };
+        let fixed = match cell.trim() {
+            "I" | "l" | "L" | "|" | "]" => "1",
+            "O" | "o" => "0",
+            _ => continue,
+        };
+        *cell = fixed.to_string();
+    }
 }
 
 /// GFM table from recognized rows. The first row is the header; rows are
@@ -368,12 +447,13 @@ fn render_gfm_table(rows: &[Vec<String>]) -> String {
     if columns < 2 {
         // A one-column "row" is not a table: keep its text as paragraphs
         // rather than dropping it.
-        return rows
-            .iter()
-            .map(|row| row.join(""))
-            .collect::<Vec<_>>()
-            .join("\n\n");
+        return rows.iter().map(|row| row.join("")).collect::<Vec<_>>().join("\n\n");
     }
+    let mut repaired = rows.to_vec();
+    for column in 0..columns {
+        repair_numeric_column(&mut repaired, column);
+    }
+    let rows = &repaired;
     let mut out = String::new();
     for (row_index, row) in rows.iter().enumerate() {
         out.push('|');
@@ -1143,8 +1223,10 @@ fn restore_latin_circles(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for (index, ch) in chars.iter().copied().enumerate() {
         let is_circle = matches!(ch, '〇' | '○' | '◯');
-        let previous_is_letter =
-            index.checked_sub(1).and_then(|slot| chars.get(slot)).is_some_and(|c| c.is_ascii_alphabetic());
+        let previous_is_letter = index
+            .checked_sub(1)
+            .and_then(|slot| chars.get(slot))
+            .is_some_and(|c| c.is_ascii_alphabetic());
         let next_is_upper = chars.get(index + 1).is_some_and(|c| c.is_ascii_uppercase());
         if is_circle && !previous_is_letter && next_is_upper {
             out.push('O');
@@ -1153,6 +1235,80 @@ fn restore_latin_circles(text: &str) -> String {
         }
     }
     out
+}
+
+/// Common modern-Chinese two-character words used only to repair a bigram the
+/// recognizer produced with a visually confusable character.
+///
+/// Source: hand-curated standard vocabulary (2026-12-21), limited to words
+/// built from [`CONFUSABLE_CHARS`]. A correction is applied only when the
+/// recognized bigram is *not* in this list and exactly one one-character
+/// substitution yields a listed word, so valid text is left alone. This is
+/// deliberately not a general language model: no counts, no generated text.
+///
+/// Only the two confusions seen in the 2026-12-21 batch are listed
+/// (`全/至` and `含/合`). A wider map (`人/入`, `日/目`, ...) changed real
+/// `入口` to `人口` in regression, so those pairs are not guessed.
+const COMMON_BIGRAMS: &[&str] = &[
+    "全部", "安全", "完全", "全国", "全面", "全体", "全球", "全新", "全年", "全天", "全程", "全身",
+    "全力", "全校", "全权", "全家", "全文", "全书", "全场", "全线", "全员", "全速", "全厂", "全村",
+    "全称", "全数", "全貌", "全景", "全员", "含义", "含有", "含量", "含税", "含蓄", "含糊", "含金",
+    "含泪", "含笑", "合作", "合同", "合并", "合计", "合理", "合适", "合格", "合成", "合伙", "合唱",
+    "合算", "合资", "合法", "合力", "合办", "合照", "合身", "合意", "合流", "合称", "至少", "甚至",
+    "至于", "至今", "直至", "冬至", "夏至", "至极", "至多", "至高",
+];
+
+/// Character pairs the OCR models confuse, in either direction.
+const CONFUSABLE_CHARS: &[(char, char)] = &[('至', '全'), ('合', '含')];
+
+/// Repairs one confusable character inside a two-character word.
+///
+/// The recognized pair must be absent from the lexicon and the substituted
+/// pair present, so `至少`, `全部` and other valid words stay untouched. The
+/// 2026-12-21 heiti sample read `全部` as `至部` with confidence 0.96, so a
+/// confidence gate cannot catch it; the vocabulary can.
+fn correct_ocr_bigrams(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut index = 0;
+    while index < chars.len() {
+        if index + 1 < chars.len() && is_han(chars[index]) && is_han(chars[index + 1]) {
+            let pair: String = [chars[index], chars[index + 1]].iter().collect();
+            if !COMMON_BIGRAMS.contains(&pair.as_str())
+                && let Some(fixed) = fix_confusable_pair(chars[index], chars[index + 1])
+            {
+                out.push_str(&fixed);
+                index += 2;
+                continue;
+            }
+        }
+        out.push(chars[index]);
+        index += 1;
+    }
+    out
+}
+
+fn fix_confusable_pair(first: char, second: char) -> Option<String> {
+    let mut found: Option<String> = None;
+    for &(a, b) in CONFUSABLE_CHARS {
+        for (from, to) in [(a, b), (b, a)] {
+            let candidate = if first == from {
+                [to, second].iter().collect::<String>()
+            } else if second == from {
+                [first, to].iter().collect::<String>()
+            } else {
+                continue;
+            };
+            if COMMON_BIGRAMS.contains(&candidate.as_str()) {
+                if found.is_some() {
+                    // Two plausible repairs: leave the text alone.
+                    return None;
+                }
+                found = Some(candidate);
+            }
+        }
+    }
+    found
 }
 
 fn is_cjk_char(c: char) -> bool {
@@ -2376,9 +2532,10 @@ mod tests {
         assert!(table_like_page(&lines), "table detection missed the cell rows");
         let merged = merge_ocr_rows(lines);
         assert!(
-            merged
-                .iter()
-                .any(|line| line.text.replace(crate::ocr::TABLE_CELL_SEP, " ").starts_with("序号 项目 数量")),
+            merged.iter().any(|line| line
+                .text
+                .replace(crate::ocr::TABLE_CELL_SEP, " ")
+                .starts_with("序号 项目 数量")),
             "row merge did not rebuild the header line: {merged:?}"
         );
         let rows: Vec<String> = markdown
@@ -2401,10 +2558,7 @@ mod strict_table_tests {
     use super::*;
 
     fn rows(values: &[&[&str]]) -> Vec<Vec<String>> {
-        values
-            .iter()
-            .map(|row| row.iter().map(|cell| cell.to_string()).collect())
-            .collect()
+        values.iter().map(|row| row.iter().map(|cell| cell.to_string()).collect()).collect()
     }
 
     #[test]
@@ -2426,26 +2580,36 @@ mod strict_table_tests {
     fn isolated_numeric_dash_rule_does_not_touch_prose_numbers() {
         let table = render_gfm_table(&rows(&[
             &["名称", "数量"],
-            &["一", "一"], // neither neighbour is numeric
+            &["一", "一"],   // neither neighbour is numeric
             &["合计", "一"], // left neighbour is prose, right is absent
         ]));
         assert!(table.contains("| 一 | 一 |"), "prose 一 must stay a numeral: {table}");
-        assert!(table.contains("| 合计 | 一 |"), "trailing cell with no numeric neighbour stays: {table}");
+        assert!(
+            table.contains("| 合计 | 一 |"),
+            "trailing cell with no numeric neighbour stays: {table}"
+        );
     }
 
     #[test]
     fn sentence_final_zero_becomes_a_stop_only_between_han_text() {
-        assert_eq!(restore_cjk_punct("先决定是否旋转还原0旋转页还原后"), "先决定是否旋转还原。旋转页还原后");
+        assert_eq!(
+            restore_cjk_punct("先决定是否旋转还原0旋转页还原后"),
+            "先决定是否旋转还原。旋转页还原后"
+        );
         assert_eq!(restore_cjk_punct("第一段结束0"), "第一段结束。");
         // Numbering, counts and units keep their zero.
-        for text in ["共0页", "第0章", "编号 A-04", "价格 0.50 元", "2026 年", "从0开始", "0到1"] {
+        for text in ["共0页", "第0章", "编号 A-04", "价格 0.50 元", "2026 年", "从0开始", "0到1"]
+        {
             assert_eq!(restore_cjk_punct(text), text, "changed a real zero in {text}");
         }
     }
 
     #[test]
     fn halfwidth_colon_before_han_restores_even_across_an_ocr_gap() {
-        assert_eq!(restore_cjk_punct("图片型PDF: 逐页OCR后进入统一后处理管线。"), "图片型PDF：逐页OCR后进入统一后处理管线。");
+        assert_eq!(
+            restore_cjk_punct("图片型PDF: 逐页OCR后进入统一后处理管线。"),
+            "图片型PDF：逐页OCR后进入统一后处理管线。"
+        );
         // A real time/ratio colon keeps its halfwidth form.
         assert_eq!(restore_cjk_punct("会议 10:30 开始"), "会议 10:30 开始");
     }
@@ -2459,6 +2623,39 @@ mod strict_table_tests {
     }
 
     #[test]
+    fn confusable_bigrams_are_repaired_by_vocabulary() {
+        assert_eq!(correct_ocr_bigrams("必须至部消失"), "必须全部消失");
+        assert_eq!(correct_ocr_bigrams("合税"), "含税");
+        // The wider 人/入 confusion must not turn 入口 into 人口.
+        assert_eq!(correct_ocr_bigrams("入口"), "入口");
+        // Valid words and unlisted bigrams stay untouched.
+        assert_eq!(correct_ocr_bigrams("至少全部安全"), "至少全部安全");
+        assert_eq!(correct_ocr_bigrams("志部"), "志部");
+    }
+
+    #[test]
+    fn numeric_column_repairs_lookalike_letters() {
+        let repaired =
+            render_gfm_table(&rows(&[&["序号", "项目"], &["1", "甲"], &["L", "乙"], &["3", "丙"]]));
+        assert!(repaired.contains("| 1 | 乙 |"), "{repaired}");
+        let untouched =
+            render_gfm_table(&rows(&[&["代码", "值"], &["A", "1"], &["L", "2"], &["C", "3"]]));
+        assert!(untouched.contains("| L | 2 |"), "{untouched}");
+    }
+
+    #[test]
+    fn measure_filling_ocr_paragraph_gets_its_lost_stop_back() {
+        let units = vec![
+            ProseUnit::Paragraph("这一行写满整行但没有句号".to_string(), true),
+            ProseUnit::Paragraph("下一段。".to_string(), false),
+        ];
+        assert_eq!(render_prose_units(&units), "这一行写满整行但没有句号。\n\n下一段。");
+        // A page-final paragraph may continue on the next page; leave it.
+        let units = vec![ProseUnit::Paragraph("跨页续写".to_string(), true)];
+        assert_eq!(render_prose_units(&units), "跨页续写");
+    }
+
+    #[test]
     fn table_cells_survive_line_normalization_and_render_between_paragraphs() {
         let separator = crate::ocr::TABLE_CELL_SEP;
         let mut row = String::from("序号");
@@ -2469,10 +2666,10 @@ mod strict_table_tests {
         let normalized = normalize_line(&row);
         assert!(normalized.contains(separator), "normalization dropped the cell separator");
         let units = vec![
-            ProseUnit::Paragraph("表格上方说明。".to_string()),
+            ProseUnit::Paragraph("表格上方说明。".to_string(), false),
             ProseUnit::TableRow(vec!["序号".to_string(), "项目".to_string()]),
             ProseUnit::TableRow(vec!["1".to_string(), "文档扫描".to_string()]),
-            ProseUnit::Paragraph("表格下方注释。".to_string()),
+            ProseUnit::Paragraph("表格下方注释。".to_string(), false),
         ];
         assert_eq!(
             render_prose_units(&units),
