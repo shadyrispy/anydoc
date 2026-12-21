@@ -33,6 +33,10 @@ default = []
 # libMNN.so through ocr-rs's `mnn-dynamic` feature. Off by default so macOS
 # development, musl static builds and the V4 (glibc 2.23) line stay MNN-free.
 mnn = ["dep:libloading"]
+# lw.PPOCR.C backend: dlopen `liblw_anydoc.so` (lw-bridge/lw_anydoc_shim.c
+# linked against the lw.PPOCR.C static runtime). Off by default; `--engine lw`
+# is the only way to select it, so `auto`/qppocr behaviour is unchanged.
+lw-ppocr = ["dep:libloading"]
 
 [dev-dependencies]
 insta = "1"

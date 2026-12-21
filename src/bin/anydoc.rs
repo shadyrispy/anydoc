@@ -30,7 +30,7 @@ struct Args {
     #[arg(long, default_value = "tiny", value_parser = parse_tier)]
     ocr_tier: Tier,
 
-    /// OCR engine: auto (MNN when available), mnn, or qppocr.
+    /// OCR engine: auto (MNN when available), mnn, qppocr, or lw (lw.PPOCR.C).
     #[arg(long = "engine", value_parser = parse_engine)]
     ocr_engine: Option<EngineChoice>,
 
@@ -71,7 +71,8 @@ fn parse_tier(value: &str) -> Result<Tier, String> {
 }
 
 fn parse_engine(value: &str) -> Result<EngineChoice, String> {
-    EngineChoice::parse(value).ok_or_else(|| format!("unknown engine `{value}` (auto|mnn|qppocr)"))
+    EngineChoice::parse(value)
+        .ok_or_else(|| format!("unknown engine `{value}` (auto|mnn|qppocr|lw)"))
 }
 
 fn parse_format(value: &str) -> Result<String, String> {
