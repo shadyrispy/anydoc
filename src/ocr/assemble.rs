@@ -87,7 +87,7 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
             lines: page.lines.clone(),
         })
         .collect();
-    let pages: Vec<PageLines> = restore_page_directions(&pages);
+    let pages: Vec<PageLines> = restore_page_directions(&pages, strip_furniture);
     let pages: Vec<PageLines> = drop_stray_vertical_glyphs(&pages);
     let watermarks = watermark_plan(&pages, strip_furniture);
     // 水印行不输出，但保留下来参与版面判定：它们跨过双栏表单的栏缝，
@@ -680,7 +680,7 @@ pub(crate) enum PageTurn {
 /// sample, page 4 vs page 5). Only axis-aligned lines vote — diagonal
 /// watermark lines do not decide orientation — and a page needs a clear
 /// majority (60%) before it is turned.
-fn restore_page_directions(pages: &[PageLines]) -> Vec<PageLines> {
+fn restore_page_directions(pages: &[PageLines], strip_furniture: bool) -> Vec<PageLines> {
     pages
         .iter()
         .map(|page| {
@@ -705,18 +705,52 @@ fn restore_page_directions(pages: &[PageLines]) -> Vec<PageLines> {
                 PageTurn::Ccw | PageTurn::Cw => (height, width),
                 PageTurn::Half => (width, height),
             };
+            if strip_furniture && page_is_all_edge_band(&lines, height) {
+                log::info!(
+                    "orientation: page {} turn {turn:?} would move every line into an edge band; \
+                     keeping the original direction",
+                    page.number
+                );
+                return page.clone();
+            }
             log::info!("orientation: page {} restored ({} lines)", page.number, lines.len());
             PageLines { number: page.number, width, height, lines }
         })
         .collect()
 }
 
+/// True when every non-empty line falls in the header or footer strip.
+///
+/// A page-turn vote can be won by a table of short vertical cells while the
+/// real body stays horizontal. Turning such a page puts the body against the
+/// left edge, where furniture stripping then removes all of it. If the turn
+/// would leave nothing outside the bands, the vote was wrong: keep the page
+/// as recognized.
+fn page_is_all_edge_band(lines: &[OcrLine], page_height: f32) -> bool {
+    let height = page_height.max(1.0);
+    let mut non_empty = 0usize;
+    for line in lines {
+        if line.text.trim().is_empty() {
+            continue;
+        }
+        non_empty += 1;
+        let (_, top, _, bottom) = bbox(line, height);
+        if !crate::layout::furniture::in_edge_band(top / height, bottom / height) {
+            return false;
+        }
+    }
+    non_empty > 0
+}
+
 /// Drops single-character vertical glyphs on a horizontally-set page.
 ///
 /// OCR of a diagonal watermark sometimes returns one stray upright glyph with
-/// a 90° box ("言", "只") inside an otherwise horizontal page. A genuine
-/// vertical line has more than one character; a lone one on a horizontal page
-/// is detection noise. Only applied when horizontal lines dominate.
+/// a 90° box ("言", "只") inside an otherwise horizontal page. The fragment is
+/// clearly elongated; a near-square OCR box is not enough evidence. Text-layer
+/// glyphs are never dropped: OFD emits every character as its own TextObject,
+/// and a horizontal 第/一 commonly has a height edge a hair longer than its
+/// width, which `skew_degrees` reads as 90°. Only applied when horizontal
+/// lines dominate.
 fn drop_stray_vertical_glyphs(pages: &[PageLines]) -> Vec<PageLines> {
     pages
         .iter()
@@ -746,13 +780,38 @@ fn drop_stray_vertical_glyphs(pages: &[PageLines]) -> Vec<PageLines> {
                         && line.text.chars().any(
                             |c| matches!(c, '\u{3400}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}'),
                         );
-                    !(single_cjk && skew_degrees(line) >= 90.0 - AXIS_TOLERANCE_DEGREES)
+                    !(single_cjk
+                        && line.source == crate::layout::TextSource::Ocr
+                        && skew_degrees(line) >= 90.0 - AXIS_TOLERANCE_DEGREES
+                        && is_obviously_vertical(line))
                 })
                 .cloned()
                 .collect();
             PageLines { number: page.number, width: page.width, height: page.height, lines }
         })
         .collect()
+}
+
+/// Long and short sides of a quad, in the same units as its coordinates.
+fn quad_sides(line: &OcrLine) -> (f32, f32) {
+    let side = |a: [f32; 2], b: [f32; 2]| (b[0] - a[0]).hypot(b[1] - a[1]);
+    let sides = [
+        side(line.quad[0], line.quad[1]),
+        side(line.quad[1], line.quad[2]),
+        side(line.quad[2], line.quad[3]),
+        side(line.quad[3], line.quad[0]),
+    ];
+    let long = sides.iter().copied().fold(0.0f32, f32::max);
+    let short = sides.iter().copied().fold(f32::INFINITY, f32::min);
+    (long, short)
+}
+
+/// A vertical line must be more than a near-square glyph box whose slightly
+/// longer side happens to be the height. Text-layer single glyphs (第, 一)
+/// arrive as ~1:1 boxes; a rotated OCR fragment is clearly elongated.
+fn is_obviously_vertical(line: &OcrLine) -> bool {
+    let (long, short) = quad_sides(line);
+    short > 0.0 && long > short * 1.2
 }
 
 /// Votes the page's reading direction from its axis-aligned lines.
@@ -762,29 +821,40 @@ pub(crate) fn page_turn(lines: &[OcrLine]) -> Option<PageTurn> {
     let mut down = 0usize;
     let mut up = 0usize;
     let mut flipped = 0usize;
+    let mut horizontal_advance = 0.0f32;
+    let mut vertical_advance = 0.0f32;
     for line in lines {
         if line.text.trim().is_empty() || is_diagonal_skew(skew_degrees(line)) {
             continue;
         }
+        let advance = line_advance(line);
         let degrees = signed_degrees(line);
         if degrees <= AXIS_TOLERANCE_DEGREES || degrees >= 360.0 - AXIS_TOLERANCE_DEGREES {
             horizontal += 1;
+            horizontal_advance += advance;
         } else if (degrees - 180.0).abs() <= AXIS_TOLERANCE_DEGREES {
             horizontal += 1;
             flipped += 1;
+            horizontal_advance += advance;
         } else if (degrees - 90.0).abs() <= AXIS_TOLERANCE_DEGREES {
             vertical += 1;
             down += 1;
+            vertical_advance += advance;
         } else {
             vertical += 1;
             up += 1;
+            vertical_advance += advance;
         }
     }
     let axis = horizontal + vertical;
     if axis < 3 {
         return None;
     }
-    if vertical * 10 >= axis * 6 {
+    // Vote by the length of text each direction would carry, not by line
+    // count: a table of short vertical cells can outnumber a page's body
+    // lines while holding a small fraction of the page's text. `rotated_table`
+    // has 15 vertical cells against 6 long horizontal body lines.
+    if vertical_advance * 10.0 >= (horizontal_advance + vertical_advance) * 6.0 {
         // Quad order differs by source. Text-layer quads are built from the
         // PDF baseline, so a downward baseline needs a counter-clockwise
         // turn; recognition boxes put the reading direction on the long edge,
@@ -813,6 +883,17 @@ pub(crate) fn page_turn(lines: &[OcrLine]) -> Option<PageTurn> {
         return Some(PageTurn::Half);
     }
     None
+}
+
+/// Estimated length of the line along its reading axis: characters times the
+/// font size (falling back to the quad's short side when recognition gives no
+/// size). Used only to weigh orientation votes.
+fn line_advance(line: &OcrLine) -> f32 {
+    let chars =
+        line.text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').count().max(1) as f32;
+    let (_, short) = quad_sides(line);
+    let size = line.size.unwrap_or(short).max(1.0);
+    chars * size
 }
 
 /// Marks lines whose reading direction is neither horizontal nor vertical.
@@ -2560,6 +2641,133 @@ mod tests {
         let markdown = assemble_page(lines, 600.0, 800.0, true);
         assert!(markdown.contains("正文第1行"));
         assert!(!markdown.contains('言'), "stray vertical glyph kept: {markdown}");
+    }
+
+    #[test]
+    fn near_square_text_layer_glyphs_survive_on_a_horizontal_page() {
+        // OFD text layers emit each glyph as its own TextObject. A 14.70×14.75
+        // pt box is a horizontal glyph whose height edge is a hair longer, so
+        // skew_degrees reads 90°; a text layer must never be dropped on the
+        // vertical-glyph rule. This is 第一条 on 01-gov-moa-645-gonggao.ofd.
+        let mut lines: Vec<OcrLine> = (0..12)
+            .map(|index| {
+                line(
+                    "横排正文，用于填充页面。",
+                    60.0,
+                    100.0 + index as f32 * 24.0,
+                    540.0,
+                    116.0 + index as f32 * 24.0,
+                )
+            })
+            .collect();
+        for (index, text) in ["第", "一", "条", "第", "三", "条"].into_iter().enumerate() {
+            let left = 120.0 + index as f32 * 18.0;
+            let mut glyph = line(text, left, 400.0, left + 14.70, 414.75);
+            glyph.size = Some(14.75);
+            glyph.source = crate::layout::TextSource::TextLayer;
+            lines.push(glyph);
+        }
+        let markdown = assemble_page(lines, 600.0, 800.0, true);
+        let squeezed: String = markdown.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(squeezed.contains("第一条第三条"), "ordinals lost: {markdown:?}");
+    }
+
+    #[test]
+    fn table_of_short_vertical_cells_does_not_turn_the_page() {
+        // rotated_table shape: six long horizontal body lines and a grid of
+        // short vertical cells. The cells outnumber the body lines, but their
+        // total advance is far smaller, so they must not win the vote.
+        let mut lines: Vec<OcrLine> = (0..6)
+            .map(|index| {
+                let mut body = line(
+                    "Body line keeps the page frame upright for the vote.",
+                    60.0,
+                    100.0 + index as f32 * 24.0,
+                    540.0,
+                    111.0 + index as f32 * 24.0,
+                );
+                body.size = Some(11.0);
+                body.source = crate::layout::TextSource::TextLayer;
+                body
+            })
+            .collect();
+        let mut cells: Vec<(String, f32)> =
+            vec![("No".into(), 22.0), ("Item".into(), 44.0), ("Qty".into(), 33.0)];
+        for row in 1..=7 {
+            cells.push((row.to_string(), 10.0));
+            cells.push((format!("part-0{row} description"), 190.0));
+            cells.push(((row * 3).to_string(), 10.0));
+        }
+        for (index, (text, advance)) in cells.iter().enumerate() {
+            let column = index % 3;
+            let row = index / 3;
+            let mut cell = rotated_line(
+                text,
+                320.0 + column as f32 * 70.0,
+                620.0 - row as f32 * 20.0,
+                *advance,
+                10.0,
+                90.0,
+            );
+            cell.size = Some(10.0);
+            cell.source = crate::layout::TextSource::TextLayer;
+            lines.push(cell);
+        }
+        assert!(page_turn(&lines).is_none(), "table cells voted the page sideways");
+    }
+
+    #[test]
+    fn a_page_of_long_vertical_lines_still_turns() {
+        // The mirror image: long vertical body lines plus a handful of short
+        // horizontal labels. The body owns the page, so the turn survives.
+        let mut lines: Vec<OcrLine> = (0..6)
+            .map(|index| {
+                rotated_line(
+                    "竖排正文保持整页阅读方向，不能因为表格单元格而放弃旋转。",
+                    100.0 + index as f32 * 30.0,
+                    400.0,
+                    26.0 * 18.0,
+                    18.0,
+                    90.0,
+                )
+            })
+            .collect();
+        for index in 0..12 {
+            lines.push(line(
+                "1",
+                300.0,
+                150.0 + index as f32 * 16.0,
+                310.0,
+                160.0 + index as f32 * 16.0,
+            ));
+        }
+        assert_eq!(page_turn(&lines), Some(PageTurn::Cw));
+    }
+
+    #[test]
+    fn a_page_turn_that_would_empty_the_page_is_undone() {
+        // Vertical lines hugging the right edge rotate into the bottom band;
+        // stripping furniture would then throw the whole page away. The turn
+        // must be undone and the text kept in its original direction.
+        let original: Vec<OcrLine> = (0..4)
+            .map(|index| {
+                rotated_line(
+                    "靠近右边缘的竖排正文，旋转后会落到页边带。",
+                    590.0,
+                    150.0 + index as f32 * 130.0,
+                    240.0,
+                    14.0,
+                    90.0,
+                )
+            })
+            .collect();
+        assert!(page_turn(&original).is_some());
+        let pages = [PageLines { number: 1, width: 600.0, height: 800.0, lines: original.clone() }];
+        let restored = restore_page_directions(&pages, true);
+        assert_eq!((restored[0].width, restored[0].height), (600.0, 800.0));
+        assert_eq!(restored[0].lines[0].quad, original[0].quad);
+        let markdown = assemble_page(original, 600.0, 800.0, true);
+        assert!(markdown.contains("竖排正文"), "page emptied after the turn: {markdown:?}");
     }
 
     #[test]
