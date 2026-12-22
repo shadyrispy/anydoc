@@ -9,8 +9,8 @@
 //! behind a dark mark.
 //!
 //! It runs only when the page actually looks like a document with a light
-//! background and mid-tone ink: photos, dark scans and blank pages are left
-//! untouched.
+//! background and mid-tone ink: photos, dark scans, colored screenshots and
+//! blank pages are left untouched.
 
 use leptonica::color::threshold::threshold_to_binary;
 use leptonica::core::pixel::{compose_rgba, extract_rgb};
@@ -50,6 +50,20 @@ const MAX_MIDTONE_SHARE_OF_INK: f64 = 0.70;
 /// mid-tone guard to small pages so dense table and watermark pages keep their
 /// cleanup.
 const MIN_LONG_EDGE_FOR_BINARIZATION: u32 = 1600;
+/// Channel spread above which a pixel is visibly colored rather than grey.
+///
+/// A slightly tinted scan stays below this (paper at `#f5f0e0` spreads 21),
+/// while saturated UI fills and icon colors spread far more.
+const CHROMATIC_SPREAD: u8 = 40;
+/// Share of colored pixels above which the page may be a screenshot.
+///
+/// Screenshots are flattened UI, not paper: white-on-blue banners, colored
+/// icons and colored links spread over the page. Binarizing them by luminance
+/// turns a blue banner black and its white title into holes, and shreds the
+/// anti-aliased UI text. This is only treated as a screenshot when the ink is
+/// also mid-tone dominated, so a colored scan with solid body text still gets
+/// its watermark cleanup.
+const MAX_CHROMATIC_SHARE: f64 = 0.02;
 
 fn luminance(r: u8, g: u8, b: u8) -> u8 {
     ((r as u32 * 299 + g as u32 * 587 + b as u32 * 114) / 1000) as u8
@@ -69,15 +83,20 @@ pub fn clean_for_ocr(width: u32, height: u32, rgb: &[u8]) -> Option<Vec<u8>> {
     let mut background = 0u64;
     let mut midtone = 0u64;
     let mut dark = 0u64;
+    let mut chromatic = 0u64;
     let mut sampled = 0u64;
     for y in (0..height as usize).step_by(4) {
         for x in (0..width as usize).step_by(4) {
             let i = (y * width as usize + x) * 3;
-            let l = luminance(rgb[i], rgb[i + 1], rgb[i + 2]);
+            let (r, g, b) = (rgb[i], rgb[i + 1], rgb[i + 2]);
+            let l = luminance(r, g, b);
             match l {
                 236..=255 => background += 1,
                 110..=235 => midtone += 1,
                 _ => dark += 1,
+            }
+            if r.max(g).max(b) - r.min(g).min(b) > CHROMATIC_SPREAD {
+                chromatic += 1;
             }
             sampled += 1;
         }
@@ -88,6 +107,7 @@ pub fn clean_for_ocr(width: u32, height: u32, rgb: &[u8]) -> Option<Vec<u8>> {
     let background = background as f64 / sampled as f64;
     let midtone = midtone as f64 / sampled as f64;
     let dark = dark as f64 / sampled as f64;
+    let chromatic = chromatic as f64 / sampled as f64;
     if background < MIN_BACKGROUND
         || midtone < MIN_MIDTONE
         || midtone > MAX_MIDTONE
@@ -98,16 +118,24 @@ pub fn clean_for_ocr(width: u32, height: u32, rgb: &[u8]) -> Option<Vec<u8>> {
     // Binarization protects body ink only if enough of it is already dark.
     // On a low-resolution capture nearly all ink is anti-aliased mid-tone, so
     // thresholding keeps just the stroke cores and destroys the glyphs; the
-    // original pixels are the better input there.
+    // original pixels are the better input there. The same holds for a
+    // screenshot rendered at 300 dpi: its pixels are many, but the UI text
+    // and graphics are still anti-aliased/flat color, not paper ink.
     let ink = midtone + dark;
-    let low_resolution = width.max(height) < MIN_LONG_EDGE_FOR_BINARIZATION;
-    if low_resolution && ink > 0.0 && midtone / ink > MAX_MIDTONE_SHARE_OF_INK {
-        log::info!(
-            "preprocess: skipped binarization on {width}x{height} page \
-             (low resolution, midtone {:.0}% of ink)",
-            midtone / ink * 100.0
-        );
-        return None;
+    let midtone_share_of_ink = if ink > 0.0 { midtone / ink } else { 0.0 };
+    if midtone_share_of_ink > MAX_MIDTONE_SHARE_OF_INK {
+        let low_resolution = width.max(height) < MIN_LONG_EDGE_FOR_BINARIZATION;
+        let colored_screenshot = chromatic > MAX_CHROMATIC_SHARE;
+        if low_resolution || colored_screenshot {
+            let reason = if colored_screenshot { "colored screenshot" } else { "low resolution" };
+            log::info!(
+                "preprocess: skipped binarization on {width}x{height} page \
+                 ({reason}, midtone {:.0}% of ink, chromatic {:.1}%)",
+                midtone_share_of_ink * 100.0,
+                chromatic * 100.0
+            );
+            return None;
+        }
     }
 
     let mut pix = Pix::new(width, height, PixelDepth::Bit32).ok()?;
@@ -306,6 +334,55 @@ mod tests {
             clean_for_ocr(w as u32, h as u32, &rgb).expect("300 dpi pages keep watermark cleanup");
         let i = (8 * w + 1200) * 3;
         assert_eq!(&cleaned[i..i + 3], &[255, 255, 255], "watermark must become white");
+    }
+
+    fn fill(
+        rgb: &mut [u8],
+        width: usize,
+        x0: usize,
+        y0: usize,
+        w: usize,
+        h: usize,
+        color: [u8; 3],
+    ) {
+        for y in y0..y0 + h {
+            for x in x0..x0 + w {
+                let i = (y * width + x) * 3;
+                rgb[i..i + 3].copy_from_slice(&color);
+            }
+        }
+    }
+
+    #[test]
+    fn colored_screenshot_is_left_alone() {
+        // A flat blue banner with a white title over dark anti-aliased UI text:
+        // the 140 threshold would blacken the banner and punch the title into
+        // holes. The page is 300 dpi sized, so only colorfulness can tell it
+        // apart from a scanned document.
+        let (w, h) = (2000usize, 400usize);
+        let mut rgb = vec![255u8; w * h * 3];
+        fill(&mut rgb, w, 0, 0, w, 80, [47, 128, 237]);
+        fill(&mut rgb, w, 600, 20, 800, 30, [255, 255, 255]);
+        fill(&mut rgb, w, 100, 200, 1600, 8, [90, 90, 90]);
+        assert!(
+            clean_for_ocr(w as u32, h as u32, &rgb).is_none(),
+            "colored UI pages must not be binarized"
+        );
+    }
+
+    #[test]
+    fn colored_scan_with_solid_body_ink_keeps_binarization() {
+        // A colored seal/header takes 2.5% of the page, but the body ink is
+        // solid dark and dominates the mid-tone budget. Watermark cleanup
+        // must still run.
+        let (w, h) = (2000usize, 400usize);
+        let mut rgb = vec![255u8; w * h * 3];
+        fill(&mut rgb, w, 100, 100, 200, 100, [120, 180, 240]);
+        fill(&mut rgb, w, 900, 100, 200, 100, [0, 0, 0]);
+        assert!(
+            clean_for_ocr(w as u32, h as u32, &rgb).is_some(),
+            "a colored scan with solid body ink still needs watermark cleanup"
+        );
     }
 
     #[test]
