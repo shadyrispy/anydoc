@@ -231,7 +231,7 @@ fn to_markdown_bytes_with_engine(
     let mut markdown_by_page: std::collections::BTreeMap<u32, String> =
         std::collections::BTreeMap::new();
     for run in consecutive_runs(&flow) {
-        for (number, markdown) in assemble::assemble(run) {
+        for (number, markdown) in assemble::assemble_with(run, options.strip_furniture) {
             markdown_by_page.insert(number, markdown);
         }
     }
@@ -243,14 +243,18 @@ fn to_markdown_bytes_with_engine(
 
     // Every page gets the same furniture pass: the flow pipeline and
     // pdf-inspector's table Markdown leak the running head in different ways.
-    let header = dominant_header(&markdown_by_page);
-    for (number, markdown) in markdown_by_page.iter_mut() {
-        *markdown = strip_edge_furniture(
-            markdown,
-            header.as_deref(),
-            &watermark_tokens,
-            table_pages.contains(number),
-        );
+    // `--keep-furniture` switches the whole pass off, including this text-level
+    // cleanup, so PDF matches the image and OFD frontends.
+    if options.strip_furniture {
+        let header = dominant_header(&markdown_by_page);
+        for (number, markdown) in markdown_by_page.iter_mut() {
+            *markdown = strip_edge_furniture(
+                markdown,
+                header.as_deref(),
+                &watermark_tokens,
+                table_pages.contains(number),
+            );
+        }
     }
     stitch_page_breaks(&mut markdown_by_page, page_count);
 

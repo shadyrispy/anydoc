@@ -200,7 +200,7 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
     }
 
     if form_mode {
-        assemble_form(&pages, &normalized, &hidden, &layout)
+        assemble_form(&pages, &normalized, &hidden, &layout, strip_furniture)
     } else {
         assemble_prose(&pages, &layout)
     }
@@ -212,6 +212,7 @@ fn assemble_form(
     normalized: &[Vec<OcrLine>],
     hidden: &[Vec<OcrLine>],
     layout: &layout::Layout,
+    strip_furniture: bool,
 ) -> Vec<(u32, String)> {
     let mut furniture: BTreeMap<usize, std::collections::HashSet<String>> = BTreeMap::new();
     for line in &layout.furniture {
@@ -233,16 +234,43 @@ fn assemble_form(
             };
             // The form frontend lays out the raw rows itself, so the layout's
             // furniture list is matched by exact text and misses a head that
-            // OCR merged with a watermark fragment. Drop the whole edge band
-            // here too, using the same rule as `furniture::strip`.
-            let kept: Vec<OcrLine> = kept
-                .into_iter()
-                .filter(|line| {
-                    let (_, top, _, bottom) = bbox(line, page.height);
-                    let height = page.height.max(1.0);
-                    !crate::layout::furniture::in_edge_band(top / height, bottom / height)
-                })
-                .collect();
+            // OCR merged with a watermark fragment. Drop the edge band here
+            // too, with exactly the same content guard as `furniture::strip`
+            // so a title, caption or stamp keeps its place.
+            let kept: Vec<OcrLine> = if strip_furniture {
+                let mut heights: Vec<f32> = lines
+                    .iter()
+                    .map(|line| {
+                        let (_, top, _, bottom) = bbox(line, page.height);
+                        (bottom - top).max(0.0)
+                    })
+                    .filter(|height| *height > 0.0)
+                    .collect();
+                heights.sort_by(f32::total_cmp);
+                let body_size = heights.get(heights.len() / 2).copied().unwrap_or(0.0);
+                let isolated: Vec<bool> =
+                    kept.iter().map(|line| isolated_ocr_line(line, &kept, page.height)).collect();
+                kept.into_iter()
+                    .zip(isolated)
+                    .filter(|(line, isolated)| {
+                        let (x0, top, x1, bottom) = bbox(line, page.height);
+                        let height = page.height.max(1.0);
+                        !crate::layout::furniture::in_edge_band(
+                            top / height,
+                            bottom / height,
+                            &line.text,
+                            (x1 - x0).max(0.0),
+                            page.width,
+                            (bottom - top).max(0.0),
+                            body_size,
+                            *isolated,
+                        )
+                    })
+                    .map(|(line, _)| line)
+                    .collect()
+            } else {
+                kept
+            };
             (
                 page.number,
                 // 被删的水印仍参与版面判定：有它时该页是“行带表单”，
@@ -1326,22 +1354,38 @@ fn is_han(c: char) -> bool {
 /// The recognizer drops a small ring to `0` ("先决定是否旋转还原0旋转页") when
 /// the two neighbours are Han text. A real zero in Chinese prose sits next to
 /// digits or a numbering/unit word instead — `第0章`, `共0页`, `A-04`, `1.0`,
-/// `0.50` — so those contexts keep the zero.
+/// `0.50` — so those contexts keep the zero. Dates are the other trap:
+/// `2023年7月12日` and `耕地0公顷` are numbers, not sentence ends.
 fn looks_like_sentence_stop(chars: &[char], index: usize) -> bool {
     /// Measure words, units and numbering words a numeric `0` can precede.
-    const NUMBER_FOLLOWERS: [char; 30] = [
+    const NUMBER_FOLLOWERS: &[char] = &[
         '页', '章', '条', '节', '款', '项', '个', '位', '名', '人', '次', '年', '月', '日', '号',
         '点', '分', '秒', '元', '角', '米', '克', '吨', '度', '倍', '岁', '层', '楼', '期', '级',
+        '公', '亩', '斤', '升', '户', '台', '套', '张', '只', '头', '辆', '艘', '件', '所', '间',
+        '门', '支', '把', '份', '批', '种', '类', '笔', '宗', '万', '千', '百', '十', '余', '平',
+        '立',
     ];
     /// Verbs a numeric `0` can precede in prose ("从 0 开始", "0 到 1").
-    const NUMBER_VERBS: [char; 17] = [
+    const NUMBER_VERBS: &[char] = &[
         '开', '始', '起', '到', '至', '为', '变', '增', '减', '上', '下', '左', '右', '前', '后',
         '多', '少',
     ];
+    // A table/date row is all numbers: its zero is never a sentence stop.
+    if looks_like_numeric_line(chars) {
+        return false;
+    }
+    // A line that ends inside an unclosed bracket is a wrapped fragment
+    // ("…（耕地0" + next line "公顷…"), not a sentence end. OCR often splits
+    // a measurement line exactly at the zero, so this must not become `。`.
+    if has_unclosed_bracket(chars) {
+        return false;
+    }
     let Some(previous) = index.checked_sub(1).and_then(|slot| chars.get(slot)).copied() else {
         return false;
     };
-    if !is_han(previous) || matches!(previous, '第' | '共') {
+    // A zero after a digit or `-`/`/`/`.` is already excluded by `is_han`.
+    // `年/月/日` are Han but still date context: "…12日0" is not a stop.
+    if !is_han(previous) || matches!(previous, '第' | '共' | '年' | '月' | '日') {
         return false;
     }
     match chars.get(index + 1).copied() {
@@ -1350,6 +1394,53 @@ fn looks_like_sentence_stop(chars: &[char], index: usize) -> bool {
             is_han(next) && !NUMBER_FOLLOWERS.contains(&next) && !NUMBER_VERBS.contains(&next)
         }
     }
+}
+
+/// True when the text opens a bracket it never closes.
+fn has_unclosed_bracket(chars: &[char]) -> bool {
+    let mut depth = 0usize;
+    for c in chars {
+        match c {
+            '（' | '(' | '【' | '[' => depth += 1,
+            '）' | ')' | '】' | ']' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    depth > 0
+}
+
+/// True when the line is mostly digits and date/table separators, e.g.
+/// `2023年7月12日`, `0.50`, `1,234.00`.
+fn looks_like_numeric_line(chars: &[char]) -> bool {
+    let mut significant = 0usize;
+    let mut numeric = 0usize;
+    for &c in chars {
+        if c.is_whitespace() || c == '\u{3000}' {
+            continue;
+        }
+        significant += 1;
+        if c.is_ascii_digit()
+            || matches!(
+                c,
+                '年' | '月'
+                    | '日'
+                    | '-'
+                    | '—'
+                    | '–'
+                    | '/'
+                    | '.'
+                    | ':'
+                    | '：'
+                    | ','
+                    | '，'
+                    | '%'
+                    | '％'
+            )
+        {
+            numeric += 1;
+        }
+    }
+    significant > 0 && numeric * 10 >= significant * 7
 }
 
 fn is_cjk_punct(c: char) -> bool {
@@ -1391,6 +1482,26 @@ fn bbox(line: &OcrLine, page_height: f32) -> (f32, f32, f32, f32) {
     }
     // OCR coordinates are top-left origin, growing down; flip to bottom-left.
     (x0, page_height - y1, x1, page_height - y0)
+}
+
+/// True when a line has no other line within 6.5% of the page height: a running
+/// head/footer floats away from the body block, while a title or caption sits
+/// next to the content it belongs to.
+fn isolated_ocr_line(line: &OcrLine, lines: &[OcrLine], page_height: f32) -> bool {
+    if page_height <= 0.0 {
+        return false;
+    }
+    let (_, top, _, bottom) = bbox(line, page_height);
+    let middle = (top + bottom) / 2.0;
+    let mut nearest = f32::INFINITY;
+    for other in lines {
+        if std::ptr::eq(other, line) {
+            continue;
+        }
+        let (_, other_top, _, other_bottom) = bbox(other, page_height);
+        nearest = nearest.min(((other_top + other_bottom) / 2.0 - middle).abs());
+    }
+    nearest.is_finite() && nearest > page_height * 0.065
 }
 
 fn median_line_height(pages: &[Vec<OcrLine>]) -> f32 {
@@ -1924,6 +2035,25 @@ mod tests {
     }
 
     #[test]
+    fn zero_in_a_wrapped_area_survey_line_stays_numeric() {
+        let lines = vec![
+            line("总规模0.7871公顷，其中农用地0公顷（", 60.0, 100.0, 540.0, 116.0),
+            line(
+                "耕地0公顷，基本农田0公顷），建设用地0.7871公顷，未利用地0公顷，围",
+                60.0,
+                120.0,
+                540.0,
+                136.0,
+            ),
+            line("填海0公顷", 60.0, 140.0, 540.0, 156.0),
+        ];
+        let out = assemble(&[page(1, lines)]);
+        let text = &out[0].1;
+        assert!(text.contains("耕地0公顷"), "area zero changed: {text}");
+        assert!(text.contains("未利用地0公顷"), "area zero changed: {text}");
+    }
+
+    #[test]
     fn keep_furniture_option_leaves_the_running_head_inline() {
         let pages: Vec<PageLines> = (1..=3)
             .map(|number| {
@@ -2002,7 +2132,9 @@ mod tests {
         assert_eq!(batch.len(), 1);
         assert_eq!(batch[0].0, 1);
         assert_eq!(batch[0].1.trim(), single.trim());
-        assert!(!single.contains("GJB 9001C-2017"), "running head kept: {single}");
+        // Even a single page has one signal: the code floats away from the
+        // body block, so it is still a running head.
+        assert!(!single.contains("GJB 9001C-2017"), "single-page head kept: {single}");
     }
 
     #[test]
@@ -2597,9 +2729,23 @@ mod strict_table_tests {
             "先决定是否旋转还原。旋转页还原后"
         );
         assert_eq!(restore_cjk_punct("第一段结束0"), "第一段结束。");
-        // Numbering, counts and units keep their zero.
-        for text in ["共0页", "第0章", "编号 A-04", "价格 0.50 元", "2026 年", "从0开始", "0到1"]
-        {
+        // Numbering, counts, dates and units keep their zero.
+        for text in [
+            "共0页",
+            "第0章",
+            "编号 A-04",
+            "价格 0.50 元",
+            "2026 年",
+            "从0开始",
+            "0到1",
+            "2023年7月12日",
+            "0公顷",
+            "耕地0公顷",
+            "2023-07-12",
+            "12日0",
+            "总规模0.7871公顷，其中农用地0公顷（耕地0公顷，基本农田0公顷）",
+            "总规模0.7871公顷（耕地0",
+        ] {
             assert_eq!(restore_cjk_punct(text), text, "changed a real zero in {text}");
         }
     }

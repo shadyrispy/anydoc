@@ -129,6 +129,42 @@ fn scanned_pages_are_reported_not_dropped() {
     }
 }
 
+/// `--keep-furniture` must reach the PDF frontend, including the text-level
+/// furniture pass that runs after layout.
+#[test]
+fn keep_furniture_option_reaches_the_pdf_frontend() {
+    use anydoc::ocr::OcrLine;
+    use anydoc::ocr::OcrOptions;
+    use anydoc::ocr::engine::FakeOcr;
+
+    fn ocr_line(text: &str, x0: f32, y0: f32, x1: f32, y1: f32) -> OcrLine {
+        OcrLine {
+            text: text.to_string(),
+            confidence: 0.99,
+            quad: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]],
+            size: None,
+            source: anydoc::layout::TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
+        }
+    }
+
+    let bytes = std::fs::read(fixture_root().join("pdf/handmade-scanned.pdf")).unwrap();
+    let engine = FakeOcr::new(vec![
+        ocr_line("2026-01-01", 100.0, 10.0, 400.0, 40.0),
+        ocr_line("扫描件正文内容，用于验证保留家具选项。", 100.0, 800.0, 1100.0, 850.0),
+    ]);
+    let strip = anydoc::ocr::pdf::to_markdown_bytes_with(&engine, &bytes, &OcrOptions::default())
+        .expect("scan conversion");
+    assert!(!strip.contains("2026-01-01"), "edge date kept: {strip}");
+
+    let keep = OcrOptions { strip_furniture: false, ..OcrOptions::default() };
+    let markdown =
+        anydoc::ocr::pdf::to_markdown_bytes_with(&engine, &bytes, &keep).expect("scan conversion");
+    assert!(markdown.contains("2026-01-01"), "--keep-furniture lost the edge line: {markdown}");
+    assert!(markdown.contains("扫描件正文内容"), "body lost: {markdown}");
+}
+
 /// A document that classifies as text-based overall, but has one page whose
 /// font pdf-inspector cannot decode, still converts: the other pages are not
 /// discarded just because one page is confirmed to need OCR (upstream #166).

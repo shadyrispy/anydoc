@@ -54,8 +54,8 @@ struct Args {
     format: String,
 
     /// Keep repeated running heads/footers and diagonal watermarks instead of
-    /// stripping them (single images included). Page numbers in the page
-    /// margins are always removed.
+    /// stripping them. Applies to PDF, OFD and image inputs alike; page
+    /// numbers in the page margins are always removed.
     #[arg(long)]
     keep_furniture: bool,
 

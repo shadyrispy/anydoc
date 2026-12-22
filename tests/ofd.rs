@@ -50,6 +50,10 @@ fn minimal_ofd() -> Vec<u8> {
                                  Font="1" Size="5">
                    <ofd:TextCode X="20" Y="70">0 1 2\000c正文内容</ofd:TextCode>
                  </ofd:TextObject>
+                 <ofd:TextObject ID="3" Boundary="20 2 60 10" CTM="1 0 0 1 0 0"
+                                 Font="1" Size="5">
+                   <ofd:TextCode X="20" Y="12">0 1 2 3 4 5 6 7 8 9\000c2026-01-01</ofd:TextCode>
+                 </ofd:TextObject>
                </ofd:Layer>
              </ofd:Content>
            </ofd:Page>"#
@@ -74,10 +78,25 @@ fn converts_minimal_ofd_to_markdown() {
     let md = to_markdown_bytes(&minimal_ofd(), Some(Format::Ofd)).expect("conversion");
     assert!(md.contains("标题"), "markdown: {md}");
     assert!(md.contains("正文内容"), "markdown: {md}");
+    // The date in the top edge band is furniture and is stripped by default.
+    assert!(!md.contains("2026-01-01"), "edge date kept: {md}");
     // Reading order: the first line (smaller y) comes first.
     let head = md.find("标题").expect("标题 present");
     let tail = md.find("正文内容").expect("正文内容 present");
     assert!(head < tail, "reading order violated: {md}");
+}
+
+#[test]
+fn keep_furniture_option_reaches_the_ofd_frontend() {
+    use anydoc::ocr::OcrOptions;
+    use anydoc::ocr::engine::FakeOcr;
+
+    let bytes = minimal_ofd();
+    let engine = FakeOcr::new(Vec::new());
+    let keep = OcrOptions { strip_furniture: false, ..OcrOptions::default() };
+    let markdown = anydoc::ocr::ofd::to_markdown_with(&engine, &bytes, &keep).expect("conversion");
+    assert!(markdown.contains("2026-01-01"), "--keep-furniture lost the edge line: {markdown}");
+    assert!(markdown.contains("标题"), "text page lost: {markdown}");
 }
 
 const DOT_PNG: &[u8] = include_bytes!("fixture-src/dot.png");
@@ -264,6 +283,8 @@ fn ocr_fills_image_pages_with_local_engine() {
         quad: [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]],
         size: None,
         source: anydoc::layout::TextSource::Ocr,
+        fill_color: None,
+        alpha: None,
     }]);
     let markdown = anydoc::ocr::ofd::to_markdown_with(&engine, &bytes, &OcrOptions::default())
         .expect("ocr conversion");

@@ -7,10 +7,17 @@
 //! anything wordier than a page number, so body text that merely reaches the
 //! band on a full page is never stripped.
 //!
+//! The unconditional edge band (the outer few percent of the page) is
+//! additionally guarded by content shape: a wide line, a line with real body
+//! text, or a line that is not a folio/URL/date/pure-number shape is kept even
+//! when it touches the edge. Invoices put their title on the top edge, tables
+//! put their caption there, and copier stamps sit at the bottom; dropping the
+//! band wholesale lost those lines.
+//!
 //! Stripped lines are returned to the caller for accounting — Layer 3's
 //! coverage invariant counts them as deliberately removed, never lost.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::input::PageRuns;
 
@@ -19,9 +26,166 @@ use super::Line;
 /// True when a line's top/bottom edge falls in the unconditional header or
 /// footer band. Fractions are measured from the page's top edge; shared with
 /// the form frontend, which bypasses [`strip`] and removes rows by text.
-pub(crate) fn in_edge_band(top: f32, bottom: f32) -> bool {
+///
+/// `text`, `width` and `page_width` feed [`edge_band_protects`], so a content
+/// line in the band is not reported as furniture.
+pub(crate) fn in_edge_band(
+    top: f32,
+    bottom: f32,
+    text: &str,
+    width: f32,
+    page_width: f32,
+    line_size: f32,
+    body_size: f32,
+    isolated: bool,
+) -> bool {
+    if edge_band_protects(text, width, page_width, line_size, body_size, isolated) {
+        return false;
+    }
     top <= EDGE_BAND_TOP_PERCENT as f32 / 100.0
         || bottom >= 1.0 - EDGE_BAND_BOTTOM_PERCENT as f32 / 100.0
+}
+
+/// True when a line in the unconditional edge band is real content.
+///
+/// The band is a position heuristic; position alone cannot tell an invoice
+/// title or a copier stamp from a running head. These three shapes are what
+/// furniture looks like instead:
+/// - a wide line (≥ 35% of the page width) — heads and folios are short;
+/// - a line with ≥ 8 Han characters or ≥ 12 characters — body text;
+/// - anything that is not a folio/URL/date/pure-number shape.
+///
+/// A line set in smaller type than the document body is a running head/footer
+/// even when it is long ("光辉公司内部文件 · 机密"), so size is a veto over the
+/// text-shape conditions. Titles and captions at the edge are set at body size
+/// or larger and stay.
+pub(crate) fn edge_band_protects(
+    text: &str,
+    width: f32,
+    page_width: f32,
+    line_size: f32,
+    body_size: f32,
+    isolated: bool,
+) -> bool {
+    let text = text.trim();
+    if text.is_empty() {
+        return false;
+    }
+    // A head/footer floats away from the body block; a title or caption sits
+    // right next to the content it belongs to.
+    if isolated {
+        return false;
+    }
+    // Furniture shapes win over the length heuristics: a footer URL or date is
+    // long by nature but still furniture.
+    if looks_like_edge_furniture(text) {
+        return false;
+    }
+    if line_size > 0.0 && body_size > 0.0 && line_size < body_size * 0.85 {
+        return false;
+    }
+    if page_width > 0.0 && width >= page_width * 0.35 {
+        return true;
+    }
+    let han = text.chars().filter(|c| is_han(*c)).count();
+    let chars = text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').count();
+    if han >= 8 || chars >= 12 {
+        return true;
+    }
+    // Anything that is not one of those furniture shapes is content, however
+    // short (invoice labels, table captions).
+    true
+}
+
+/// True for a Han ideograph (not CJK punctuation).
+fn is_han(c: char) -> bool {
+    matches!(c as u32, 0x3400..=0x4DBF | 0x4E00..=0x9FFF)
+}
+
+/// Width estimate for a layout line whose run end-x is unreliable: CJK and
+/// full-width glyphs are one em, ASCII roughly half an em.
+fn estimated_width(line: &Line) -> f32 {
+    let ems: f32 = line.text.chars().map(|c| if c.is_ascii() { 0.5 } else { 1.0 }).sum();
+    ems * line.font_size.max(0.0)
+}
+
+/// Short furniture shapes the edge band may still drop: folios, URLs, dates
+/// and bare numbering. `looks_like_folio` covers page numbers and roman
+/// numerals; the rest are checked here.
+fn looks_like_edge_furniture(text: &str) -> bool {
+    let compact: String = text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').collect();
+    if compact.is_empty() {
+        return false;
+    }
+    if crate::ocr::assemble::looks_like_folio(text) {
+        return true;
+    }
+    if has_page_count_token(&compact) {
+        return true;
+    }
+    let lower = compact.to_ascii_lowercase();
+    if lower.starts_with("http") || lower.starts_with("www.") || compact.contains("://") {
+        return true;
+    }
+    // Date/time/serial: mostly digits and date separators ("2026-01-01",
+    // "2026年1月", "10:30"). A date with a label ("开票日期：…") is longer and
+    // already protected by the character-count rule above.
+    let mut numeric = 0usize;
+    for c in compact.chars() {
+        if c.is_ascii_digit()
+            || matches!(
+                c,
+                '年' | '月' | '日' | '-' | '—' | '–' | '/' | '.' | ':' | '：' | ',' | '，'
+            )
+        {
+            numeric += 1;
+        }
+    }
+    let digits = compact.chars().filter(|c| c.is_ascii_digit()).count();
+    if compact.chars().next().is_some_and(|c| c.is_ascii_digit())
+        && digits >= 2
+        && numeric * 10 >= compact.chars().count() * 7
+    {
+        return true;
+    }
+    // Bare numbering with punctuation: "1.", "(2)", "- 3 -", "4/12".
+    compact.chars().all(|c| {
+        c.is_ascii_digit()
+            || matches!(
+                c,
+                '-' | '—' | '–' | '.' | '/' | '(' | ')' | '（' | '）' | '[' | ']' | '【' | '】'
+            )
+    })
+}
+
+/// A page count token hidden inside a longer footer: `第 5 页`, `共 6 页`,
+/// `5/6`. Right-aligned footers often carry a document id before it
+/// ("GH-2026-1221 · 第 5 页"), so `looks_like_folio` alone misses them.
+fn has_page_count_token(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
+    if chars.len() > 20 {
+        return false;
+    }
+    for (index, c) in chars.iter().enumerate() {
+        if !matches!(c, '第' | '共') {
+            continue;
+        }
+        let mut cursor = index + 1;
+        let start = cursor;
+        while cursor < chars.len() && chars[cursor].is_ascii_digit() {
+            cursor += 1;
+        }
+        if cursor > start && chars.get(cursor) == Some(&'页') {
+            return true;
+        }
+    }
+    let compact: String = chars.into_iter().collect();
+    compact.split_once('/').is_some_and(|(left, right)| {
+        !left.is_empty()
+            && !right.is_empty()
+            && left.chars().all(|c| c.is_ascii_digit())
+            && right.chars().all(|c| c.is_ascii_digit())
+    })
 }
 
 /// Top band: baselines above this fraction of the page height. Raised from
@@ -130,6 +294,47 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
             || frac <= EDGE_BAND_BOTTOM_PERCENT as f32 / 100.0
     };
 
+    let page_of =
+        |line: &Line| -> Option<&PageRuns> { line.pages.first().and_then(|page| pages.get(*page)) };
+    let body_size = {
+        let mut sizes: Vec<f32> =
+            lines.iter().map(|line| line.font_size).filter(|size| *size > 0.0).collect();
+        sizes.sort_by(f32::total_cmp);
+        sizes.get(sizes.len() / 2).copied().unwrap_or(0.0)
+    };
+    // A line hugging the bottom-right corner is a copier stamp or date seal,
+    // not a running footer: its x0 starts far to the right while real footers
+    // align with the body's left edge. Checked before the edge-band rule so it
+    // survives the single-page early exit too.
+    let corner_stamp = |line: &Line| -> bool {
+        let Some(page) = page_of(line).filter(|page| page.width > 0.0 && page.height > 0.0) else {
+            return false;
+        };
+        let text_chars = line.text.chars().filter(|c| !c.is_whitespace()).count();
+        line.baseline / page.height <= BOTTOM_BAND
+            && line.x0 / page.width >= 0.6
+            && text_chars >= 8
+            && !crate::ocr::assemble::looks_like_folio(&line.text)
+            && !has_page_count_token(&line.text)
+    };
+    // A line with no neighbour within 6.5% of the page height is a running
+    // head/footer: titles and captions sit directly above the body.
+    let isolated = |line: &Line| -> bool {
+        let Some(page) = page_of(line) else { return false };
+        if page.height <= 0.0 {
+            return false;
+        }
+        let mut nearest = f32::INFINITY;
+        for other in lines.iter() {
+            if std::ptr::eq(other, line) || other.pages.first() != line.pages.first() {
+                continue;
+            }
+            nearest = nearest.min((other.baseline - line.baseline).abs());
+        }
+        nearest.is_finite() && nearest > page.height * 0.065
+    };
+    let isolated_flags: Vec<bool> = lines.iter().map(&isolated).collect();
+
     // Pass 1: how many distinct pages does each banded masked text occur on?
     let mut seen: HashMap<(Band, String), Vec<usize>> = HashMap::new();
     for line in lines.iter() {
@@ -187,11 +392,28 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
 
     // Pass 2: strip repeated banded lines and standalone page numbers.
     let mut stripped = Vec::new();
+    let mut line_index = 0usize;
     lines.retain(|line| {
-        // Owner rule: the header/footer band is removed as a band. Repetition,
-        // folio shape and separator lines are not required — per-page headers
-        // and the boilerplate that varies page to page must go too.
-        if edge_of(line) && line.pages.len() == 1 {
+        let is_isolated = isolated_flags[line_index];
+        line_index += 1;
+        // Edge rule: the header/footer band is removed as a band.
+        // Repetition, folio shape and separator lines are not required —
+        // per-page headers and the boilerplate that varies page to page must
+        // go too. Real content at the edge (invoice titles, table captions,
+        // copier stamps) is protected by shape, and a corner stamp is never
+        // dropped here.
+        if edge_of(line)
+            && line.pages.len() == 1
+            && !corner_stamp(line)
+            && !edge_band_protects(
+                &line.text,
+                estimated_width(line),
+                page_of(line).map(|page| page.width).unwrap_or(0.0),
+                line.font_size,
+                body_size,
+                is_isolated,
+            )
+        {
             stripped.push(line.clone());
             return false;
         }
@@ -201,17 +423,10 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
         let masked = mask(&line.text);
         let repeats = seen.get(&(band, masked.clone())).map(|pages| pages.len()).unwrap_or(0);
         let body_key = keys_outside_bands.contains(&masked);
-        // A repeated line hugging the bottom-right corner is a copier stamp
-        // or date seal, not a running footer: its x0 starts far to the right
-        // while real footers align with the body's left edge. Keep it — GT
-        // counts these as content (`watermark_scan.pdf`'s "Scanned by Office
-        // Copier" lines measured 3.9% CER while dropped), and pure folios
-        // are still caught by `is_page_number`.
-        let corner_stamp = band == Band::Bottom
-            && line.pages.first().copied().is_some_and(|p| {
-                pages.get(p).is_some_and(|pg| pg.width > 0.0 && line.x0 / pg.width >= 0.6)
-            });
-        if (repeats >= min_repeat && !body_key && !corner_stamp) || is_page_number(&masked) {
+        // GT counts corner stamps as content (`watermark_scan.pdf`'s
+        // "Scanned by Office Copier" lines measured 3.9% CER while dropped),
+        // and pure folios are still caught by `is_page_number`.
+        if (repeats >= min_repeat && !body_key && !corner_stamp(line)) || is_page_number(&masked) {
             stripped.push(line.clone());
             false
         } else {
@@ -267,6 +482,17 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
                 true
             }
         });
+    }
+    if !stripped.is_empty() {
+        let mut by_page: BTreeMap<usize, (usize, String)> = BTreeMap::new();
+        for line in &stripped {
+            let page = line.pages.first().copied().unwrap_or(0);
+            let entry = by_page.entry(page).or_insert_with(|| (0, line.text.trim().to_string()));
+            entry.0 += 1;
+        }
+        for (page, (count, first)) in by_page {
+            log::debug!("furniture: page {} stripped {count} line(s), first: {first}", page + 1);
+        }
     }
     stripped
 }
@@ -397,6 +623,83 @@ mod tests {
     }
 
     #[test]
+    fn edge_band_guard_keeps_content_and_drops_furniture_shapes() {
+        // Furniture shapes may still go.
+        assert!(!edge_band_protects("12", 8.0, 612.0, 10.0, 10.0, false));
+        assert!(!edge_band_protects("第 3 页", 40.0, 612.0, 10.0, 10.0, false));
+        assert!(!edge_band_protects("2026-01-01", 60.0, 612.0, 10.0, 10.0, false));
+        assert!(!edge_band_protects(
+            "https://example.com/annual/report",
+            220.0,
+            612.0,
+            10.0,
+            10.0,
+            false
+        ));
+        // Real content at the edge stays.
+        assert!(edge_band_protects("电子发票（增值税专用发票）", 180.0, 612.0, 12.0, 10.0, false));
+        assert!(edge_band_protects("月度销售统计表", 72.0, 612.0, 12.0, 10.0, false));
+        assert!(edge_band_protects("Scanned by Office Copier", 120.0, 612.0, 9.0, 9.0, false));
+        assert!(edge_band_protects("发票代码：033002000211", 160.0, 612.0, 5.0, 4.5, false));
+        // A long running head set smaller than the body still strips.
+        assert!(!edge_band_protects("光辉公司内部文件 · 机密", 120.0, 612.0, 7.8, 10.2, false));
+        // So does a same-size head that is isolated from the body block.
+        assert!(!edge_band_protects("月度销售统计表", 72.0, 612.0, 12.0, 10.0, true));
+        // The form frontend reads the same guard through `in_edge_band`.
+        assert!(!in_edge_band(0.01, 0.03, "月度销售统计表", 72.0, 612.0, 12.0, 10.0, false));
+        assert!(in_edge_band(0.005, 0.01, "3", 6.0, 612.0, 10.0, 10.0, false));
+        assert!(in_edge_band(
+            0.01,
+            0.03,
+            "光辉公司内部文件 · 机密",
+            120.0,
+            612.0,
+            7.8,
+            10.2,
+            false
+        ));
+    }
+
+    #[test]
+    fn edge_band_strip_keeps_invoice_title_and_corner_stamp() {
+        let runs = vec![
+            run("电子发票（增值税专用发票）", 72.0, 772.0, 12.0, 0),
+            run("购买方名称：某某有限公司", 72.0, 750.0, 12.0, 0),
+            run("Scanned by Office Copier", 430.0, 20.0, 9.0, 0),
+            run("3", 300.0, 45.0, 9.0, 0),
+        ];
+        let layout = reconstruct(&[page(runs)]);
+        let text = layout.text();
+        assert!(text.contains("电子发票（增值税专用发票）"), "invoice title dropped: {text}");
+        assert!(text.contains("购买方名称"), "body dropped: {text}");
+        assert!(
+            text.contains("Scanned by Office Copier"),
+            "corner stamp dropped: {text}\nfurniture={:?}",
+            layout.furniture
+        );
+        assert!(!text.lines().any(|line| line.trim() == "3"), "folio kept: {text}");
+    }
+
+    #[test]
+    fn repeated_short_head_is_still_stripped() {
+        let mut pages_vec = Vec::new();
+        for page_no in 0..3 {
+            let mut runs = vec![run("CONFIDENTIAL", 240.0, 772.0, 9.0, page_no)];
+            runs.extend(body_lines(
+                &["unique body sentence that continues along"],
+                72.0,
+                500.0,
+                12.0,
+                page_no,
+            ));
+            pages_vec.push(page(runs));
+        }
+        let layout = reconstruct(&pages_vec);
+        assert!(!layout.text().contains("CONFIDENTIAL"), "repeated head kept: {}", layout.text());
+        assert!(layout.text().contains("unique body sentence"));
+    }
+
+    #[test]
     fn standalone_page_numbers_detected() {
         assert!(is_page_number(&mask("12")));
         assert!(is_page_number(&mask("- 12 -")));
@@ -514,6 +817,7 @@ mod body_repeat_tests {
                 12.0,
                 p,
             );
+            runs.push(run("该页正文内容继续说明有关事项如下", 72.0, 760.0, 10.0, p));
             // Same body text mid-page (only the row number differs, which
             // masking folds) — the off-band occurrence is what keeps the
             // banded copies alive.
@@ -531,20 +835,22 @@ mod body_repeat_tests {
                 12.0,
                 p,
             ));
+            runs.push(run("该页正文内容继续说明有关事项如下", 72.0, 70.0, 10.0, p));
             pages_vec.push(page(runs));
         }
         let layout = reconstruct(&pages_vec);
         let text = layout.text();
-        // Owner rule (2026-12-21): the header/footer band is removed as a
-        // band, so a body-shaped line sitting in it goes too. The off-band
-        // occurrence of the same key survives, and so does the body itself.
-        assert!(
-            !text.contains("第1页第1行这是一份扫描件正文内容"),
-            "edge-band line must be stripped:\n{text}"
-        );
+        // Content protection (2026-12-22): a body-shaped line in the edge
+        // band is content, not furniture, even when digit masking makes it a
+        // cross-page key. All three occurrences survive.
+        assert!(text.contains("第1页第1行这是一份扫描件正文内容"), "edge content dropped:\n{text}");
         assert!(
             text.contains("第1页第2行这是一份扫描件正文内容"),
             "mid-page body line dropped:\n{text}"
+        );
+        assert!(
+            text.contains("第1页第22行这是一份扫描件正文内容"),
+            "footer content dropped:\n{text}"
         );
     }
 
