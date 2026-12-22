@@ -448,7 +448,7 @@ impl DetModel {
         }
 
         // Binarization
-        let binary_mask: Vec<u8> = output
+        let mut binary_mask: Vec<u8> = output
             .iter()
             .map(|&v| {
                 if v > self.options.score_threshold {
@@ -458,6 +458,19 @@ impl DetModel {
                 }
             })
             .collect();
+
+        // qppocr dilates the DB mask with a 2×2 kernel before tracing
+        // contours (`use_dilation: true`). Without it every box is ~1 mask
+        // pixel smaller on each side, which unclip then amplifies; at 300 dpi
+        // that is ~10 source pixels of line height and it changes recognition
+        // on inline Latin (e.g. `OCR` losing its `O`). Mirror that step.
+        if std::env::var("ANYDOC_MNN_DET_DILATE").map_or(true, |v| v != "0") {
+            binary_mask = dilate2x2_max(
+                &binary_mask,
+                geometry.output_width as usize,
+                geometry.output_height as usize,
+            );
+        }
 
         // Extract bounding boxes (with unclip expansion). Boxes are scored
         // against the raw probability map before unclip (qppocr
@@ -493,6 +506,28 @@ impl DetModel {
 
         Ok(boxes)
     }
+}
+
+/// 2×2 max dilation with qppocr's morphology boundary semantics: the window
+/// for `(x, y)` is `[y-1..=y] × [x-1..=x]`, out-of-range samples ignored.
+fn dilate2x2_max(src: &[u8], width: usize, height: usize) -> Vec<u8> {
+    let mut dst = vec![0u8; src.len()];
+    for y in 0..height {
+        for x in 0..width {
+            let mut m = src[y * width + x];
+            if x > 0 {
+                m = m.max(src[y * width + x - 1]);
+            }
+            if y > 0 {
+                m = m.max(src[(y - 1) * width + x]);
+                if x > 0 {
+                    m = m.max(src[(y - 1) * width + x - 1]);
+                }
+            }
+            dst[y * width + x] = m;
+        }
+    }
+    dst
 }
 
 /// Split tall, line-shaped boxes that contain several stacked text lines.
