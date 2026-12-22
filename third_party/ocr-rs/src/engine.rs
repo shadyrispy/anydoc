@@ -847,22 +847,16 @@ impl OcrEngine {
         let engines = self.parallel_rec_models.len();
         // Decode the page once; every engine reads the same RGB buffer.
         let source = image.to_rgb8();
-        // The serial recognizer pads each batch to its widest row, and that
-        // padding can change the decoded text. Record the width every row
-        // would see in its serial batch, then run rows one per forward with
-        // the same width. Results match the serial path exactly while the
-        // engines still work in parallel.
-        let batch_size = self.config.rec_options.batch_size.max(1);
-        let mut pad_widths = vec![0usize; boxes.len()];
-        if let Some(model) = self.parallel_rec_models.first() {
-            for (batch, batch_boxes) in boxes.chunks(batch_size).enumerate() {
-                let width = model.recognition_pad_width(&source, batch_boxes)?;
-                let start = batch * batch_size;
-                for slot in &mut pad_widths[start..start + batch_boxes.len()] {
-                    *slot = width;
-                }
-            }
-        }
+        // The serial recognizer groups rows into width buckets and pads each
+        // batch to its widest row, and that padding can change the decoded
+        // text. Record the width every row would see in its serial batch, then
+        // run rows one per forward with the same width. Results match the
+        // serial path exactly while the engines still work in parallel.
+        let pad_widths = if let Some(model) = self.parallel_rec_models.first() {
+            model.recognition_pad_widths(&source, boxes)?
+        } else {
+            vec![0usize; boxes.len()]
+        };
         // Balance independent engines by estimated recognition cost instead of
         // round-robin: pages are dense, so `index % engines` can leave one
         // engine with every long row. The original row index travels with each

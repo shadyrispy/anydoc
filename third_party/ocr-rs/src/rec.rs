@@ -7,7 +7,9 @@ use ndarray::{Array4, ArrayD, ArrayViewD, Axis};
 use rayon::prelude::*;
 use std::{borrow::Cow, path::Path};
 
-use crate::crop::{batch_ratio, crop_pads, crop_text_box, pack_crop, REC_MIN_WIDTH};
+use crate::crop::{
+    batch_ratio, crop_pads, crop_text_box, normalize_short_line_crop, pack_crop, REC_MIN_WIDTH,
+};
 use crate::error::{OcrError, OcrResult};
 use crate::mnn::{InferenceConfig, InferenceEngine};
 use crate::postprocess::TextBox;
@@ -38,6 +40,69 @@ impl RecognitionResult {
     pub fn is_valid(&self, threshold: f32) -> bool {
         self.confidence >= threshold
     }
+}
+
+/// One recognition forward: the row indices that share a canvas and that
+/// canvas's width.
+#[derive(Debug, Clone)]
+pub(crate) struct RecognitionBatch {
+    /// Row indices into the caller's box slice, in input order.
+    pub indices: Vec<usize>,
+    /// Shared recognition canvas width in pixels.
+    pub max_width: usize,
+}
+
+/// Groups rows into recognition forwards. `rows[i]` is the row's width/height
+/// ratio and whether it came from [`normalize_short_line_crop`].
+///
+/// Normalized short lines each get their own forward at their exact width,
+/// because their decode is sensitive even to a 1.5× wider canvas. Other rows
+/// are bucketed by the power of two above their resized width (≤2× spread) and
+/// chunked in input order within each bucket.
+pub(crate) fn plan_recognition_batches(
+    rows: &[(f32, bool)],
+    target_height: u32,
+    batch_size: usize,
+) -> Vec<RecognitionBatch> {
+    let target_height = target_height.max(1);
+    let batch_size = batch_size.max(1);
+    let min_ratio = REC_MIN_WIDTH as f32 / target_height as f32;
+    let width_for = |ratio: f32| {
+        (target_height as f32 * ratio)
+            .ceil()
+            .max(REC_MIN_WIDTH as f32)
+            .max(1.0) as usize
+    };
+
+    let mut batches = Vec::new();
+    let mut buckets: std::collections::BTreeMap<u32, Vec<usize>> =
+        std::collections::BTreeMap::new();
+    for (index, (ratio, narrow)) in rows.iter().enumerate() {
+        if *narrow {
+            batches.push(RecognitionBatch {
+                indices: vec![index],
+                max_width: width_for(*ratio),
+            });
+        } else {
+            let key = (width_for(*ratio) as u32)
+                .max(REC_MIN_WIDTH)
+                .next_power_of_two();
+            buckets.entry(key).or_default().push(index);
+        }
+    }
+    for indices in buckets.into_values() {
+        for chunk in indices.chunks(batch_size) {
+            let max_ratio = chunk
+                .iter()
+                .map(|&index| rows[index].0)
+                .fold(min_ratio, f32::max);
+            batches.push(RecognitionBatch {
+                indices: chunk.to_vec(),
+                max_width: width_for(max_ratio),
+            });
+        }
+    }
+    batches
 }
 
 /// Recognition options
@@ -340,9 +405,9 @@ impl RecModel {
     /// Recognize rows from one shared RGB page.
     ///
     /// `fixed_max_width` overrides the padding width normally derived from the
-    /// rows in each chunk. Row-parallel engines pass the width their serial
-    /// batch would have used, so a one-row forward produces the same tensor as
-    /// that row inside the batch.
+    /// rows. Row-parallel engines pass the width their serial batch would have
+    /// used, so a one-row forward produces the same tensor as that row inside
+    /// that batch.
     pub(crate) fn recognize_regions_rgb_padded(
         &self,
         source: &RgbImage,
@@ -352,6 +417,9 @@ impl RecModel {
         if boxes.is_empty() {
             return Ok(Vec::new());
         }
+        let Some(fixed_max_width) = fixed_max_width else {
+            return self.recognize_regions_rgb_bucketed(source, boxes);
+        };
 
         let mut results = Vec::with_capacity(boxes.len());
         let batch_size = self.options.batch_size.max(1);
@@ -360,8 +428,11 @@ impl RecModel {
         let _tp = std::time::Instant::now();
         for chunk in boxes.chunks(batch_size) {
             let _t0 = std::time::Instant::now();
-            let batch_input =
-                self.preprocess_regions_batch_padded(source, chunk, fixed_max_width)?;
+            let batch_input = self.preprocess_regions_batch_padded(
+                source,
+                chunk,
+                Some(fixed_max_width),
+            )?;
             let _pre = _t0.elapsed().as_secs_f64() * 1000.0;
             let _t1 = std::time::Instant::now();
             let batch_output = self.engine.run_dynamic(batch_input.view().into_dyn())?;
@@ -398,6 +469,82 @@ impl RecModel {
         Ok(results)
     }
 
+    /// Serial recognition with width-bucketed batches.
+    ///
+    /// Short rows (a table's `—`, a lone digit, a short label) are recognized on
+    /// their own width instead of the widest prose row's, and the remaining
+    /// rows are grouped by width class. Results are scattered back to input
+    /// order, so callers never see the grouping.
+    fn recognize_regions_rgb_bucketed(
+        &self,
+        source: &RgbImage,
+        boxes: &[TextBox],
+    ) -> OcrResult<Vec<RecognitionResult>> {
+        let batches = self.recognition_batches(source, boxes)?;
+        let batch_count = batches.len();
+        let mut results: Vec<Option<RecognitionResult>> =
+            (0..boxes.len()).map(|_| None).collect();
+        let _prof = std::env::var("OCR_RS_PROFILE").is_ok();
+        let _tp = std::time::Instant::now();
+        for batch in batches {
+            let batch_boxes: Vec<TextBox> = batch
+                .indices
+                .iter()
+                .map(|&index| boxes[index].clone())
+                .collect();
+            let _t0 = std::time::Instant::now();
+            let batch_input = self.preprocess_regions_batch_padded(
+                source,
+                &batch_boxes,
+                Some(batch.max_width),
+            )?;
+            let _pre = _t0.elapsed().as_secs_f64() * 1000.0;
+            let _t1 = std::time::Instant::now();
+            let batch_output = self.engine.run_dynamic(batch_input.view().into_dyn())?;
+            let _run = _t1.elapsed().as_secs_f64() * 1000.0;
+            let shape = batch_output.shape();
+            if shape.len() != 3 || shape[0] != batch.indices.len() {
+                return Err(OcrError::PostprocessError(format!(
+                    "Region batch inference output shape error: {:?}",
+                    shape
+                )));
+            }
+            let _t2 = std::time::Instant::now();
+            for (sample, &index) in batch.indices.iter().enumerate() {
+                let sample_output = batch_output.index_axis(Axis(0), sample).into_dyn();
+                results[index] = Some(self.decode_output_view(sample_output)?);
+            }
+            if _prof {
+                eprintln!(
+                    "PROFILE rec batch={:?} rows={} pre={:.2} run={:.2} decode={:.2}",
+                    batch_input.shape(),
+                    batch.indices.len(),
+                    _pre,
+                    _run,
+                    _t2.elapsed().as_secs_f64() * 1000.0
+                );
+            }
+        }
+        if _prof {
+            eprintln!(
+                "PROFILE rec_total boxes={} buckets={} wall={:.2} ms",
+                boxes.len(),
+                batch_count,
+                _tp.elapsed().as_secs_f64() * 1000.0
+            );
+        }
+        results
+            .into_iter()
+            .map(|result| {
+                result.ok_or_else(|| {
+                    OcrError::PostprocessError(
+                        "recognition bucket left a row without a result".into(),
+                    )
+                })
+            })
+            .collect()
+    }
+
     pub(crate) fn recognize_regions_exact_parallel(
         &self,
         image: &DynamicImage,
@@ -419,19 +566,44 @@ impl RecModel {
             .collect()
     }
 
-    /// Padding width the serial recognizer would use for one batch of rows.
+    /// Crops one det box for recognition and normalizes its canvas.
     ///
-    /// Recognition depends on the tensor width: a short row padded to a wider
-    /// sibling can decode differently (a table's `—` cell is the known case).
-    /// Parallel engines ask for this width so they can run one row per forward
-    /// and still match the serial batch byte for byte.
-    pub(crate) fn recognition_pad_width(
+    /// Returns the crop and whether it was recomposed as a short line; the
+    /// ratio used for batching must be computed from this crop, not the raw
+    /// box, so the serial and parallel paths agree.
+    fn rec_crop(&self, source: &RgbImage, text_box: &TextBox) -> OcrResult<(RgbImage, bool)> {
+        let target_height = self.options.target_height;
+        let points = source_points_for_text_box(text_box, source.width(), source.height())
+            .ok_or_else(|| {
+                OcrError::PreprocessError(format!(
+                    "Failed to render recognition region: {:?}",
+                    text_box.rect
+                ))
+            })?;
+        let crop = crop_text_box(source, &points);
+        let normalized = normalize_short_line_crop(&crop, target_height);
+        let narrow = normalized.is_some();
+        let crop = normalized.unwrap_or(crop);
+        Ok((crop, narrow))
+    }
+
+    /// Rows the serial recognizer can share one canvas with, and the width that
+    /// canvas uses.
+    ///
+    /// Recognition output depends on the tensor width: a table's `—` cell reads
+    /// correctly alone but becomes empty or `二` when padded to a full-width
+    /// prose row. Rows are therefore grouped by width class (power-of-two of
+    /// the resized width, so a batch never spans more than 2×) instead of being
+    /// chunked in reading order. Short lines normalized by
+    /// [`normalize_short_line_crop`] are extremely width-sensitive, so each one
+    /// runs on its own natural width.
+    pub(crate) fn recognition_batches(
         &self,
         source: &RgbImage,
         boxes: &[TextBox],
-    ) -> OcrResult<usize> {
+    ) -> OcrResult<Vec<RecognitionBatch>> {
         if boxes.is_empty() {
-            return Ok((REC_MIN_WIDTH as usize).max(1));
+            return Ok(Vec::new());
         }
         let target_height = self.options.target_height;
         if target_height == 0 {
@@ -440,21 +612,32 @@ impl RecModel {
             ));
         }
         let pad_min_h = crate::crop::REC_PAD_MIN_H;
-        let mut max_ratio = REC_MIN_WIDTH as f32 / target_height as f32;
+        let batch_size = self.options.batch_size.max(1);
+
+        let mut rows = Vec::with_capacity(boxes.len());
         for text_box in boxes {
-            let points = source_points_for_text_box(text_box, source.width(), source.height())
-                .ok_or_else(|| {
-                    OcrError::PreprocessError(format!(
-                        "Failed to render recognition region: {:?}",
-                        text_box.rect
-                    ))
-                })?;
-            let crop = crop_text_box(source, &points);
-            max_ratio = max_ratio.max(batch_ratio(&crop, target_height, pad_min_h));
+            let (crop, narrow) = self.rec_crop(source, text_box)?;
+            rows.push((batch_ratio(&crop, target_height, pad_min_h), narrow));
         }
-        Ok(((target_height as f32 * max_ratio) as u32)
-            .max(REC_MIN_WIDTH)
-            .max(1) as usize)
+
+        Ok(plan_recognition_batches(&rows, target_height, batch_size))
+    }
+
+    /// Padding width every row would see in its serial [`Self::recognition_batches`]
+    /// batch. Row-parallel engines run one row per forward at this width and
+    /// therefore match the serial path byte for byte.
+    pub(crate) fn recognition_pad_widths(
+        &self,
+        source: &RgbImage,
+        boxes: &[TextBox],
+    ) -> OcrResult<Vec<usize>> {
+        let mut widths = vec![1usize; boxes.len()];
+        for batch in self.recognition_batches(source, boxes)? {
+            for &index in &batch.indices {
+                widths[index] = batch.max_width;
+            }
+        }
+        Ok(widths)
     }
 
     fn preprocess_regions_batch(
@@ -490,17 +673,11 @@ impl RecModel {
 
         // Crop every box at native resolution first, exactly like qppocr's
         // pipeline: perspective crop (with the vertical-strip rotation), then
-        // resize each crop into the shared batch canvas.
+        // resize each crop into the shared batch canvas. Short lines are
+        // recomposed into a line-like canvas first; see `rec_crop`.
         let mut crops = Vec::with_capacity(boxes.len());
         for text_box in boxes {
-            let points = source_points_for_text_box(text_box, source.width(), source.height())
-                .ok_or_else(|| {
-                    OcrError::PreprocessError(format!(
-                        "Failed to render recognition region: {:?}",
-                        text_box.rect
-                    ))
-                })?;
-            crops.push(crop_text_box(source, &points));
+            crops.push(self.rec_crop(source, text_box)?.0);
         }
 
         let pad_min_h = crate::crop::REC_PAD_MIN_H;
@@ -521,6 +698,27 @@ impl RecModel {
         let sample_size = 3 * target_height_usize * max_width;
 
         let mut batch = Array4::<f32>::zeros((batch_size, 3, target_height_usize, max_width));
+        // The unused right edge of the canvas is normally the tensor's zero
+        // fill, which normalizes to mid-gray. A glyph that ends at the crop's
+        // right edge (a line-final `OCR`) then sits against a gray block and
+        // can lose its last character. Filling the canvas with the page
+        // background keeps that margin white. On by default; set
+        // `ANYDOC_MNN_REC_WHITE_PAD=0` to restore the zero fill for ablation.
+        if std::env::var("ANYDOC_MNN_REC_WHITE_PAD").map_or(true, |value| value != "0") {
+            for (channel, (mean, std)) in self
+                .normalize_params
+                .mean
+                .iter()
+                .zip(self.normalize_params.std.iter())
+                .enumerate()
+            {
+                if *std != 0.0 {
+                    batch
+                        .index_axis_mut(Axis(1), channel)
+                        .fill((1.0 - mean) / std);
+                }
+            }
+        }
         let data = batch
             .as_slice_mut()
             .expect("Array4 created by zeros should be contiguous");
@@ -920,5 +1118,58 @@ mod tests {
         assert!(!RecModel::is_punctuation('中'));
         assert!(!RecModel::is_punctuation('文'));
         assert!(!RecModel::is_punctuation(' '));
+    }
+
+    #[test]
+    fn plan_batches_keeps_short_rows_out_of_prose_width() {
+        let rows = [(40.0, false), (4.4, true), (20.0, false), (21.0, false)];
+        let batches = plan_recognition_batches(&rows, 48, 8);
+        // The short row is alone at its own width.
+        let short = batches
+            .iter()
+            .find(|batch| batch.indices == vec![1])
+            .expect("short row has its own batch");
+        assert_eq!(short.max_width, 212);
+        // No batch mixes it with a prose row.
+        for batch in &batches {
+            assert!(!(batch.indices.contains(&1) && batch.indices.len() > 1));
+        }
+        // The prose rows keep their own width class (40 and 21 ratios differ
+        // by more than 2x, so they do not share a canvas either).
+        let prose = batches
+            .iter()
+            .find(|batch| batch.indices.contains(&0))
+            .expect("prose row batched");
+        assert_eq!(prose.indices, vec![0]);
+        assert_eq!(prose.max_width, (48.0f32 * 40.0).ceil() as usize);
+        let ordinary = batches
+            .iter()
+            .find(|batch| batch.indices.contains(&2))
+            .expect("ordinary rows batched");
+        assert_eq!(ordinary.indices, vec![2, 3]);
+        assert_eq!(ordinary.max_width, (48.0f32 * 21.0).ceil() as usize);
+    }
+
+    #[test]
+    fn plan_batches_separates_width_classes() {
+        // 48*8 = 384 and 48*12 = 576 land in different power-of-two buckets;
+        // grouping them would pad the narrow row by more than 2x.
+        let rows = [(8.0, false), (12.0, false), (8.2, false)];
+        let batches = plan_recognition_batches(&rows, 48, 8);
+        assert_eq!(batches.len(), 2);
+        // Input order is preserved inside a bucket.
+        let first = batches.iter().find(|b| b.indices.contains(&0)).unwrap();
+        assert_eq!(first.indices, vec![0, 2]);
+        let second = batches.iter().find(|b| b.indices.contains(&1)).unwrap();
+        assert_eq!(second.indices, vec![1]);
+    }
+
+    #[test]
+    fn plan_batches_respects_batch_size() {
+        let rows = vec![(10.0, false); 10];
+        let batches = plan_recognition_batches(&rows, 48, 4);
+        assert_eq!(batches.len(), 3);
+        assert_eq!(batches[0].indices, vec![0, 1, 2, 3]);
+        assert_eq!(batches[2].indices, vec![8, 9]);
     }
 }

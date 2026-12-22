@@ -28,6 +28,30 @@ pub(crate) const REC_PAD_MIN_H: f32 = 0.0;
 /// Vertical-strip threshold from ppocr: `h / w >= 1.5` is rotated clockwise.
 pub(crate) const VERTICAL_ROTATE_RATIO: f32 = 1.5;
 
+/// Width/height ratio below which a crop is a "short line": a single glyph, a
+/// table dash or a short label rather than prose. At the 48px recognition
+/// height this is ~156px wide, so it covers the narrow table cells that share
+/// a batched page but must not be stretched to the widest row's canvas.
+pub(crate) const SHORT_LINE_MAX_RATIO: f32 = 3.25;
+
+/// Fraction of the crop height kept by the short-line canvas. A det box around
+/// a single thin glyph is much taller than the glyph itself (qppocr's tight
+/// box for a table dash is 53×36; the detector hands us 63×48), so the canvas
+/// tightens vertically to a normal line height instead of keeping the slack.
+pub(crate) const SHORT_LINE_HEIGHT_FRACTION: f32 = 0.75;
+
+/// Width/height ratio of the short-line canvas. It supplies the horizontal
+/// context ppocr's line box normally has: wide enough for the recognizer to
+/// read one glyph as a line, not so wide that the glyph shrinks again.
+pub(crate) const SHORT_LINE_CANVAS_RATIO: f32 = 4.4;
+
+/// Luminance distance from the crop background that marks a pixel as ink.
+const INK_DISTANCE: u8 = 60;
+
+/// Share of the crop that may be ink before short-line normalization gives up.
+/// A crop that is almost entirely ink has no background to pad with.
+const MAX_SHORT_LINE_INK_SHARE: f32 = 0.85;
+
 /// Four-point perspective crop, same semantics as qppocr's `crop_text_box`.
 ///
 /// `pts` are ordered top-left, top-right, bottom-right, bottom-left. The
@@ -150,6 +174,132 @@ pub fn crop_text_box(source: &RgbImage, pts: &[[f32; 2]; 4]) -> RgbImage {
         return rot;
     }
     dst
+}
+
+/// Normalizes a short-line crop into a line-like canvas, or returns `None` when
+/// the crop is already a normal line or has no usable background.
+///
+/// The recognition tensor is a shared, `img_h`-tall canvas whose width is set
+/// by the widest row in the batch. A 60×48 table dash packed into a 1300-wide
+/// canvas is stretched into an unreadable sliver, while the same glyph on its
+/// own reads reliably. qppocr avoids this because its tight crops rarely share
+/// a batch with full-width prose. This function reconstructs that geometry at
+/// the crop level: keep the ink, tighten the height to [`SHORT_LINE_HEIGHT_FRACTION`]
+/// of the crop, and pad horizontally to a line aspect with the crop's own
+/// background colour. The result is then recognized on its own width.
+///
+/// Everything scales with the crop height, so the same rule works at any DPI.
+pub(crate) fn normalize_short_line_crop(crop: &RgbImage, target_height: u32) -> Option<RgbImage> {
+    let (width, height) = (crop.width(), crop.height());
+    if width == 0 || height == 0 || target_height == 0 {
+        return None;
+    }
+    if width as f32 / height as f32 >= SHORT_LINE_MAX_RATIO {
+        return None;
+    }
+
+    let (background, ink) = crop_background_and_ink(crop)?;
+    let (x0, y0, x1, y1) = ink;
+    let ink_width = x1 - x0 + 1;
+    let ink_height = y1 - y0 + 1;
+
+    let canvas_height = ((height as f32 * SHORT_LINE_HEIGHT_FRACTION).round() as u32)
+        .max(ink_height + 2)
+        .min(height);
+    let canvas_width = ((canvas_height as f32 * SHORT_LINE_CANVAS_RATIO).round() as u32)
+        .max(ink_width + 2);
+    if canvas_height == 0 || canvas_width == 0 {
+        return None;
+    }
+    // Nothing to gain when the crop is already the canvas the recognizer wants.
+    if canvas_height == height && canvas_width <= width {
+        return None;
+    }
+
+    // Integer window centred on the ink, in crop coordinates. Outside the crop
+    // is filled with the background colour: the padding replaces page pixels
+    // the det box clipped away.
+    let ink_cx = (x0 as f32 + x1 as f32 + 1.0) / 2.0;
+    let ink_cy = (y0 as f32 + y1 as f32 + 1.0) / 2.0;
+    let left = (ink_cx - canvas_width as f32 / 2.0).round() as i32;
+    let top = (ink_cy - canvas_height as f32 / 2.0).round() as i32;
+
+    let mut out = RgbImage::from_pixel(canvas_width, canvas_height, image::Rgb(background));
+    for y in 0..canvas_height as i32 {
+        let sy = top + y;
+        if sy < 0 || sy >= height as i32 {
+            continue;
+        }
+        for x in 0..canvas_width as i32 {
+            let sx = left + x;
+            if sx < 0 || sx >= width as i32 {
+                continue;
+            }
+            out.put_pixel(x as u32, y as u32, *crop.get_pixel(sx as u32, sy as u32));
+        }
+    }
+    Some(out)
+}
+
+/// Finds the crop's background colour and ink bounding box.
+///
+/// The background is the modal luminance of the crop (documents are mostly
+/// background), which also works for dark scans where the ink is lighter. Ink
+/// is any pixel far enough from that luminance; a crop that is nearly all ink
+/// has no background to pad with and is left alone.
+fn crop_background_and_ink(
+    crop: &RgbImage,
+) -> Option<([u8; 3], (u32, u32, u32, u32))> {
+    let (width, height) = crop.dimensions();
+    let mut histogram = [0u32; 256];
+    for pixel in crop.pixels() {
+        histogram[luminance(pixel.0) as usize] += 1;
+    }
+    let background_luminance = histogram
+        .iter()
+        .enumerate()
+        .max_by_key(|(_, count)| **count)
+        .map(|(value, _)| value as u8)?;
+
+    let mut sums = [0u64; 3];
+    let mut background_pixels = 0u64;
+    let mut ink_pixels = 0u64;
+    let mut ink: Option<(u32, u32, u32, u32)> = None;
+    for (x, y, pixel) in crop.enumerate_pixels() {
+        let value = luminance(pixel.0);
+        let distance = value.abs_diff(background_luminance);
+        if distance <= 8 {
+            for (channel, sum) in sums.iter_mut().enumerate() {
+                *sum += pixel.0[channel] as u64;
+            }
+            background_pixels += 1;
+        } else if distance > INK_DISTANCE {
+            ink_pixels += 1;
+            ink = Some(match ink {
+                Some((x0, y0, x1, y1)) => (x0.min(x), y0.min(y), x1.max(x), y1.max(y)),
+                None => (x, y, x, y),
+            });
+        }
+    }
+
+    let ink = ink?;
+    if ink_pixels as f32 / (width as f32 * height as f32) > MAX_SHORT_LINE_INK_SHARE {
+        return None;
+    }
+    let background = if background_pixels == 0 {
+        [background_luminance; 3]
+    } else {
+        [
+            (sums[0] / background_pixels) as u8,
+            (sums[1] / background_pixels) as u8,
+            (sums[2] / background_pixels) as u8,
+        ]
+    };
+    Some((background, ink))
+}
+
+fn luminance(pixel: [u8; 3]) -> u8 {
+    ((pixel[0] as u32 * 299 + pixel[1] as u32 * 587 + pixel[2] as u32 * 114) / 1000) as u8
 }
 
 /// ppocr's `crop_pads`: a crop close to the recognition height is padded on
@@ -294,6 +444,66 @@ mod tests {
             };
         }
         img
+    }
+
+    #[test]
+    fn short_line_crop_pads_a_dash_into_a_line_canvas() {
+        // Detector box around a table dash: 63x48 white, ink 45x3 in the middle.
+        let mut crop = solid(63, 48, [255, 255, 255]);
+        for y in 25..28 {
+            for x in 10..55 {
+                crop.put_pixel(x, y, Rgb([0, 0, 0]));
+            }
+        }
+        let normalized = normalize_short_line_crop(&crop, REC_HEIGHT).expect("short line");
+        // 0.75 * 48 = 36 high; 4.4 * 36 = 158 wide.
+        assert_eq!((normalized.width(), normalized.height()), (158, 36));
+        // The dash survives 1:1 and sits in the canvas centre.
+        assert_eq!(normalized.get_pixel(79, 18), &Rgb([0, 0, 0]));
+        assert_eq!(normalized.get_pixel(57, 18), &Rgb([0, 0, 0]));
+        assert_eq!(normalized.get_pixel(101, 18), &Rgb([0, 0, 0]));
+        assert_eq!(normalized.get_pixel(56, 18), &Rgb([255, 255, 255]));
+        assert_eq!(normalized.get_pixel(102, 18), &Rgb([255, 255, 255]));
+        // Padding uses the crop background, not a hard-coded white.
+        assert_eq!(normalized.get_pixel(0, 0), &Rgb([255, 255, 255]));
+        assert_eq!(normalized.get_pixel(157, 35), &Rgb([255, 255, 255]));
+    }
+
+    #[test]
+    fn short_line_crop_keeps_dark_scan_background() {
+        let mut crop = solid(60, 48, [12, 12, 12]);
+        for y in 22..26 {
+            for x in 12..48 {
+                crop.put_pixel(x, y, Rgb([240, 240, 240]));
+            }
+        }
+        let normalized = normalize_short_line_crop(&crop, REC_HEIGHT).expect("short line");
+        assert_eq!(normalized.get_pixel(0, 0), &Rgb([12, 12, 12]));
+        assert_eq!(normalized.get_pixel(normalized.width() / 2, 18), &Rgb([240, 240, 240]));
+    }
+
+    #[test]
+    fn short_line_crop_leaves_normal_lines_and_blank_crops_alone() {
+        // A prose-width crop is already line-like.
+        let wide = solid(400, 48, [255, 255, 255]);
+        assert!(normalize_short_line_crop(&wide, REC_HEIGHT).is_none());
+        // No ink: nothing to centre on.
+        let blank = solid(60, 48, [255, 255, 255]);
+        assert!(normalize_short_line_crop(&blank, REC_HEIGHT).is_none());
+    }
+
+    #[test]
+    fn short_line_crop_height_follows_tall_ink() {
+        // Ink taller than the 0.75 line height must not be clipped.
+        let mut crop = solid(60, 48, [255, 255, 255]);
+        for y in 2..46 {
+            for x in 20..28 {
+                crop.put_pixel(x, y, Rgb([0, 0, 0]));
+            }
+        }
+        let normalized = normalize_short_line_crop(&crop, REC_HEIGHT).expect("short line");
+        assert_eq!(normalized.height(), 46);
+        assert!(normalized.width() as f32 / normalized.height() as f32 > 4.0);
     }
 
     #[test]
