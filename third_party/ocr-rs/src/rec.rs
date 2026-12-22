@@ -334,6 +334,21 @@ impl RecModel {
         source: &RgbImage,
         boxes: &[TextBox],
     ) -> OcrResult<Vec<RecognitionResult>> {
+        self.recognize_regions_rgb_padded(source, boxes, None)
+    }
+
+    /// Recognize rows from one shared RGB page.
+    ///
+    /// `fixed_max_width` overrides the padding width normally derived from the
+    /// rows in each chunk. Row-parallel engines pass the width their serial
+    /// batch would have used, so a one-row forward produces the same tensor as
+    /// that row inside the batch.
+    pub(crate) fn recognize_regions_rgb_padded(
+        &self,
+        source: &RgbImage,
+        boxes: &[TextBox],
+        fixed_max_width: Option<usize>,
+    ) -> OcrResult<Vec<RecognitionResult>> {
         if boxes.is_empty() {
             return Ok(Vec::new());
         }
@@ -345,7 +360,8 @@ impl RecModel {
         let _tp = std::time::Instant::now();
         for chunk in boxes.chunks(batch_size) {
             let _t0 = std::time::Instant::now();
-            let batch_input = self.preprocess_regions_batch(source, chunk)?;
+            let batch_input =
+                self.preprocess_regions_batch_padded(source, chunk, fixed_max_width)?;
             let _pre = _t0.elapsed().as_secs_f64() * 1000.0;
             let _t1 = std::time::Instant::now();
             let batch_output = self.engine.run_dynamic(batch_input.view().into_dyn())?;
@@ -403,10 +419,57 @@ impl RecModel {
             .collect()
     }
 
+    /// Padding width the serial recognizer would use for one batch of rows.
+    ///
+    /// Recognition depends on the tensor width: a short row padded to a wider
+    /// sibling can decode differently (a table's `—` cell is the known case).
+    /// Parallel engines ask for this width so they can run one row per forward
+    /// and still match the serial batch byte for byte.
+    pub(crate) fn recognition_pad_width(
+        &self,
+        source: &RgbImage,
+        boxes: &[TextBox],
+    ) -> OcrResult<usize> {
+        if boxes.is_empty() {
+            return Ok((REC_MIN_WIDTH as usize).max(1));
+        }
+        let target_height = self.options.target_height;
+        if target_height == 0 {
+            return Err(OcrError::InvalidParameter(
+                "Recognition target height must be greater than 0".into(),
+            ));
+        }
+        let pad_min_h = crate::crop::REC_PAD_MIN_H;
+        let mut max_ratio = REC_MIN_WIDTH as f32 / target_height as f32;
+        for text_box in boxes {
+            let points = source_points_for_text_box(text_box, source.width(), source.height())
+                .ok_or_else(|| {
+                    OcrError::PreprocessError(format!(
+                        "Failed to render recognition region: {:?}",
+                        text_box.rect
+                    ))
+                })?;
+            let crop = crop_text_box(source, &points);
+            max_ratio = max_ratio.max(batch_ratio(&crop, target_height, pad_min_h));
+        }
+        Ok(((target_height as f32 * max_ratio) as u32)
+            .max(REC_MIN_WIDTH)
+            .max(1) as usize)
+    }
+
     fn preprocess_regions_batch(
         &self,
         source: &RgbImage,
         boxes: &[TextBox],
+    ) -> OcrResult<Array4<f32>> {
+        self.preprocess_regions_batch_padded(source, boxes, None)
+    }
+
+    fn preprocess_regions_batch_padded(
+        &self,
+        source: &RgbImage,
+        boxes: &[TextBox],
+        fixed_max_width: Option<usize>,
     ) -> OcrResult<Array4<f32>> {
         if boxes.is_empty() {
             return Ok(Array4::<f32>::zeros((
@@ -441,13 +504,18 @@ impl RecModel {
         }
 
         let pad_min_h = crate::crop::REC_PAD_MIN_H;
-        let max_ratio = crops
-            .iter()
-            .map(|crop| batch_ratio(crop, target_height, pad_min_h))
-            .fold(REC_MIN_WIDTH as f32 / target_height as f32, f32::max);
-        let max_width = ((target_height as f32 * max_ratio) as u32)
-            .max(REC_MIN_WIDTH)
-            .max(1) as usize;
+        let max_width = match fixed_max_width {
+            Some(width) => width.max(1),
+            None => {
+                let max_ratio = crops
+                    .iter()
+                    .map(|crop| batch_ratio(crop, target_height, pad_min_h))
+                    .fold(REC_MIN_WIDTH as f32 / target_height as f32, f32::max);
+                ((target_height as f32 * max_ratio) as u32)
+                    .max(REC_MIN_WIDTH)
+                    .max(1) as usize
+            }
+        };
         let batch_size = boxes.len();
         let target_height_usize = target_height as usize;
         let sample_size = 3 * target_height_usize * max_width;

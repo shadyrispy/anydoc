@@ -227,7 +227,19 @@ impl crate::ocr::LocalOcr for MnnOcrEngine {
     }
 
     fn supports_page_pipeline(&self) -> bool {
-        self.recognize_pages_stream.is_some() && self.parallel_engines > 1
+        // The MNN bridge exposes a streaming entry point, but it is not a
+        // drop-in replacement for the page-at-a-time path: the stream runs
+        // detection + recognition inside the engine, so it never sees the
+        // page cleaning (`preprocess::clean_for_ocr`) or the per-page line /
+        // table recovery anydoc applies around a normal `recognize_rgb`.
+        // Worse, the vendored ocr-rs falls back to a *serial* per-page loop
+        // for this backend (its orientation model is always built), so there
+        // is no cross-page overlap to gain. Using it only lost the cleaning
+        // and recovery stages — the low-contrast watermark then survived,
+        // lines merged, and a whole PDF variant came back structurally
+        // different from the PNG of the same page. Keep the page-at-a-time
+        // path; row-parallel engines still fan a page's rows out.
+        false
     }
 
     fn recognize_pages_streaming(

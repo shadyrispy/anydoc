@@ -769,6 +769,13 @@ impl PageSource for PdfPageSource<'_> {
             self.plans.get(&number),
             false,
         )?;
+        // The page-at-a-time path cleans the page before recognition
+        // (`recognize_page_upright`). The cross-page pipeline hands pixels to
+        // the engine directly, so clean here too: without it the streaming
+        // pass recognizes the low-contrast watermark and merges/splits lines
+        // differently from every other frontend.
+        let cleaned = crate::ocr::preprocess::clean_for_ocr(width, height, &rgb);
+        let rgb = cleaned.unwrap_or(rgb);
         self.sizes[index] = Some((width, height));
         Ok(PagePixels { width, height, rgb })
     }

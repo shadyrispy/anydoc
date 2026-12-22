@@ -292,12 +292,13 @@ fn create_engine(
     // values validated by the regression run.
     let max_side_len = env_u32("ANYDOC_MNN_MAX_SIDE", 736);
     let box_border = env_u32("ANYDOC_MNN_BOX_BORDER", 0);
-    // Row-parallel engines force one row per forward: batching wide lines is
-    // slower per line and was measured equal-or-worse in accuracy.
     let parallel_engines = parallel_engines.max(0) as usize;
-    let parallel = parallel_engines > 1;
     let batch = env_flag("ANYDOC_MNN_BATCH", true);
-    let enable_batch = !parallel && batch;
+    // Row-parallel recognition keeps the serial recognizer's batching, and the
+    // engine pads each row to the width its serial batch would have used. That
+    // keeps the decoded row identical to a single-engine run; forcing one row
+    // per forward here used to change short rows such as a table's `—` cell.
+    let enable_batch = batch;
     let enable_parallel = env_flag("ANYDOC_MNN_PARALLEL", false);
     let precision_mode = match std::env::var("ANYDOC_MNN_PRECISION").as_deref() {
         Ok("low") => PrecisionMode::Low,
@@ -335,7 +336,7 @@ fn create_engine(
             min_score: 0.0,
             punct_min_score: 0.0,
             enable_batch,
-            batch_size: if parallel || !batch { 1 } else { 8 },
+            batch_size: if batch { 8 } else { 1 },
             ..Default::default()
         },
         // Independent per-row engines (vendored ocr-rs patch). Each owns its

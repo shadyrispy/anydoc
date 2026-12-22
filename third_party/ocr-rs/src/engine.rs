@@ -164,6 +164,35 @@ fn partition_rows_lpt(boxes: &[TextBox], engines: usize) -> Vec<Vec<usize>> {
     chunks
 }
 
+/// Split rows into the same contiguous batches the serial recognizer builds,
+/// then hand whole batches to engines round-robin.
+///
+/// The serial path feeds `batch_size` consecutive rows to one forward and pads
+/// them to the widest row *in that batch*. Recognition output depends on that
+/// padding, so a parallel run only reproduces the serial output byte for byte
+/// when every forward keeps the same padding group. Assigning whole batches
+/// preserves the serial grouping; with `batch_size == 1` any assignment is
+/// equivalent, and the cost-balanced LPT split schedules long rows better.
+fn partition_recognition_rows(
+    boxes: &[TextBox],
+    engines: usize,
+    batch_size: usize,
+) -> Vec<Vec<usize>> {
+    let batch_size = batch_size.max(1);
+    if batch_size == 1 {
+        return partition_rows_lpt(boxes, engines);
+    }
+    let mut chunks: Vec<Vec<usize>> = (0..engines).map(|_| Vec::new()).collect();
+    if engines == 0 {
+        return chunks;
+    }
+    for (batch, rows) in boxes.chunks(batch_size).enumerate() {
+        let start = batch * batch_size;
+        chunks[batch % engines].extend(start..start + rows.len());
+    }
+    chunks
+}
+
 /// Write one engine's results back into the page-wide row slots.
 ///
 /// `indices[i]` is the original row index of `results[i]`, so the final page
@@ -423,7 +452,10 @@ impl OcrEngine {
             let mut per_engine = inference_config.clone();
             per_engine.thread_count = 1;
             let mut per_engine_options = config.rec_options.clone();
-            per_engine_options.batch_size = 1;
+            // Keep the serial recognizer's batch size: the parallel split then
+            // hands each engine whole serial batches, so per-row padding (and
+            // therefore the decoded text) matches a single-engine run exactly.
+            per_engine_options.batch_size = config.rec_options.batch_size.max(1);
             let mut models = Vec::with_capacity(config.parallel_engines);
             for _ in 0..config.parallel_engines {
                 models.push(
@@ -519,7 +551,10 @@ impl OcrEngine {
             let mut per_engine = inference_config;
             per_engine.thread_count = 1;
             let mut per_engine_options = config.rec_options.clone();
-            per_engine_options.batch_size = 1;
+            // Keep the serial recognizer's batch size: the parallel split then
+            // hands each engine whole serial batches, so per-row padding (and
+            // therefore the decoded text) matches a single-engine run exactly.
+            per_engine_options.batch_size = config.rec_options.batch_size.max(1);
             let mut models = Vec::with_capacity(config.parallel_engines);
             for _ in 0..config.parallel_engines {
                 models.push(
@@ -577,7 +612,10 @@ impl OcrEngine {
             let mut per_engine = config.to_inference_config();
             per_engine.thread_count = 1;
             let mut per_engine_options = config.rec_options.clone();
-            per_engine_options.batch_size = 1;
+            // Keep the serial recognizer's batch size: the parallel split then
+            // hands each engine whole serial batches, so per-row padding (and
+            // therefore the decoded text) matches a single-engine run exactly.
+            per_engine_options.batch_size = config.rec_options.batch_size.max(1);
             let mut models = Vec::with_capacity(config.parallel_engines);
             for _ in 0..config.parallel_engines {
                 models.push(
@@ -807,17 +845,38 @@ impl OcrEngine {
         boxes: &[TextBox],
     ) -> OcrResult<Vec<RecognitionResult>> {
         let engines = self.parallel_rec_models.len();
+        // Decode the page once; every engine reads the same RGB buffer.
+        let source = image.to_rgb8();
+        // The serial recognizer pads each batch to its widest row, and that
+        // padding can change the decoded text. Record the width every row
+        // would see in its serial batch, then run rows one per forward with
+        // the same width. Results match the serial path exactly while the
+        // engines still work in parallel.
+        let batch_size = self.config.rec_options.batch_size.max(1);
+        let mut pad_widths = vec![0usize; boxes.len()];
+        if let Some(model) = self.parallel_rec_models.first() {
+            for (batch, batch_boxes) in boxes.chunks(batch_size).enumerate() {
+                let width = model.recognition_pad_width(&source, batch_boxes)?;
+                let start = batch * batch_size;
+                for slot in &mut pad_widths[start..start + batch_boxes.len()] {
+                    *slot = width;
+                }
+            }
+        }
         // Balance independent engines by estimated recognition cost instead of
         // round-robin: pages are dense, so `index % engines` can leave one
         // engine with every long row. The original row index travels with each
         // chunk so results are restored to input order below.
         let assignments = partition_rows_lpt(boxes, engines);
-        let chunks: Vec<Vec<TextBox>> = assignments
+        let chunks: Vec<Vec<(TextBox, usize)>> = assignments
             .iter()
-            .map(|indices| indices.iter().map(|&index| boxes[index].clone()).collect())
+            .map(|indices| {
+                indices
+                    .iter()
+                    .map(|&index| (boxes[index].clone(), pad_widths[index]))
+                    .collect()
+            })
             .collect();
-        // Decode the page once; every engine reads the same RGB buffer.
-        let source = image.to_rgb8();
         let outcomes = std::thread::scope(|scope| {
             let mut handles = Vec::with_capacity(engines);
             for (engine_index, chunk) in chunks.into_iter().enumerate() {
@@ -825,7 +884,17 @@ impl OcrEngine {
                 let source = &source;
                 handles.push((
                     engine_index,
-                    scope.spawn(move || model.recognize_regions_rgb(source, &chunk)),
+                    scope.spawn(move || {
+                        let mut results = Vec::with_capacity(chunk.len());
+                        for (text_box, width) in &chunk {
+                            results.extend(model.recognize_regions_rgb_padded(
+                                source,
+                                std::slice::from_ref(text_box),
+                                Some(*width),
+                            )?);
+                        }
+                        Ok(results)
+                    }),
                 ));
             }
             handles
@@ -1011,7 +1080,11 @@ impl OcrEngine {
                     }
 
                     let source = std::sync::Arc::new(image.to_rgb8());
-                    let assignments = partition_rows_lpt(&boxes, engines);
+                    let assignments = partition_recognition_rows(
+                        &boxes,
+                        engines,
+                        self.config.rec_options.batch_size,
+                    );
                     slots[page] = Some((0..boxes.len()).map(|_| None).collect());
                     for (chunk, indices) in assignments.iter().enumerate() {
                         if indices.is_empty() {
@@ -1665,6 +1738,48 @@ mod tests {
 
     fn row_box(width: u32, height: u32) -> TextBox {
         TextBox::new(Rect::at(0, 0).of_size(width, height), 0.9)
+    }
+
+    #[test]
+    fn serial_batch_partition_never_splits_a_padding_group() {
+        let boxes: Vec<TextBox> = (0..20).map(|_| row_box(20, 10)).collect();
+
+        let chunks = partition_recognition_rows(&boxes, 3, 8);
+
+        let mut seen = vec![false; boxes.len()];
+        for chunk in &chunks {
+            assert!(chunk.windows(2).all(|pair| pair[0] < pair[1]));
+            for &index in chunk {
+                assert!(!seen[index], "row {index} assigned twice");
+                seen[index] = true;
+            }
+        }
+        assert!(seen.iter().all(|&assigned| assigned));
+        // Every serial batch stays on one engine: only then does each forward
+        // pad to the same width as the page-at-a-time recognizer.
+        for start in (0..boxes.len()).step_by(8) {
+            let end = (start + 8).min(boxes.len());
+            let engine = (0..chunks.len())
+                .find(|&engine| chunks[engine].contains(&start))
+                .expect("first row of a batch is assigned");
+            for index in start..end {
+                assert!(
+                    chunks[engine].contains(&index),
+                    "batch at {start} split at row {index}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn serial_batch_partition_of_one_row_is_a_plain_cover() {
+        let boxes: Vec<TextBox> = (0..5).map(|_| row_box(20, 10)).collect();
+
+        let chunks = partition_recognition_rows(&boxes, 2, 1);
+
+        let mut assigned: Vec<usize> = chunks.into_iter().flatten().collect();
+        assigned.sort_unstable();
+        assert_eq!(assigned, (0..5).collect::<Vec<_>>());
     }
 
     fn chunk_load(boxes: &[TextBox], indices: &[usize]) -> f32 {
