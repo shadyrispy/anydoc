@@ -735,7 +735,15 @@ fn page_is_all_edge_band(lines: &[OcrLine], page_height: f32) -> bool {
         }
         non_empty += 1;
         let (_, top, _, bottom) = bbox(line, height);
-        if !crate::layout::furniture::in_edge_band(top / height, bottom / height) {
+        // Purely geometric: would the turn leave every line inside a band?
+        // Whether a banded line is content is decided later by
+        // `furniture::strip`, which applies the same protection as the form
+        // frontend. Keeping this check geometric stops a long banded line
+        // from masking a turn that still empties the page.
+        if !(top / height <= crate::layout::furniture::EDGE_BAND_TOP_PERCENT as f32 / 100.0
+            || bottom / height
+                >= 1.0 - crate::layout::furniture::EDGE_BAND_BOTTOM_PERCENT as f32 / 100.0)
+        {
             return false;
         }
     }

@@ -1,0 +1,17 @@
+anydoc INFO: OCR engine: qppocr 0.5.0/tiny
+anydoc INFO: preprocess: leptonica binarized 2480x3509 page (ink < 140, background 94% midtone 2.0% dark 4.0%)
+anydoc INFO: furniture: stripped 1 line(s) across 1 page(s)
+anydoc INFO: preprocess: leptonica binarized 2480x3509 page (ink < 140, background 94% midtone 1.7% dark 4.1%)
+anydoc INFO: furniture: stripped 1 line(s) across 1 page(s)
+anydoc INFO: preprocess: leptonica binarized 2480x3509 page (ink < 140, background 94% midtone 1.8% dark 4.1%)
+anydoc INFO: furniture: stripped 1 line(s) across 1 page(s)
+anydoc INFO: preprocess: leptonica binarized 3509x2480 page (ink < 140, background 93% midtone 2.1% dark 4.4%)
+anydoc INFO: orientation: page turn Ccw
+anydoc INFO: orientation: vertical page Ccw score 0.994 vs Cw score 0.419
+anydoc INFO: orientation: recognized 3509x2480 page upright as 2480x3509
+anydoc INFO: furniture: stripped 2 line(s) across 1 page(s)
+anydoc INFO: preprocess: leptonica binarized 3509x2480 page (ink < 140, background 93% midtone 3.3% dark 3.5%)
+anydoc INFO: furniture: stripped 2 line(s) across 1 page(s)
+anydoc INFO: preprocess: leptonica binarized 3509x2480 page (ink < 140, background 90% midtone 8.4% dark 1.8%)
+anydoc INFO: table: rebuilt 6x5 grid, 14 row line(s), 8 cell crop(s)
+anydoc INFO: furniture: stripped 1 line(s) across 1 page(s)
