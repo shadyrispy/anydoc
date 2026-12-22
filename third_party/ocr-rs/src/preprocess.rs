@@ -35,6 +35,18 @@ impl NormalizeParams {
         }
     }
 
+    /// qppocr / RapidOCR detection normalization.
+    ///
+    /// Their detector preprocessing is symmetric (`mean = std = 0.5`) rather
+    /// than ImageNet, so an MNN det fed ImageNet statistics sees a shifted
+    /// input. Pixel values map to `[-1, 1]` exactly like the ONNX pipeline.
+    pub fn qppocr_det() -> Self {
+        Self {
+            mean: [0.5, 0.5, 0.5],
+            std: [0.5, 0.5, 0.5],
+        }
+    }
+
     /// Normalization parameters for PaddleOCR recognition model
     pub fn paddle_rec() -> Self {
         Self {
@@ -66,6 +78,45 @@ pub fn resize_to_max_side(img: &DynamicImage, max_side_len: u32) -> OcrResult<Dy
     let new_h = (h as f64 * scale).round() as u32;
 
     fast_resize(img, new_w, new_h)
+}
+
+/// Short side qppocr's detector resize raises to (`limit_side_len` with
+/// `limit_type=min`).
+pub const DET_LIMIT_SIDE_LEN: u32 = 736;
+
+/// qppocr / RapidOCR detection resize.
+///
+/// `limit_type=min` lifts the short side to [`DET_LIMIT_SIDE_LEN`] so small
+/// crops (a table cell, a screenshot strip) reach the detector at a usable
+/// scale, while the long side never exceeds `max_side_len` so a full page is
+/// still bounded. Both dimensions are then rounded to the nearest multiple of
+/// 32, which is what the detector sees in qppocr; `preprocess_for_det`'s
+/// zero-padding is a no-op afterwards. Rounding (not padding) keeps the pixel
+/// grid aligned with the ONNX pipeline and avoids the black border that
+/// interfered with detections next to it.
+pub fn resize_for_det(img: &DynamicImage, max_side_len: u32) -> OcrResult<DynamicImage> {
+    let (w, h) = img.dimensions();
+    if w == 0 || h == 0 || max_side_len == 0 {
+        return Ok(img.clone());
+    }
+    let (short, long) = if w <= h { (w, h) } else { (h, w) };
+    let upscale = (DET_LIMIT_SIDE_LEN as f64 / short as f64).max(1.0);
+    let cap = max_side_len as f64 / long as f64;
+    let scale = upscale.min(cap);
+
+    let new_w = align_to_32((w as f64 * scale).round().max(1.0) as u32);
+    let new_h = align_to_32((h as f64 * scale).round().max(1.0) as u32);
+    if new_w == w && new_h == h {
+        return Ok(img.clone());
+    }
+    fast_resize(img, new_w, new_h)
+}
+
+/// Rounds to the nearest multiple of 32, matching RapidOCR's
+/// `round(size / 32) * 32` (a minimum of 32 keeps the tensor valid).
+#[inline]
+fn align_to_32(size: u32) -> u32 {
+    ((size + 16) / 32 * 32).max(32)
 }
 
 /// Scale image to specified height (for recognition model)
@@ -404,6 +455,54 @@ mod tests {
         assert_eq!(params.std[0], 0.5);
         assert_eq!(params.std[1], 0.5);
         assert_eq!(params.std[2], 0.5);
+    }
+
+    #[test]
+    fn test_resize_for_det_lifts_small_regions_and_aligns_to_32() {
+        // A 496x154 table cell: the short side is lifted until the long side
+        // hits max_side_len, then both dimensions are rounded to 32.
+        let img = DynamicImage::new_rgb8(496, 154);
+        let resized = resize_for_det(&img, 736).unwrap();
+        assert_eq!((resized.width(), resized.height()), (736, 224));
+        assert_eq!(resized.width() % 32, 0);
+        assert_eq!(resized.height() % 32, 0);
+        // No zero-padding is needed after this resize.
+        assert_eq!(get_padded_size(resized.width()), resized.width());
+        assert_eq!(get_padded_size(resized.height()), resized.height());
+    }
+
+    #[test]
+    fn test_resize_for_det_downscales_pages_and_keeps_aspect() {
+        let img = DynamicImage::new_rgb8(2480, 3508);
+        let resized = resize_for_det(&img, 736).unwrap();
+        assert!(resized.width() <= 736 && resized.height() <= 736);
+        assert_eq!(resized.width() % 32, 0);
+        assert_eq!(resized.height() % 32, 0);
+        let source_ratio = 2480.0 / 3508.0;
+        let resized_ratio = resized.width() as f64 / resized.height() as f64;
+        assert!(
+            (source_ratio - resized_ratio).abs() < 0.02,
+            "aspect {source_ratio} -> {resized_ratio}"
+        );
+    }
+
+    #[test]
+    fn test_resize_for_det_upscales_square_small_image() {
+        let img = DynamicImage::new_rgb8(100, 100);
+        let resized = resize_for_det(&img, 960).unwrap();
+        assert_eq!((resized.width(), resized.height()), (736, 736));
+    }
+
+    #[test]
+    fn test_qppocr_det_normalization_maps_pixels_to_unit_range() {
+        let params = NormalizeParams::qppocr_det();
+        assert_eq!(params.mean, [0.5, 0.5, 0.5]);
+        assert_eq!(params.std, [0.5, 0.5, 0.5]);
+        // (0/255 - 0.5) / 0.5 = -1 and (255/255 - 0.5) / 0.5 = 1.
+        let low = (0.0 / 255.0 - params.mean[0]) / params.std[0];
+        let high = (255.0 / 255.0 - params.mean[0]) / params.std[0];
+        assert!((low + 1.0).abs() < 1e-6);
+        assert!((high - 1.0).abs() < 1e-6);
     }
 
     #[test]

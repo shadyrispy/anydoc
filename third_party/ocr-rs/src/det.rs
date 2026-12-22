@@ -15,7 +15,9 @@ use crate::postprocess::{
     extract_boxes_with_unclip_scored, merge_same_line_boxes, sort_boxes_by_reading_order,
     TextBox,
 };
-use crate::preprocess::{preprocess_for_det, resize_to_max_side, NormalizeParams};
+use crate::preprocess::{
+    preprocess_for_det, resize_for_det, resize_to_max_side, NormalizeParams,
+};
 
 /// Detection precision mode
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -162,6 +164,19 @@ impl DetOptions {
 const VERTICAL_PADDING_WIDTH_HEIGHT_RATIO: f64 = 8.0;
 const VERTICAL_PADDING_MIN_HEIGHT: u32 = 30;
 
+/// Switches the detector resize to qppocr's `limit_type=min` + 32 rounding.
+/// Off by default: it changes every det box, so it is validated separately
+/// from the normalization below.
+pub(crate) fn qppocr_det_preprocess() -> bool {
+    std::env::var("ANYDOC_MNN_DET_QPPOCR").is_ok_and(|value| value != "0")
+}
+
+/// Switches detector normalization to qppocr's `mean = std = 0.5`.
+/// `ANYDOC_MNN_DET_NORM=qppocr` enables it; anything else keeps ImageNet.
+pub(crate) fn qppocr_det_normalization() -> bool {
+    std::env::var("ANYDOC_MNN_DET_NORM").is_ok_and(|value| value == "qppocr")
+}
+
 /// Pad extremely wide or short strips top/bottom with black so their aspect
 /// ratio stays within what the detector was trained on. Mirrors qppocr's
 /// `vertical_padding` block: the source is scaled first, then padded, and the
@@ -244,6 +259,19 @@ pub struct DetModel {
     normalize_params: NormalizeParams,
 }
 
+/// Detector normalization for this process.
+///
+/// qppocr feeds `[-1, 1]` (`mean = std = 0.5`); ocr-rs historically used
+/// ImageNet statistics. The switch stays opt-in until the strict matrix shows
+/// the qppocr values are no worse on prose.
+fn default_det_normalize_params() -> NormalizeParams {
+    if qppocr_det_normalization() {
+        NormalizeParams::qppocr_det()
+    } else {
+        NormalizeParams::paddle_det()
+    }
+}
+
 impl DetModel {
     /// Create detector from model file
     ///
@@ -258,7 +286,7 @@ impl DetModel {
         Ok(Self {
             engine,
             options: DetOptions::default(),
-            normalize_params: NormalizeParams::paddle_det(),
+            normalize_params: default_det_normalize_params(),
         })
     }
 
@@ -268,7 +296,7 @@ impl DetModel {
         Ok(Self {
             engine,
             options: DetOptions::default(),
-            normalize_params: NormalizeParams::paddle_det(),
+            normalize_params: default_det_normalize_params(),
         })
     }
 
@@ -427,10 +455,15 @@ impl DetModel {
         Ok(boxes)
     }
 
-    /// Balanced mode detection (multi-scale)
-    /// Scale image to maximum side length limit
+    /// Scale image for detection. qppocr lifts the short side to 736 (capped
+    /// at `max_side_len`) and rounds to 32; the legacy path only downscales
+    /// the long side and lets `preprocess_for_det` zero-pad.
     fn scale_image(&self, image: &DynamicImage) -> OcrResult<DynamicImage> {
-        resize_to_max_side(image, self.options.max_side_len)
+        if qppocr_det_preprocess() {
+            resize_for_det(image, self.options.max_side_len)
+        } else {
+            resize_to_max_side(image, self.options.max_side_len)
+        }
     }
 
     /// Post-process inference output
