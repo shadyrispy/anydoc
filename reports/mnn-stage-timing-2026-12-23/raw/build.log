@@ -6,9 +6,10 @@ warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /usr/lib/gcc/aar
 warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /usr/local/include
 warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /usr/include/aarch64-linux-gnu
 warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /usr/include
-    Finished `release` profile [optimized] target(s) in 0.16s
-==> 构建 anydoc（arch=arm64, commit 8ffb2fe, build id 0.2.15-stage-timing）
-   Compiling anydoc v0.2.14 (/root/anydoc-stage-src)
+   Compiling ocr-rs v2.4.1 (/root/anydoc-stage-src/third_party/ocr-rs)
+   Compiling anydoc-mnn-bridge v0.1.0 (/root/anydoc-stage-src/mnn-bridge)
+    Finished `release` profile [optimized] target(s) in 6.38s
+==> 构建 anydoc（arch=arm64, commit 41b1744, build id 0.2.15-stage-timing）
 warning: variable `start` is assigned to, but never used
   --> src/ocr/table.rs:79:29
    |
@@ -60,7 +61,7 @@ warning: value assigned to `height` is never read
      |         ---------- `height` is overwritten here before the previous value is read
 
 warning: `anydoc` (bin "anydoc") generated 2 warnings
-    Finished `release` profile [optimized] target(s) in 18.79s
+    Finished `release` profile [optimized] target(s) in 0.20s
 ==> 最高 GLIBC 符号版本: 2.28
 ==> 完成
   二进制: /root/engines/engine-0.2.15-stage-timing/bin/anydoc

@@ -1,8 +1,4 @@
-test ocr::pdf_image::tests::full_page_flate_image_is_direct ... ok
-test ocr::pdf_image::tests::page_rotation_falls_back ... ok
-test ocr::pdf_image::tests::paint_after_image_falls_back ... ok
-test ocr::pdf_image::tests::rotated_placement_falls_back ... ok
 test ocr::pdf_image::tests::soft_mask_falls_back ... ok
 
-test result: ok. 551 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.92s
+test result: ok. 551 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.15s
 

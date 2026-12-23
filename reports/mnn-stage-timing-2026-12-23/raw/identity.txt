@@ -1,0 +1,22 @@
+engine=engine-0.2.15-stage-timing (commit 41b1744), baseline=engine-0.2.14-final-v2 (6551708)
+args: --engine mnn --mnn-engines 1 --ocr-tier tiny --ocr-dpi 300 [--timing]
+
+005-multipage.pdf
+  new off  bb4a6ff90c067bbcbeb9847aa30ba5c875302e7eaa089b54a3fda081cb2d6638
+  new on   bb4a6ff90c067bbcbeb9847aa30ba5c875302e7eaa089b54a3fda081cb2d6638
+  base     bb4a6ff90c067bbcbeb9847aa30ba5c875302e7eaa089b54a3fda081cb2d6638
+  timing on vs off: SAME; new off vs base: SAME
+
+page-text.png
+  new off  9e32e2de0d84538b6ba63cf6065f67f27ff5ff9e9dab9da50bfe53e42de0b3de
+  new on   9e32e2de0d84538b6ba63cf6065f67f27ff5ff9e9dab9da50bfe53e42de0b3de
+  base     9e32e2de0d84538b6ba63cf6065f67f27ff5ff9e9dab9da50bfe53e42de0b3de
+  timing on vs off: SAME; new off vs base: SAME
+
+103-nuaa_tupian.pdf: both binaries are run-to-run nondeterministic (pre-existing MNN
+behaviour). Across 8 runs each with identical args:
+  base  6x f0c458738c7ce876770acff84b9dad229739ae156a332ff96cdbc27fa1d012d1, 2x 62c8a661607cd292e1d0ee78397650482f3b83d84ce40269da93dbc7de912aed
+  new   5x f0c458738c7ce876770acff84b9dad229739ae156a332ff96cdbc27fa1d012d1, 3x 62c8a661607cd292e1d0ee78397650482f3b83d84ce40269da93dbc7de912aed
+  No third variant appears. The two variants are identical after removing line breaks and
+  spaces (29448 chars each); only line grouping differs. `--threads 1` does not remove it.
+  For every single run, timing on and timing off produced the same hash.

@@ -1,8 +1,5 @@
-test rec::tests::test_vertical_box_is_cropped_then_rotated_before_packing ... ok
-test preprocess::tests::test_resize_for_det_downscales_pages_and_keeps_aspect ... ok
-test engine::tests::timed_entry_matches_untimed_when_models_are_configured ... ok
 
-test result: ok. 113 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.37s
+test result: ok. 113 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.24s
 
 CPU Group: [ 0  1  2  3  4  5  6  7  8  9 ], 2000000 - 2000000
 The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 0
