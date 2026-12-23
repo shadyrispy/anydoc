@@ -67,6 +67,30 @@ pub trait LocalOcr: Send + Sync {
         Ok((lines, StageTimings::from_engine_wall(millis(started.elapsed()))))
     }
 
+    /// Recognizes a table-cell crop. Backends with a cheaper cell-only path
+    /// override this; the default is the ordinary page path, so backends that
+    /// have no distinction (MNN) are byte-for-byte unchanged.
+    fn recognize_cell_rgb(
+        &self,
+        width: u32,
+        height: u32,
+        rgb: &[u8],
+    ) -> Result<Vec<OcrLine>, OcrError> {
+        self.recognize_rgb(width, height, rgb)
+    }
+
+    /// [`LocalOcr::recognize_cell_rgb`] plus a stage breakdown.
+    fn recognize_cell_rgb_timed(
+        &self,
+        width: u32,
+        height: u32,
+        rgb: &[u8],
+    ) -> Result<(Vec<OcrLine>, StageTimings), OcrError> {
+        let started = Instant::now();
+        let lines = self.recognize_cell_rgb(width, height, rgb)?;
+        Ok((lines, StageTimings::from_engine_wall(millis(started.elapsed()))))
+    }
+
     /// Whether [`Self::recognize_pages_streaming`] can overlap one page's
     /// recognition with the next page's detection on this backend. When this
     /// is false, callers keep the page-at-a-time path.
@@ -99,52 +123,89 @@ pub trait LocalOcr: Send + Sync {
 pub struct QppOcrEngine {
     /// Kept alive for the process lifetime.
     engine: qppocr::Engine,
+    /// Lazily built only when table cells ask for a cheaper detector input.
+    /// `None` means the switch is off or the extra engine failed to load; both
+    /// fall back to `engine`, so recognition output is unchanged.
+    cell_engine: OnceLock<Option<qppocr::Engine>>,
+    /// Inputs needed to build `cell_engine` on first use.
+    tier: Tier,
+    paths: ModelPaths,
+    threads: usize,
     /// `qppocr 0.5.0/<tier>`.
     identity: String,
+}
+
+/// `qppocr` detector sizing knobs, grouped so the main and cell engines share
+/// one construction path.
+#[derive(Clone, Copy)]
+struct DetSizing {
+    det_max_side: i32,
+    max_side_len: i32,
+    det_limit_side_len: i32,
 }
 
 impl QppOcrEngine {
     /// Builds the engine for `tier`; verifies model files exist.
     pub fn new(tier: Tier, paths: &ModelPaths, threads: usize) -> Result<Self, OcrError> {
         let det_side = qppocr_det_side();
-        let builder = || {
-            let builder = qppocr::Engine::builder().tier(qppocr_tier(tier)).threads(threads);
-            match det_side {
-                Some(side) => builder.advanced(move |advanced| {
-                    advanced.det_max_side = side;
-                    advanced.max_side_len = side;
-                    advanced.det_limit_side_len = (side * 4 / 5).max(736);
-                }),
-                None => builder,
-            }
-        };
-        // SHA-256 verification is on by default. qppocr 0.5.0 hashes files only
-        // for `ModelSource::Dir`; this `Bytes` source is accepted unchecked. The
-        // guarded retry stays for a release that starts verifying bytes: copies
-        // of the same upstream files from a NAS share are the mismatch we hit,
-        // so log why and load unchecked instead of refusing to run.
-        let engine = match builder().build_with(model_source(paths)?) {
-            Ok(engine) => engine,
-            Err(qppocr::Error::Model(reason)) if reason.contains("SHA-256") => {
-                log::warn!(
-                    "OCR models for tier {tier} failed the SHA-256 check; loading them \
-                     without verification: {reason}"
-                );
-                builder()
-                    .verify_sha256(false)
-                    .build_with(model_source(paths)?)
-                    .map_err(engine_error)?
-            }
-            Err(error) => return Err(engine_error(error)),
-        };
+        let sizing = det_side.map(|side| DetSizing {
+            det_max_side: side,
+            max_side_len: side,
+            det_limit_side_len: (side * 4 / 5).max(736),
+        });
+        let engine = build_qppocr_engine(tier, paths, threads, sizing)?;
         Ok(Self {
             engine,
+            cell_engine: OnceLock::new(),
+            tier,
+            paths: paths.clone(),
+            threads,
             identity: match det_side {
                 Some(side) => format!("qppocr 0.5.0/{tier} det{side}"),
                 None => format!("qppocr 0.5.0/{tier}"),
             }
             .to_string(),
         })
+    }
+
+    /// Builds the optional cell engine once. Returned `None` means the env
+    /// switch is off or the build failed; callers then use the main engine.
+    fn cell_engine(&self) -> Option<&qppocr::Engine> {
+        self.cell_engine
+            .get_or_init(|| {
+                let side = qppocr_cell_side()?;
+                let sizing = DetSizing {
+                    det_max_side: side,
+                    max_side_len: side,
+                    det_limit_side_len: cell_det_limit(side),
+                };
+                let rss_before = current_rss_bytes();
+                let started = Instant::now();
+                match build_qppocr_engine(self.tier, &self.paths, self.threads, Some(sizing)) {
+                    Ok(engine) => {
+                        let build_ms = millis(started.elapsed());
+                        let extra_rss = match (rss_before, current_rss_bytes()) {
+                            (Some(before), Some(after)) => format!(
+                                "+{} MiB",
+                                after.saturating_sub(before) / (1024 * 1024)
+                            ),
+                            _ => "unknown".to_string(),
+                        };
+                        log::info!(
+                            "table: cell OCR engine ready (side={side} det_limit={} build={build_ms:.1}ms rss={extra_rss})",
+                            sizing.det_limit_side_len
+                        );
+                        Some(engine)
+                    }
+                    Err(error) => {
+                        log::warn!(
+                            "table: cell OCR engine (side={side}) failed to load, using the main engine: {error}"
+                        );
+                        None
+                    }
+                }
+            })
+            .as_ref()
     }
 }
 
@@ -159,6 +220,15 @@ impl LocalOcr for QppOcrEngine {
 
     fn recognize_rgb(&self, width: u32, height: u32, rgb: &[u8]) -> Result<Vec<OcrLine>, OcrError> {
         Ok(self.recognize_rgb_timed(width, height, rgb)?.0)
+    }
+
+    fn recognize_cell_rgb(
+        &self,
+        width: u32,
+        height: u32,
+        rgb: &[u8],
+    ) -> Result<Vec<OcrLine>, OcrError> {
+        Ok(self.recognize_cell_rgb_timed(width, height, rgb)?.0)
     }
 
     fn recognize_timed(
@@ -185,6 +255,85 @@ impl LocalOcr for QppOcrEngine {
         let ocr_ms = millis(started.elapsed());
         Ok((text_lines(lines), StageTimings::from_qppocr(&timings, ocr_ms)))
     }
+
+    fn recognize_cell_rgb_timed(
+        &self,
+        width: u32,
+        height: u32,
+        rgb: &[u8],
+    ) -> Result<(Vec<OcrLine>, StageTimings), OcrError> {
+        let Some(engine) = self.cell_engine() else {
+            return self.recognize_rgb_timed(width, height, rgb);
+        };
+        let started = Instant::now();
+        let image = qppocr::rgb_from_bytes(width, height, rgb.to_vec()).map_err(engine_error)?;
+        let qppocr::OcrResult { lines, timings, .. } = engine.run(&image).map_err(engine_error)?;
+        let ocr_ms = millis(started.elapsed());
+        Ok((text_lines(lines), StageTimings::from_qppocr(&timings, ocr_ms)))
+    }
+}
+
+/// Loads one qppocr engine with an optional detector sizing override.
+///
+/// SHA-256 verification is on by default. qppocr 0.5.0 hashes files only for
+/// `ModelSource::Dir`; this `Bytes` source is accepted unchecked. The guarded
+/// retry stays for a release that starts verifying bytes: copies of the same
+/// upstream files from a NAS share are the mismatch we hit, so log why and load
+/// unchecked instead of refusing to run.
+fn build_qppocr_engine(
+    tier: Tier,
+    paths: &ModelPaths,
+    threads: usize,
+    sizing: Option<DetSizing>,
+) -> Result<qppocr::Engine, OcrError> {
+    let builder = || {
+        let builder = qppocr::Engine::builder().tier(qppocr_tier(tier)).threads(threads);
+        match sizing {
+            Some(sizing) => builder.advanced(move |advanced| {
+                advanced.det_max_side = sizing.det_max_side;
+                advanced.max_side_len = sizing.max_side_len;
+                advanced.det_limit_side_len = sizing.det_limit_side_len;
+            }),
+            None => builder,
+        }
+    };
+    match builder().build_with(model_source(paths)?) {
+        Ok(engine) => Ok(engine),
+        Err(qppocr::Error::Model(reason)) if reason.contains("SHA-256") => {
+            log::warn!(
+                "OCR models for tier {tier} failed the SHA-256 check; loading them \
+                 without verification: {reason}"
+            );
+            builder().verify_sha256(false).build_with(model_source(paths)?).map_err(engine_error)
+        }
+        Err(error) => Err(engine_error(error)),
+    }
+}
+
+/// Parses `ANYDOC_QPPOCR_CELL_SIDE`. Unset, empty, zero, negative, or
+/// non-numeric all disable the cell engine.
+fn parse_cell_side(raw: Option<&str>) -> Option<i32> {
+    raw?.trim().parse::<i32>().ok().filter(|side| *side > 0)
+}
+
+fn qppocr_cell_side() -> Option<i32> {
+    parse_cell_side(std::env::var("ANYDOC_QPPOCR_CELL_SIDE").ok().as_deref())
+}
+
+/// Detector short-side target for a cell engine. Keeping it at 4/5 of the long
+/// side cap keeps typical cells from being blown up as hard as the 736 default,
+/// while the floor stops a tiny value from asking the detector for a 0-pixel
+/// input.
+fn cell_det_limit(side: i32) -> i32 {
+    (side * 4 / 5).max(64)
+}
+
+/// Resident set size in bytes (`VmRSS`), Linux only.
+fn current_rss_bytes() -> Option<u64> {
+    let status = std::fs::read_to_string("/proc/self/status").ok()?;
+    let line = status.lines().find(|line| line.starts_with("VmRSS:"))?;
+    let kib = line.split_whitespace().nth(1)?.parse::<u64>().ok()?;
+    Some(kib * 1024)
 }
 
 /// Key for the process-wide engine cache: backend, tier, model directory,
@@ -459,5 +608,58 @@ mod tests {
     #[test]
     fn engines_without_a_pipeline_keep_the_serial_contract() {
         assert!(!FakeOcr::new(vec![]).supports_page_pipeline());
+    }
+
+    #[test]
+    fn cell_side_parsing_only_accepts_positive_values() {
+        assert_eq!(parse_cell_side(None), None);
+        assert_eq!(parse_cell_side(Some("")), None);
+        assert_eq!(parse_cell_side(Some("   ")), None);
+        assert_eq!(parse_cell_side(Some("0")), None);
+        assert_eq!(parse_cell_side(Some("-320")), None);
+        assert_eq!(parse_cell_side(Some("abc")), None);
+        assert_eq!(parse_cell_side(Some("320")), Some(320));
+        assert_eq!(parse_cell_side(Some(" 640 ")), Some(640));
+    }
+
+    #[test]
+    fn cell_det_limit_keeps_the_short_side_below_the_cap() {
+        assert_eq!(cell_det_limit(960), 768);
+        assert_eq!(cell_det_limit(736), 588);
+        assert_eq!(cell_det_limit(320), 256);
+        assert_eq!(cell_det_limit(40), 64);
+    }
+
+    /// Only overrides `recognize_rgb`, so the cell default must reach it.
+    struct CellSpy {
+        rgb_calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl LocalOcr for CellSpy {
+        fn model(&self) -> &str {
+            "spy"
+        }
+
+        fn recognize(&self, _image_bytes: &[u8]) -> Result<Vec<OcrLine>, OcrError> {
+            unreachable!("cell path must not decode encoded images")
+        }
+
+        fn recognize_rgb(
+            &self,
+            _width: u32,
+            _height: u32,
+            _rgb: &[u8],
+        ) -> Result<Vec<OcrLine>, OcrError> {
+            self.rgb_calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Ok(vec![line("rgb")])
+        }
+    }
+
+    #[test]
+    fn default_cell_path_forwards_to_recognize_rgb() {
+        let engine = CellSpy { rgb_calls: std::sync::atomic::AtomicUsize::new(0) };
+        let lines = engine.recognize_cell_rgb(4, 4, &[255, 255, 255]).unwrap();
+        assert_eq!(lines[0].text, "rgb");
+        assert_eq!(engine.rgb_calls.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
 }

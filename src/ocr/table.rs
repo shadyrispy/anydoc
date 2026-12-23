@@ -68,6 +68,46 @@ fn skip_second_inset(
     index == 0 && found_text && skip_conf.is_some_and(|minimum| confidence >= minimum)
 }
 
+/// `ANYDOC_CELL_TIMING_SAMPLE=N` logs det/rec splits for the first `N` cell
+/// recognition calls in the process. Off by default; it only changes logging.
+fn cell_timing_sample_budget() -> usize {
+    static BUDGET: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
+    *BUDGET.get_or_init(|| {
+        std::env::var("ANYDOC_CELL_TIMING_SAMPLE")
+            .ok()
+            .and_then(|raw| raw.trim().parse::<usize>().ok())
+            .filter(|count| *count > 0)
+            .unwrap_or(0)
+    })
+}
+
+/// Consumes one sample slot; true while the process-wide budget lasts.
+fn take_cell_timing_sample() -> bool {
+    let budget = cell_timing_sample_budget();
+    if budget == 0 {
+        return false;
+    }
+    static LEFT: std::sync::OnceLock<std::sync::atomic::AtomicUsize> = std::sync::OnceLock::new();
+    let left = LEFT.get_or_init(|| std::sync::atomic::AtomicUsize::new(budget));
+    loop {
+        let current = left.load(std::sync::atomic::Ordering::Relaxed);
+        if current == 0 {
+            return false;
+        }
+        if left
+            .compare_exchange_weak(
+                current,
+                current - 1,
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+            )
+            .is_ok()
+        {
+            return true;
+        }
+    }
+}
+
 /// Ruling-line positions of a detected table: vertical lines (xs) and
 /// horizontal lines (ys), both ascending in top-left pixel coordinates.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -445,7 +485,20 @@ fn recover_table_rows_impl(
                     };
                     crops += 1;
                     let call = Instant::now();
-                    let recognized = engine.recognize_rgb(cw, ch, &pixels);
+                    let recognized = if take_cell_timing_sample() {
+                        let result = engine.recognize_cell_rgb_timed(cw, ch, &pixels);
+                        if let Ok((_, split)) = &result {
+                            log::info!(
+                                "table: cell sample {cw}x{ch} ocr={:.1}ms det={:?} rec={:?}",
+                                split.ocr_ms,
+                                split.det_ms,
+                                split.rec_ms
+                            );
+                        }
+                        result.map(|(lines, _)| lines)
+                    } else {
+                        engine.recognize_cell_rgb(cw, ch, &pixels)
+                    };
                     timing.ocr_ms += millis(call.elapsed());
                     let Ok(recognized) = recognized else {
                         continue;
@@ -647,5 +700,61 @@ mod tests {
         assert!(!skip_second_inset(0, false, 0.99, Some(0.95)));
         assert!(!skip_second_inset(1, true, 0.99, Some(0.95)));
         assert!(!skip_second_inset(0, true, 0.99, None));
+    }
+
+    /// Table cells must go through the cell hook, never the page hook, so a
+    /// backend can route them to a second engine.
+    struct CellHookOcr {
+        calls: std::sync::atomic::AtomicUsize,
+    }
+
+    impl LocalOcr for CellHookOcr {
+        fn model(&self) -> &str {
+            "cell-hook"
+        }
+
+        fn recognize(&self, _image_bytes: &[u8]) -> Result<Vec<OcrLine>, crate::ocr::OcrError> {
+            unreachable!("table cells use raw RGB")
+        }
+
+        fn recognize_rgb(
+            &self,
+            _width: u32,
+            _height: u32,
+            _rgb: &[u8],
+        ) -> Result<Vec<OcrLine>, crate::ocr::OcrError> {
+            unreachable!("table cells must call recognize_cell_rgb")
+        }
+
+        fn recognize_cell_rgb(
+            &self,
+            _width: u32,
+            _height: u32,
+            _rgb: &[u8],
+        ) -> Result<Vec<OcrLine>, crate::ocr::OcrError> {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            Ok(vec![cell_line("补", 5.0, 5.0)])
+        }
+    }
+
+    #[test]
+    fn table_recovery_calls_the_cell_hook() {
+        let (w, h) = (400usize, 300usize);
+        let mut rgb = blank(w, h);
+        for y in [80usize, 150, 220] {
+            hline(&mut rgb, w, y, 60, 340);
+        }
+        for x in [60usize, 200, 340] {
+            vline(&mut rgb, w, x, 80, 220);
+        }
+        let lines = vec![
+            cell_line("序号", 130.0, 115.0),
+            cell_line("项目", 270.0, 115.0),
+            cell_line("1", 130.0, 185.0),
+        ];
+        let engine = CellHookOcr { calls: std::sync::atomic::AtomicUsize::new(0) };
+        let rows = recover_table_rows(&engine, w as u32, h as u32, &rgb, &lines).expect("rows");
+        assert!(engine.calls.load(std::sync::atomic::Ordering::Relaxed) > 0);
+        assert_eq!(rows[1].text, "1\u{e000}补");
     }
 }
