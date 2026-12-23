@@ -6,13 +6,13 @@
 
 | 语料 | 300dpi 门禁 | 修复前（69be36f 发布包） | 修复后 | 结果 |
 |---|---:|---:|---:|---|
-| `main/005-multipage.pdf` | ≤1000 ms | 1070 ms | **680 ms** | PASS |
-| `main/103-nuaa_tupian.pdf` | ≤6800 ms | 7480 ms | **5330 ms** | PASS |
+| `main/005-multipage.pdf` | ≤1000 ms | 1070 ms | **670 ms** | PASS |
+| `main/103-nuaa_tupian.pdf` | ≤6800 ms | 7480 ms | **5350 ms** | PASS |
 
 | 语料 | 150dpi 修复前 | 150dpi 修复后 |
 |---|---:|---:|
 | `main/005-multipage.pdf` | 570 ms | **480 ms** |
-| `main/103-nuaa_tupian.pdf` | 5490 ms | **4730 ms** |
+| `main/103-nuaa_tupian.pdf` | 5490 ms | **4760 ms** |
 
 上表均为同一参数、同一容器、连续 3 次测量的中位数。修复后 005/103 在
 300/150dpi 的 Markdown 与 69be36f 发布包逐字节一致。
@@ -72,7 +72,7 @@ producer/consumer：
 ## 速度拆分与风险
 
 - 仅修 bridge 重复裁剪时约 005 0.96s / 103 6.87s；渲染重叠进一步降到
-  0.68s / 5.33s。渲染自身约 1.9s（103），此前完全串行。
+  0.67s / 5.35s。渲染自身约 1.9s（103），此前完全串行。
 - 渲染重叠多用一个工作线程和一页排队缓冲；内存上限约为两页 RGB
   （300dpi A4 约 27 MiB/页），单核时自动回退串行。
 - 观察到一个与本次改动无关的现象：69be36f 发布包自身在 103 上连续运行时
@@ -83,5 +83,5 @@ producer/consumer：
 ## 测试包
 
 - 源码：本工作区本次提交。
-- 容器构建：`/root/bt-pkg-final`，`engine-commit.txt` 的 `source_commit`
-  记录为 `bt-final`（测试构建 id），glibc 上限 2.28。
+- 容器构建：`/root/bt-pkg-release`，`source_commit` 为
+  `59b64ee6b3ad566d8240f795ec20553be026802b`，glibc 上限 2.28。
