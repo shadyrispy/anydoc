@@ -1,0 +1,10 @@
+   --> src/rec.rs:852:27
+    |
+852 |                 crop_pads(*crop, target_height, pad_min_h),
+    |                           ^^^^^ help: try: `crop`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#explicit_auto_deref
+
+warning: `ocr-rs` (lib) generated 11 warnings (run `cargo clippy --fix --lib -p ocr-rs -- ` to apply 7 suggestions)
+warning: `ocr-rs` (lib test) generated 11 warnings (11 duplicates)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 0.61s

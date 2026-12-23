@@ -1,0 +1,8 @@
+     Running unittests src/lib.rs (/root/cargo-target/stage-tests/debug/build/anydoc-mnn-bridge/7d42ee2260158242/out/anydoc_mnn-7d42ee2260158242)
+
+running 2 tests
+test tests::stream_timings_are_per_page ... ok
+test tests::timings_keep_the_existing_envelope_fields ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

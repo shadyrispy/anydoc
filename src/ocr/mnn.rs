@@ -16,12 +16,14 @@
 use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Instant;
 
 use libloading::Library;
 use serde::Deserialize;
 
 use crate::ocr::engine::{PagePixels, PageSource};
 use crate::ocr::models::{MnnModelPaths, Tier};
+use crate::ocr::timing::{StageTimings, millis};
 use crate::ocr::{LocalOcr, OcrError, OcrLine};
 
 type CreateFn = unsafe extern "C" fn(
@@ -183,6 +185,15 @@ impl MnnOcrEngine {
         parse_envelope(&self.call_json(call)?)
     }
 
+    /// Runs one bridge call and returns its lines plus the optional stage
+    /// split. Bridges built before the `timings` field return `None`.
+    fn run_timed(
+        &self,
+        call: impl FnOnce(*mut c_void) -> *mut c_char,
+    ) -> Result<(Vec<OcrLine>, Option<BridgeTimings>), OcrError> {
+        parse_envelope_timed(&self.call_json(call)?)
+    }
+
     /// Runs one bridge call and returns its JSON string.
     fn call_json(&self, call: impl FnOnce(*mut c_void) -> *mut c_char) -> Result<String, OcrError> {
         let guard = self.engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -224,6 +235,30 @@ impl crate::ocr::LocalOcr for MnnOcrEngine {
         self.run(|engine| unsafe {
             (self.recognize_rgb)(engine, width, height, rgb.as_ptr(), rgb.len())
         })
+    }
+
+    fn recognize_timed(
+        &self,
+        image_bytes: &[u8],
+    ) -> Result<(Vec<OcrLine>, StageTimings), OcrError> {
+        let started = Instant::now();
+        let (lines, timings) = self.run_timed(|engine| unsafe {
+            (self.recognize_encoded)(engine, image_bytes.as_ptr(), image_bytes.len())
+        })?;
+        Ok((lines, mnn_stage_timings(timings, millis(started.elapsed()))))
+    }
+
+    fn recognize_rgb_timed(
+        &self,
+        width: u32,
+        height: u32,
+        rgb: &[u8],
+    ) -> Result<(Vec<OcrLine>, StageTimings), OcrError> {
+        let started = Instant::now();
+        let (lines, timings) = self.run_timed(|engine| unsafe {
+            (self.recognize_rgb)(engine, width, height, rgb.as_ptr(), rgb.len())
+        })?;
+        Ok((lines, mnn_stage_timings(timings, millis(started.elapsed()))))
     }
 
     fn supports_page_pipeline(&self) -> bool {
@@ -412,6 +447,18 @@ struct Envelope {
     error: Option<String>,
     #[serde(default)]
     lines: Vec<BridgeLine>,
+    #[serde(default)]
+    timings: Option<BridgeTimings>,
+}
+
+/// Stage split reported by the bridge, in milliseconds.
+#[derive(Deserialize)]
+struct BridgeTimings {
+    preprocess: f64,
+    det: f64,
+    rec: f64,
+    #[allow(dead_code)]
+    ocr: f64,
 }
 
 #[derive(Deserialize)]
@@ -423,6 +470,10 @@ struct BridgeLine {
 
 /// Parses one bridge response into the crate's line type.
 fn parse_envelope(json: &str) -> Result<Vec<OcrLine>, OcrError> {
+    Ok(parse_envelope_timed(json)?.0)
+}
+
+fn parse_envelope_timed(json: &str) -> Result<(Vec<OcrLine>, Option<BridgeTimings>), OcrError> {
     let envelope: Envelope = serde_json::from_str(json)
         .map_err(|error| OcrError::Engine(format!("decoding MNN bridge response: {error}")))?;
     if !envelope.ok {
@@ -430,7 +481,20 @@ fn parse_envelope(json: &str) -> Result<Vec<OcrLine>, OcrError> {
             envelope.error.unwrap_or_else(|| "MNN inference failed".to_string()),
         ));
     }
-    Ok(bridge_lines(envelope.lines))
+    Ok((bridge_lines(envelope.lines), envelope.timings))
+}
+
+/// Keeps an older bridge (no `timings`) on the wall-time-only path.
+fn mnn_stage_timings(timings: Option<BridgeTimings>, ocr_ms: f64) -> StageTimings {
+    match timings {
+        Some(timings) => StageTimings::from_mnn(
+            Some(timings.preprocess),
+            Some(timings.det),
+            Some(timings.rec),
+            ocr_ms,
+        ),
+        None => StageTimings::from_engine_wall(ocr_ms),
+    }
 }
 
 /// Multi-page envelope: one line list per page, in request order.
@@ -498,5 +562,30 @@ mod tests {
     fn surfaces_error_envelope() {
         let error = parse_envelope(r#"{"ok":false,"error":"boom"}"#).unwrap_err();
         assert!(error.to_string().contains("boom"));
+    }
+
+    #[test]
+    fn parses_bridge_stage_timings() {
+        let json = r#"{"ok":true,"lines":[],"timings":
+            {"preprocess":1.5,"det":20.25,"rec":300.0,"ocr":330.5}}"#;
+        let (lines, timings) = parse_envelope_timed(json).unwrap();
+        assert!(lines.is_empty());
+        let timings = timings.expect("timings");
+        assert_eq!(timings.preprocess, 1.5);
+        assert_eq!(timings.det, 20.25);
+        assert_eq!(timings.rec, 300.0);
+        assert_eq!(timings.ocr, 330.5);
+    }
+
+    #[test]
+    fn old_bridge_without_timings_degrades_to_wall_time() {
+        let json = r#"{"ok":true,"lines":[]}"#;
+        let (_, timings) = parse_envelope_timed(json).unwrap();
+        assert!(timings.is_none());
+        let stage = mnn_stage_timings(timings, 88.5);
+        assert_eq!(stage.preprocess_ms, None);
+        assert_eq!(stage.det_ms, None);
+        assert_eq!(stage.rec_ms, None);
+        assert_eq!(stage.ocr_ms, 88.5);
     }
 }

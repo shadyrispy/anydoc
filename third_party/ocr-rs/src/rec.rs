@@ -6,6 +6,7 @@ use image::{DynamicImage, RgbImage};
 use ndarray::{Array4, ArrayD, ArrayViewD, Axis};
 use rayon::prelude::*;
 use std::{borrow::Cow, path::Path};
+use std::time::Instant;
 
 use crate::crop::{
     batch_ratio, crop_pads, crop_text_box, crop_text_box_dimensions, normalize_short_line_crop,
@@ -62,6 +63,27 @@ pub(crate) struct RecognitionRow {
     pub narrow: bool,
     pub ratio: f32,
     pub max_width: usize,
+}
+
+/// Recognition-side stage split for one call, in milliseconds.
+///
+/// `preprocess_ms` covers the crop plan, per-row crop/resize/normalize and
+/// `pack_crops_batch`; `rec_ms` covers the forward passes and CTC decoding.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct RecTimings {
+    pub preprocess_ms: f64,
+    pub rec_ms: f64,
+}
+
+impl RecTimings {
+    pub(crate) fn add(&mut self, other: Self) {
+        self.preprocess_ms += other.preprocess_ms;
+        self.rec_ms += other.rec_ms;
+    }
+
+    fn elapsed(started: Instant) -> f64 {
+        started.elapsed().as_secs_f64() * 1000.0
+    }
 }
 
 /// A page's rows and the recognition batches they form.
@@ -396,27 +418,37 @@ impl RecModel {
         Ok(results)
     }
 
-    pub(crate) fn recognize_regions(
+    /// Recognize text boxes with the crop/pack and inference/decode split for
+    /// the caller's timing envelope.
+    pub(crate) fn recognize_regions_timed(
         &self,
         image: &DynamicImage,
         boxes: &[TextBox],
-    ) -> OcrResult<Vec<RecognitionResult>> {
+    ) -> OcrResult<(Vec<RecognitionResult>, RecTimings)> {
         if boxes.is_empty() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), RecTimings::default()));
         }
 
+        let started = Instant::now();
         let source = image.to_rgb8();
-        self.recognize_regions_rgb(&source, boxes)
+        let convert_ms = RecTimings::elapsed(started);
+        let (results, mut timings) = self.recognize_regions_rgb_bucketed(&source, boxes)?;
+        timings.preprocess_ms += convert_ms;
+        Ok((results, timings))
     }
 
     /// Same as [`Self::recognize_regions`] but reuses an already-decoded RGB
     /// page. Parallel engines share one buffer instead of converting (and thus
     /// copying) the full page once per engine.
-    pub(crate) fn recognize_regions_rgb(
+    /// Recognize boxes from an already-decoded RGB page, plus the stage split.
+    pub(crate) fn recognize_regions_rgb_timed(
         &self,
         source: &RgbImage,
         boxes: &[TextBox],
-    ) -> OcrResult<Vec<RecognitionResult>> {
+    ) -> OcrResult<(Vec<RecognitionResult>, RecTimings)> {
+        if boxes.is_empty() {
+            return Ok((Vec::new(), RecTimings::default()));
+        }
         self.recognize_regions_rgb_bucketed(source, boxes)
     }
 
@@ -430,22 +462,30 @@ impl RecModel {
         &self,
         source: &RgbImage,
         boxes: &[TextBox],
-    ) -> OcrResult<Vec<RecognitionResult>> {
+    ) -> OcrResult<(Vec<RecognitionResult>, RecTimings)> {
+        let plan_started = Instant::now();
         let plan = self.recognition_plan(source, boxes)?;
+        let mut timings = RecTimings {
+            preprocess_ms: RecTimings::elapsed(plan_started),
+            rec_ms: 0.0,
+        };
         let batch_count = plan.batches.len();
         let mut results: Vec<Option<RecognitionResult>> =
             (0..boxes.len()).map(|_| None).collect();
         let _prof = std::env::var("OCR_RS_PROFILE").is_ok();
         let _tp = std::time::Instant::now();
         for batch in plan.batches {
+            let crops_started = Instant::now();
             let mut crops = Vec::with_capacity(batch.indices.len());
             for &index in &batch.indices {
                 crops.push(self.plan_row_crop(source, &boxes[index], &plan.rows[index])?);
             }
+            timings.preprocess_ms += RecTimings::elapsed(crops_started);
             let crops: Vec<&RgbImage> = crops.iter().map(Cow::as_ref).collect();
             let _t0 = std::time::Instant::now();
             let batch_input = self.pack_crops_batch(&crops, Some(batch.max_width))?;
             let _pre = _t0.elapsed().as_secs_f64() * 1000.0;
+            timings.preprocess_ms += _pre;
             let _t1 = std::time::Instant::now();
             let batch_output = self.engine.run_dynamic(batch_input.view().into_dyn())?;
             let _run = _t1.elapsed().as_secs_f64() * 1000.0;
@@ -461,6 +501,7 @@ impl RecModel {
                 let sample_output = batch_output.index_axis(Axis(0), sample).into_dyn();
                 results[index] = Some(self.decode_output_view(sample_output)?);
             }
+            timings.rec_ms += _run + _t2.elapsed().as_secs_f64() * 1000.0;
             if _prof {
                 eprintln!(
                     "PROFILE rec batch={:?} rows={} pre={:.2} run={:.2} decode={:.2}",
@@ -480,7 +521,7 @@ impl RecModel {
                 _tp.elapsed().as_secs_f64() * 1000.0
             );
         }
-        results
+        let results = results
             .into_iter()
             .map(|result| {
                 result.ok_or_else(|| {
@@ -489,28 +530,46 @@ impl RecModel {
                     )
                 })
             })
-            .collect()
+            .collect::<OcrResult<Vec<_>>>()?;
+        Ok((results, timings))
     }
 
-    pub(crate) fn recognize_regions_exact_parallel(
+    pub(crate) fn recognize_regions_exact_parallel_timed(
         &self,
         image: &DynamicImage,
         boxes: &[TextBox],
-    ) -> OcrResult<Vec<RecognitionResult>> {
+    ) -> OcrResult<(Vec<RecognitionResult>, RecTimings)> {
         if boxes.is_empty() {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), RecTimings::default()));
         }
 
+        let convert_started = Instant::now();
         let source = image.to_rgb8();
-        boxes
+        let convert_ms = RecTimings::elapsed(convert_started);
+        let rows = boxes
             .par_iter()
-            .map(|text_box| {
+            .map(|text_box| -> OcrResult<(RecognitionResult, RecTimings)> {
+                let pre_started = Instant::now();
                 let input =
                     self.preprocess_regions_batch(&source, std::slice::from_ref(text_box))?;
+                let preprocess_ms = RecTimings::elapsed(pre_started);
+                let rec_started = Instant::now();
                 let output = self.engine.run_dynamic(input.view().into_dyn())?;
-                self.decode_output_view(output.view())
+                let result = self.decode_output_view(output.view())?;
+                let rec_ms = RecTimings::elapsed(rec_started);
+                Ok((result, RecTimings { preprocess_ms, rec_ms }))
             })
-            .collect()
+            .collect::<OcrResult<Vec<_>>>()?;
+        let mut timings = RecTimings {
+            preprocess_ms: convert_ms,
+            rec_ms: 0.0,
+        };
+        let mut results = Vec::with_capacity(rows.len());
+        for (result, row_timing) in rows {
+            results.push(result);
+            timings.add(row_timing);
+        }
+        Ok((results, timings))
     }
 
     /// Crops one det box for recognition and normalizes its canvas.
@@ -635,14 +694,18 @@ impl RecModel {
         boxes: &[TextBox],
         rows: &[RecognitionRow],
         indices: &[usize],
-    ) -> OcrResult<Vec<RecognitionResult>> {
+    ) -> OcrResult<(Vec<RecognitionResult>, RecTimings)> {
         let mut results = Vec::with_capacity(indices.len());
+        let mut timings = RecTimings::default();
         let _prof = std::env::var("OCR_RS_PROFILE").is_ok();
         for &index in indices {
+            let crop_started = Instant::now();
             let crop = self.plan_row_crop(source, &boxes[index], &rows[index])?;
+            timings.preprocess_ms += RecTimings::elapsed(crop_started);
             let _t0 = std::time::Instant::now();
             let input = self.pack_crops_batch(&[crop.as_ref()], Some(rows[index].max_width))?;
             let _pre = _t0.elapsed().as_secs_f64() * 1000.0;
+            timings.preprocess_ms += _pre;
             let _t1 = std::time::Instant::now();
             let output = self.engine.run_dynamic(input.view().into_dyn())?;
             let _run = _t1.elapsed().as_secs_f64() * 1000.0;
@@ -656,6 +719,7 @@ impl RecModel {
             let _t2 = std::time::Instant::now();
             let sample_output = output.index_axis(Axis(0), 0).into_dyn();
             results.push(self.decode_output_view(sample_output)?);
+            timings.rec_ms += _run + _t2.elapsed().as_secs_f64() * 1000.0;
             if _prof {
                 eprintln!(
                     "PROFILE rec batch={:?} pre={:.2} run={:.2} decode={:.2}",
@@ -666,7 +730,7 @@ impl RecModel {
                 );
             }
         }
-        Ok(results)
+        Ok((results, timings))
     }
 
     fn preprocess_regions_batch(

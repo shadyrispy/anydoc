@@ -127,7 +127,7 @@ pub mod rec;
 pub use det::{DetModel, DetOptions, DetPrecisionMode};
 pub use engine::{
     ocr_file, DetOnlyEngine, OcrEngine, OcrEngineBuilder, OcrEngineConfig, OcrResult_,
-    RecOnlyEngine, RecognizeOptions, RotatedTextMode,
+    RecOnlyEngine, RecognizeOptions, RotatedTextMode, Timings,
 };
 pub use error::{OcrError, OcrResult};
 pub use mnn::{Backend, InferenceConfig, InferenceEngine, PrecisionMode};

@@ -1,0 +1,33 @@
+anydoc INFO: OCR engine: qppocr 0.5.0/tiny
+anydoc INFO: PDF page 1: render (low effective dpi)
+anydoc INFO: PDF page 2: render (low effective dpi)
+anydoc INFO: PDF page 3: render (low effective dpi)
+anydoc INFO: PDF page 4: render (low effective dpi)
+anydoc INFO: PDF page 5: render (low effective dpi)
+anydoc INFO: PDF page 6: render (low effective dpi)
+anydoc INFO: PDF page 7: render (low effective dpi)
+anydoc INFO: PDF page 8: render (low effective dpi)
+anydoc INFO: PDF page 1: render 44.003 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 1: preprocess=8.68ms det=35.75ms rec=31.68ms post=0.00ms ocr=77.39ms total=77.39ms wall=78.46ms
+anydoc INFO: PDF page 2: render 42.357 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.12%)
+anydoc INFO: OCR timing page 2: preprocess=9.71ms det=31.45ms rec=33.13ms post=0.00ms ocr=75.05ms total=75.05ms wall=75.78ms
+anydoc INFO: PDF page 3: render 42.38 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 3: preprocess=8.05ms det=26.99ms rec=31.70ms post=0.00ms ocr=67.45ms total=67.45ms wall=68.16ms
+anydoc INFO: PDF page 4: render 41.801 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 4: preprocess=7.98ms det=27.28ms rec=31.17ms post=0.00ms ocr=67.16ms total=67.16ms wall=67.88ms
+anydoc INFO: PDF page 5: render 41.799 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 5: preprocess=8.31ms det=27.44ms rec=30.35ms post=0.00ms ocr=66.77ms total=66.77ms wall=67.47ms
+anydoc INFO: PDF page 6: render 41.731 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 6: preprocess=7.97ms det=27.01ms rec=30.81ms post=0.00ms ocr=66.54ms total=66.54ms wall=67.25ms
+anydoc INFO: PDF page 7: render 42.181 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 7: preprocess=8.17ms det=26.68ms rec=31.33ms post=0.00ms ocr=66.90ms total=66.90ms wall=67.61ms
+anydoc INFO: PDF page 8: render 41.534 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 8: preprocess=7.95ms det=28.01ms rec=32.81ms post=0.00ms ocr=69.47ms total=69.47ms wall=70.18ms

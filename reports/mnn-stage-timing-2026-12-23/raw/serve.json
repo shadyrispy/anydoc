@@ -1,0 +1,106 @@
+{
+  "mnn": {
+    "hello": {
+      "build": "0.2.15-stage-timing",
+      "capabilities": [
+        "raw_rgb",
+        "concurrent",
+        "ocr_page",
+        "markdown",
+        "timings"
+      ],
+      "code": 0,
+      "elapsed_ms": 0,
+      "engine": "anydoc",
+      "features": [
+        "raw_rgb",
+        "concurrent",
+        "ocr_page",
+        "markdown",
+        "timings"
+      ],
+      "id": "h1",
+      "max_frame_bytes": 134217728,
+      "max_inflight": 4,
+      "memory_bytes": 268435456,
+      "ocr_engine": "mnn",
+      "ok": true,
+      "pixfmt": [
+        "rgb8",
+        "rgb24"
+      ],
+      "protocol": 2,
+      "threads": 10
+    },
+    "page": {
+      "id": "p1",
+      "ok": true,
+      "code": 0,
+      "text": "IP:1I\n[P:1\nP1-L01 the quiok brown fox 0123456769\nP1-L02 the quick brown fox 0123456789\nP1-L03 the qukck brown fox 0123456759\nP1-L04 he qukk browm fox 0123450769\nP1-L.06 the quik browm fox 0123458789\nP1-L.06 the quick brown fox 0123456769\nP1-L07 the quik brown fox 0123456789\nP1-L08 the quick brown fox 0123456789\nP1\u00b7L09 the quck brown fox 0123456769\nP1-L10 te quk browm fox 0123450789\nL:1\nIR\nP1-L11 the quick browm fox 0123458789\nP1-L.12 the quick brown fox 0123456769\nP1-L13 the quick brown fox 0123456789\nP1-L14 the quick brown fox 0123456789\n[[END:1]\nquick brown fax 0123456789\nquiok brown fax0123456789\nquick brown fax0123456789\nquick brown fox 0123456789\nquick brown fax 0123456789\nquick btrown fox 0123456780\nquick btrown fax 0123456780\nquick trcwn fax 0129456780\nquick trcwn fax 0129456780\n",
+      "elapsed_ms": 133,
+      "load_ms": 2,
+      "engine": "mnn ocr-rs 2.4.1/tiny",
+      "threads": 10,
+      "timings_ms": {
+        "preprocess": 5.092,
+        "det": 22.172,
+        "rec": 99.766,
+        "post": 1.464,
+        "ocr": 129.055,
+        "total": 130.519
+      }
+    }
+  },
+  "qppocr": {
+    "hello": {
+      "build": "0.2.15-stage-timing",
+      "capabilities": [
+        "raw_rgb",
+        "concurrent",
+        "ocr_page",
+        "markdown",
+        "timings"
+      ],
+      "code": 0,
+      "elapsed_ms": 0,
+      "engine": "anydoc",
+      "features": [
+        "raw_rgb",
+        "concurrent",
+        "ocr_page",
+        "markdown",
+        "timings"
+      ],
+      "id": "h1",
+      "max_frame_bytes": 134217728,
+      "max_inflight": 4,
+      "memory_bytes": 268435456,
+      "ocr_engine": "qppocr",
+      "ok": true,
+      "pixfmt": [
+        "rgb8",
+        "rgb24"
+      ],
+      "protocol": 2,
+      "threads": 10
+    },
+    "page": {
+      "id": "p1",
+      "ok": true,
+      "code": 0,
+      "text": "IP:1]\n[P:1]\nP1-L01 the quick brown fox 0123456789\nPs-L02 the quick brown fox 0123456789\nP1\u00b7L03 the qukck brown fox 0123456789\nP1-L04 he quik browm fox 0123450789\nP1-06 he quik browm fox 0123458789\nP1-L.08 the quick brown fox 0123456789\nP1-L07 the quick brown fox 0123456789\nP1-L08 the quick brown fox 0123456789\nP1\u00b7L09 the qukck brown fox 0123456789\nP1-L10 he quk brown fox 0123456789\nL:11\nIR\nP1-L.11 he quik bromm fox 0123458789\nP1-L.12 the quick brown fox 0123456780\nP1-L13 the quick brown fox 0123456789\nP1-L14 the quick brown fox 0123456789\n[[END:1]]\nquick brown fox 0123456789\nquick brown fox 0123456789\nquick brown fax 0123456789\nquick brown fax 0123456789\nquick brown fax 0123456780\nquick brown fox 0123456780\nquick trown fax 0123456780\nquick brown fax 0123456780\nquick trown fax 0123456780\n",
+      "elapsed_ms": 75,
+      "load_ms": 5,
+      "engine": "qppocr 0.5.0/tiny",
+      "threads": 10,
+      "timings_ms": {
+        "preprocess": 1.114,
+        "det": 22.714,
+        "rec": 44.488,
+        "post": 0.375,
+        "ocr": 69.394,
+        "total": 69.769
+      }
+    }
+  }
+}

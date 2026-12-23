@@ -748,13 +748,30 @@ fn recognize_scanned_pages(
         let (width, height, rgb, embedded) =
             page_pixels(document, config, number, direct, plans.get(&number), options.timing)?;
         let page_started = std::time::Instant::now();
-        let (width, height, lines) = if embedded {
-            crate::ocr::recognize_page_upright(engine, width, height, &rgb)?
+        let (width, height, lines, timings) = if options.timing {
+            let (width, height, lines, timings) = if embedded {
+                crate::ocr::recognize_page_upright_timed(engine, width, height, &rgb)?
+            } else {
+                crate::ocr::recognize_page_upright_rendered_timed(engine, width, height, &rgb)?
+            };
+            (width, height, lines, Some(timings))
+        } else if embedded {
+            let (width, height, lines) =
+                crate::ocr::recognize_page_upright(engine, width, height, &rgb)?;
+            (width, height, lines, None)
         } else {
-            crate::ocr::recognize_page_upright_rendered(engine, width, height, &rgb)?
+            let (width, height, lines) =
+                crate::ocr::recognize_page_upright_rendered(engine, width, height, &rgb)?;
+            (width, height, lines, None)
         };
         if options.timing {
-            log::info!("OCR timing page {number}: {} ms", millis(page_started.elapsed()));
+            let wall = millis(page_started.elapsed());
+            match timings {
+                Some(timings) => {
+                    log::info!("OCR timing page {number}: {} wall={wall:.2}ms", timings.describe())
+                }
+                None => log::info!("OCR timing page {number}: {wall:.2}ms"),
+            }
         }
         store_recognized_page(pages, boxes, number, width, height, lines, options.min_confidence);
     }

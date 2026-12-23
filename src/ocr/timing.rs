@@ -69,6 +69,24 @@ impl StageTimings {
         }
     }
 
+    /// Breakdown for the MNN bridge, whose stage split is optional so that an
+    /// older `libanydoc_mnn.so` without timings keeps working.
+    pub fn from_mnn(
+        preprocess_ms: Option<f64>,
+        det_ms: Option<f64>,
+        rec_ms: Option<f64>,
+        ocr_ms: f64,
+    ) -> Self {
+        Self {
+            preprocess_ms: preprocess_ms.map(round),
+            det_ms: det_ms.map(round),
+            rec_ms: rec_ms.map(round),
+            post_ms: 0.0,
+            ocr_ms: round(ocr_ms),
+            total_ms: round(ocr_ms),
+        }
+    }
+
     /// Records caller-side `post` work and recomputes the total.
     pub fn with_post(mut self, post_ms: f64) -> Self {
         self.post_ms = round(post_ms.max(0.0));
@@ -184,6 +202,26 @@ mod tests {
         assert_eq!(timings.post_ms, 2.5);
         assert_eq!(timings.total_ms, 133.5);
         assert_eq!(timings.preprocess_ms, Some(9.0));
+    }
+
+    #[test]
+    fn mnn_stages_are_preserved_and_ocr_is_the_wall_time() {
+        let timings = StageTimings::from_mnn(Some(12.3456), Some(78.9), Some(201.0), 300.4567);
+        assert_eq!(timings.preprocess_ms, Some(12.346));
+        assert_eq!(timings.det_ms, Some(78.9));
+        assert_eq!(timings.rec_ms, Some(201.0));
+        assert_eq!(timings.post_ms, 0.0);
+        assert_eq!(timings.ocr_ms, 300.457);
+        assert_eq!(timings.total_ms, 300.457);
+    }
+
+    #[test]
+    fn mnn_without_stages_keeps_the_wall_time_only() {
+        let timings = StageTimings::from_mnn(None, None, None, 42.0);
+        assert_eq!(timings.preprocess_ms, None);
+        assert_eq!(timings.det_ms, None);
+        assert_eq!(timings.rec_ms, None);
+        assert_eq!(timings.ocr_ms, 42.0);
     }
 
     #[test]

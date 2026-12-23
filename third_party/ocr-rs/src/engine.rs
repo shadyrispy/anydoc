@@ -13,10 +13,39 @@ use crate::error::{OcrError, OcrResult};
 use crate::mnn::{Backend, InferenceConfig, PrecisionMode};
 use crate::ori::{OriModel, OriOptions};
 use crate::postprocess::{compute_iou, TextBox};
-use crate::rec::{RecModel, RecOptions, RecognitionResult};
+use crate::rec::{RecModel, RecOptions, RecTimings, RecognitionResult};
 
 const PARALLEL_RECOGNITION_MIN_REGIONS: usize = 5;
 const ROTATED_RESULT_IOU_THRESHOLD: f32 = 0.5;
+
+/// Stage timings for one engine call, in milliseconds.
+///
+/// The values are observational only: they never feed back into detection,
+/// recognition or layout. `ocr_ms` is the wall clock of the whole call, so
+/// `preprocess_ms + det_ms + rec_ms` may be smaller when work such as image
+/// decoding, the orientation model or result assembly is not part of a stage.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Timings {
+    /// Crop plan, per-row crop/resize/normalize and batch packing.
+    pub preprocess_ms: f64,
+    /// Detection inference and box post-processing.
+    pub det_ms: f64,
+    /// Recognition inference and CTC decoding.
+    pub rec_ms: f64,
+    /// Wall clock of the whole engine call.
+    pub ocr_ms: f64,
+}
+
+impl Timings {
+    fn add_det(&mut self, ms: f64) {
+        self.det_ms += ms;
+    }
+
+    fn add_rec(&mut self, rec: RecTimings) {
+        self.preprocess_ms += rec.preprocess_ms;
+        self.rec_ms += rec.rec_ms;
+    }
+}
 
 /// Bench-only stderr tracing, off unless the harness asks for it.
 fn bench_trace_enabled() -> bool {
@@ -692,6 +721,36 @@ impl OcrEngine {
         image: &DynamicImage,
         options: &RecognizeOptions,
     ) -> OcrResult<Vec<OcrResult_>> {
+        self.recognize_with_options_inner(image, options, None)
+    }
+
+    /// [`Self::recognize`] plus a stage breakdown.
+    pub fn recognize_timed(
+        &self,
+        image: &DynamicImage,
+    ) -> OcrResult<(Vec<OcrResult_>, Timings)> {
+        self.recognize_with_options_timed(image, &RecognizeOptions::default())
+    }
+
+    /// [`Self::recognize_with_options`] plus a stage breakdown.
+    pub fn recognize_with_options_timed(
+        &self,
+        image: &DynamicImage,
+        options: &RecognizeOptions,
+    ) -> OcrResult<(Vec<OcrResult_>, Timings)> {
+        let overall = Instant::now();
+        let mut timings = Timings::default();
+        let results = self.recognize_with_options_inner(image, options, Some(&mut timings))?;
+        timings.ocr_ms = overall.elapsed().as_secs_f64() * 1000.0;
+        Ok((results, timings))
+    }
+
+    fn recognize_with_options_inner(
+        &self,
+        image: &DynamicImage,
+        options: &RecognizeOptions,
+        mut timings: Option<&mut Timings>,
+    ) -> OcrResult<Vec<OcrResult_>> {
         // 0. Orientation correction for full image (optional)
         let corrected_image = if let Some(ori_model) = self.ori_model.as_ref() {
             self.correct_orientation_with_model(ori_model, image.clone())
@@ -700,21 +759,34 @@ impl OcrEngine {
         };
 
         match options.rotated_text_mode {
-            RotatedTextMode::Disabled => self.recognize_single_pass(&corrected_image),
-            RotatedTextMode::DetectedOnly => {
-                self.recognize_detected_text(&corrected_image, options.vertical_aspect_ratio)
+            RotatedTextMode::Disabled => {
+                self.recognize_single_pass_inner(&corrected_image, timings.as_deref_mut())
             }
-            RotatedTextMode::Robust => {
-                self.recognize_robust(&corrected_image, options.vertical_aspect_ratio)
-            }
+            RotatedTextMode::DetectedOnly => self.recognize_detected_text(
+                &corrected_image,
+                options.vertical_aspect_ratio,
+                timings,
+            ),
+            RotatedTextMode::Robust => self.recognize_robust(
+                &corrected_image,
+                options.vertical_aspect_ratio,
+                timings,
+            ),
         }
     }
 
-    fn recognize_single_pass(&self, image: &DynamicImage) -> OcrResult<Vec<OcrResult_>> {
+    fn recognize_single_pass_inner(
+        &self,
+        image: &DynamicImage,
+        mut timings: Option<&mut Timings>,
+    ) -> OcrResult<Vec<OcrResult_>> {
         let trace = bench_trace_enabled();
         let started = Instant::now();
         let boxes = self.det_model.detect_expanded(image)?;
         let det_ms = started.elapsed().as_secs_f64() * 1000.0;
+        if let Some(timings) = timings.as_mut() {
+            timings.add_det(det_ms);
+        }
         if boxes.is_empty() {
             if trace {
                 eprintln!(
@@ -727,8 +799,11 @@ impl OcrEngine {
 
         let rec_started = Instant::now();
         let box_count = boxes.len();
-        let rec_results = self.recognize_regions(image, &boxes)?;
+        let (rec_results, rec_timings) = self.recognize_regions_timed(image, &boxes)?;
         let rec_ms = rec_started.elapsed().as_secs_f64() * 1000.0;
+        if let Some(timings) = timings.as_mut() {
+            timings.add_rec(rec_timings);
+        }
         let results = self.combine_results(rec_results, boxes);
         if trace {
             eprintln!(
@@ -745,14 +820,22 @@ impl OcrEngine {
         &self,
         image: &DynamicImage,
         vertical_aspect_ratio: f32,
+        mut timings: Option<&mut Timings>,
     ) -> OcrResult<Vec<OcrResult_>> {
+        let det_started = Instant::now();
         let boxes = self.det_model.detect_expanded(image)?;
+        if let Some(timings) = timings.as_deref_mut() {
+            timings.add_det(det_started.elapsed().as_secs_f64() * 1000.0);
+        }
 
         if boxes.is_empty() {
             return Ok(Vec::new());
         }
 
-        let mut rec_results = self.recognize_regions(image, &boxes)?;
+        let (mut rec_results, rec_timings) = self.recognize_regions_timed(image, &boxes)?;
+        if let Some(timings) = timings.as_deref_mut() {
+            timings.add_rec(rec_timings);
+        }
 
         for (index, text_box) in boxes.iter().enumerate() {
             if !is_vertical_box(text_box, vertical_aspect_ratio) {
@@ -760,7 +843,11 @@ impl OcrEngine {
             }
 
             let variants = vertical_recognition_variants(text_box);
-            let variant_results = self.rec_model.recognize_regions(image, &variants)?;
+            let (variant_results, variant_timings) =
+                self.rec_model.recognize_regions_timed(image, &variants)?;
+            if let Some(timings) = timings.as_deref_mut() {
+                timings.add_rec(variant_timings);
+            }
             if let Some(best) = variant_results
                 .into_iter()
                 .max_by(|a, b| a.confidence.total_cmp(&b.confidence))
@@ -778,24 +865,37 @@ impl OcrEngine {
         &self,
         image: &DynamicImage,
         vertical_aspect_ratio: f32,
+        mut timings: Option<&mut Timings>,
     ) -> OcrResult<Vec<OcrResult_>> {
-        let mut results = self.recognize_detected_text(image, vertical_aspect_ratio)?;
+        let mut results = self.recognize_detected_text(
+            image,
+            vertical_aspect_ratio,
+            timings.as_deref_mut(),
+        )?;
         let (original_width, original_height) = image.dimensions();
 
         for turn in [QuarterTurn::Clockwise90, QuarterTurn::Clockwise270] {
             let rotated_image = turn.rotate(image);
+            let det_started = Instant::now();
             let rotated_boxes = self
                 .det_model
                 .detect_expanded(&rotated_image)?
                 .into_iter()
                 .filter(|text_box| is_horizontal_box(text_box, vertical_aspect_ratio))
                 .collect::<Vec<_>>();
+            if let Some(timings) = timings.as_deref_mut() {
+                timings.add_det(det_started.elapsed().as_secs_f64() * 1000.0);
+            }
 
             if rotated_boxes.is_empty() {
                 continue;
             }
 
-            let rec_results = self.recognize_regions(&rotated_image, &rotated_boxes)?;
+            let (rec_results, rec_timings) =
+                self.recognize_regions_timed(&rotated_image, &rotated_boxes)?;
+            if let Some(timings) = timings.as_deref_mut() {
+                timings.add_rec(rec_timings);
+            }
             let rotated_results = rec_results
                 .into_iter()
                 .zip(rotated_boxes)
@@ -819,34 +919,41 @@ impl OcrEngine {
         Ok(results)
     }
 
-    fn recognize_regions(
+    fn recognize_regions_timed(
         &self,
         image: &DynamicImage,
         boxes: &[TextBox],
-    ) -> OcrResult<Vec<RecognitionResult>> {
+    ) -> OcrResult<(Vec<RecognitionResult>, RecTimings)> {
         // Render regions directly into recognition tensors. Large pages use
         // exact-width tensors to avoid padding every line to the widest region.
         if self.parallel_rec_models.len() > 1 && boxes.len() >= PARALLEL_RECOGNITION_MIN_REGIONS {
-            return self.recognize_regions_parallel_engines(image, boxes);
+            return self.recognize_regions_parallel_engines_timed(image, boxes);
         }
         match select_region_recognition_strategy(self.config.enable_parallel, boxes.len()) {
-            RegionRecognitionStrategy::Batch => self.rec_model.recognize_regions(image, boxes),
+            RegionRecognitionStrategy::Batch => {
+                self.rec_model.recognize_regions_timed(image, boxes)
+            }
             RegionRecognitionStrategy::ExactWidthParallel => self
                 .rec_model
-                .recognize_regions_exact_parallel(image, boxes),
+                .recognize_regions_exact_parallel_timed(image, boxes),
         }
     }
 
     /// Fan text rows out across independent recognition engines. Each engine
     /// owns its own MNN interpreter/session and runs single-threaded.
-    fn recognize_regions_parallel_engines(
+    fn recognize_regions_parallel_engines_timed(
         &self,
         image: &DynamicImage,
         boxes: &[TextBox],
-    ) -> OcrResult<Vec<RecognitionResult>> {
+    ) -> OcrResult<(Vec<RecognitionResult>, RecTimings)> {
         let engines = self.parallel_rec_models.len();
         // Decode the page once; every engine reads the same RGB buffer.
+        let convert_started = Instant::now();
         let source = image.to_rgb8();
+        let mut timings = RecTimings {
+            preprocess_ms: convert_started.elapsed().as_secs_f64() * 1000.0,
+            rec_ms: 0.0,
+        };
         // The serial recognizer groups rows into width buckets and pads each
         // batch to its widest row, and that padding can change the decoded
         // text. Plan those buckets once, then run rows one per forward with
@@ -858,7 +965,9 @@ impl OcrEngine {
             .ok_or_else(|| {
                 OcrError::RecognitionError("parallel recognition engines are not loaded".into())
             })?;
+        let plan_started = Instant::now();
         let plan = model.recognition_plan(&source, boxes)?;
+        timings.preprocess_ms += plan_started.elapsed().as_secs_f64() * 1000.0;
         // Balance independent engines by estimated recognition cost instead of
         // round-robin: pages are dense, so `index % engines` can leave one
         // engine with every long row. The original row index travels with each
@@ -891,12 +1000,15 @@ impl OcrEngine {
         let mut slots: Vec<Option<RecognitionResult>> =
             (0..boxes.len()).map(|_| None).collect();
         for (engine_index, outcome) in outcomes {
-            place_engine_results(&mut slots, &assignments[engine_index], outcome?)?;
+            let (results, worker_timings) = outcome?;
+            timings.add(worker_timings);
+            place_engine_results(&mut slots, &assignments[engine_index], results)?;
         }
-        Ok(slots
+        let results = slots
             .into_iter()
             .map(|slot| slot.expect("every parallel recognition slot is filled"))
-            .collect())
+            .collect();
+        Ok((results, timings))
     }
 
     fn combine_results(
@@ -951,23 +1063,39 @@ impl OcrEngine {
         &self,
         page_count: usize,
         window: usize,
-        mut fetch: F,
+        fetch: F,
     ) -> OcrResult<Vec<Vec<OcrResult_>>>
     where
         F: FnMut(usize) -> OcrResult<DynamicImage>,
     {
+        Ok(self.recognize_pages_streaming_timed(page_count, window, fetch)?.0)
+    }
+
+    /// [`Self::recognize_pages_streaming`] plus one stage breakdown per page.
+    pub fn recognize_pages_streaming_timed<F>(
+        &self,
+        page_count: usize,
+        window: usize,
+        mut fetch: F,
+    ) -> OcrResult<(Vec<Vec<OcrResult_>>, Vec<Timings>)>
+    where
+        F: FnMut(usize) -> OcrResult<DynamicImage>,
+    {
         if page_count == 0 {
-            return Ok(Vec::new());
+            return Ok((Vec::new(), Vec::new()));
         }
         // `recognize` may rotate a page through the orientation model before
         // detection; that per-page correction has no cross-page equivalent
         // here, so keep the sequential path when it is configured.
         if self.parallel_rec_models.len() <= 1 || self.ori_model.is_some() {
             let mut pages = Vec::with_capacity(page_count);
+            let mut timings = Vec::with_capacity(page_count);
             for index in 0..page_count {
-                pages.push(self.recognize(&fetch(index)?)?);
+                let (page, timing) = self.recognize_timed(&fetch(index)?)?;
+                pages.push(page);
+                timings.push(timing);
             }
-            return Ok(pages);
+            return Ok((pages, timings));
         }
 
         struct PageTask {
@@ -984,7 +1112,7 @@ impl OcrEngine {
             rows: usize,
             task_ms: f64,
             finished_ms: f64,
-            outcome: OcrResult<Vec<RecognitionResult>>,
+            outcome: OcrResult<(Vec<RecognitionResult>, RecTimings)>,
         }
 
         let engines = self.parallel_rec_models.len();
@@ -1002,6 +1130,7 @@ impl OcrEngine {
         let mut page_start_ms: Vec<f64> = vec![0.0; page_count];
         let mut page_done_ms: Vec<f64> = vec![0.0; page_count];
         let mut page_det_ms: Vec<f64> = vec![0.0; page_count];
+        let mut page_rec_timings: Vec<RecTimings> = vec![RecTimings::default(); page_count];
         let mut task_count = 0usize;
         let mut task_ms_total = 0.0f64;
 
@@ -1015,7 +1144,8 @@ impl OcrEngine {
                 scope.spawn(move || {
                     while let Ok(task) = task_rx.recv() {
                         let task_started = Instant::now();
-                        let outcome = model.recognize_regions_rgb(&task.source, &task.boxes);
+                        let outcome =
+                            model.recognize_regions_rgb_timed(&task.source, &task.boxes);
                         let _ = outcome_tx.send(PageOutcome {
                             page: task.page,
                             chunk: task.chunk,
@@ -1050,14 +1180,18 @@ impl OcrEngine {
                         continue;
                     }
                     if boxes.len() < PARALLEL_RECOGNITION_MIN_REGIONS {
-                        let rec = self.recognize_regions(&image, &boxes)?;
+                        let (rec, rec_timings) = self.recognize_regions_timed(&image, &boxes)?;
+                        page_rec_timings[page].add(rec_timings);
                         page_results[page] = Some(rec);
                         page_done_ms[page] = elapsed_ms();
                         page_boxes[page] = boxes;
                         continue;
                     }
 
+                    let convert_started = Instant::now();
                     let source = std::sync::Arc::new(image.to_rgb8());
+                    page_rec_timings[page].preprocess_ms +=
+                        convert_started.elapsed().as_secs_f64() * 1000.0;
                     let assignments = partition_recognition_rows(
                         &boxes,
                         engines,
@@ -1106,7 +1240,9 @@ impl OcrEngine {
                     let slot_set = slots[page].as_mut().ok_or_else(|| {
                         OcrError::InvalidParameter("cross-page result for unknown page".into())
                     })?;
-                    place_engine_results(slot_set, &indices, outcome?)?;
+                    let (row_results, rec_timings) = outcome?;
+                    page_rec_timings[page].add(rec_timings);
+                    place_engine_results(slot_set, &indices, row_results)?;
                     completed[page] += 1;
                     page_done_ms[page] = page_done_ms[page].max(finished_ms);
                     task_ms_total += task_ms;
@@ -1129,6 +1265,7 @@ impl OcrEngine {
         })?;
 
         let mut pages = Vec::with_capacity(page_count);
+        let mut timings = Vec::with_capacity(page_count);
         for page in 0..page_count {
             let rec_results = if let Some(rec) = page_results[page].take() {
                 rec
@@ -1153,6 +1290,7 @@ impl OcrEngine {
             let box_count = page_boxes[page].len();
             let page_total = (page_done_ms[page] - page_start_ms[page]).max(0.0);
             let rec_ms = (page_total - page_det_ms[page]).max(0.0);
+            let rec_timings = page_rec_timings[page];
             let results = self.combine_results(rec_results, std::mem::take(&mut page_boxes[page]));
             if trace {
                 eprintln!(
@@ -1164,6 +1302,12 @@ impl OcrEngine {
                 );
             }
             pages.push(results);
+            timings.push(Timings {
+                preprocess_ms: rec_timings.preprocess_ms,
+                det_ms: page_det_ms[page],
+                rec_ms: rec_timings.rec_ms.max(0.0),
+                ocr_ms: page_total,
+            });
         }
 
         if trace {
@@ -1176,7 +1320,7 @@ impl OcrEngine {
                 (total_ms - det_ms).max(0.0)
             );
         }
-        Ok(pages)
+        Ok((pages, timings))
     }
 
     /// Get orientation model reference (if enabled)
@@ -1612,6 +1756,43 @@ fn rotate_by_angle(image: &DynamicImage, angle: i32) -> DynamicImage {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn timed_entry_matches_untimed_when_models_are_configured() {
+        let (Ok(image), Ok(det), Ok(rec), Ok(dict)) = (
+            std::env::var("OCR_RS_TEST_IMAGE"),
+            std::env::var("OCR_RS_TEST_DET"),
+            std::env::var("OCR_RS_TEST_REC"),
+            std::env::var("OCR_RS_TEST_DICT"),
+        ) else {
+            return;
+        };
+        // The bridge runs the serial bucket path (`ANYDOC_MNN_PARALLEL` is off
+        // by default), where the stage sum is directly comparable to the wall.
+        let config = OcrEngineConfig { enable_parallel: false, ..Default::default() };
+        let engine = OcrEngine::new(det, rec, dict, Some(config)).expect("engine");
+        let image = image::open(image).expect("image");
+
+        let plain = engine.recognize(&image).expect("untimed");
+        let (timed, timings) = engine.recognize_timed(&image).expect("timed");
+        assert_eq!(plain.len(), timed.len());
+        for (plain, timed) in plain.iter().zip(&timed) {
+            assert_eq!(plain.text, timed.text);
+            assert_eq!(plain.confidence, timed.confidence);
+        }
+
+        assert!(timings.ocr_ms > 0.0);
+        assert!(timings.det_ms > 0.0, "det stage was not measured");
+        if !timed.is_empty() {
+            assert!(timings.rec_ms > 0.0, "rec stage was not measured");
+        }
+        let staged = timings.preprocess_ms + timings.det_ms + timings.rec_ms;
+        assert!(
+            staged <= timings.ocr_ms * 1.5 + 50.0,
+            "staged {staged:.2}ms dwarfs wall {:.2}ms",
+            timings.ocr_ms
+        );
+    }
 
     #[test]
     fn parallel_strategy_uses_exact_width_only_for_multi_line_pages() {

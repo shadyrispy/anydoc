@@ -1,0 +1,1 @@
+anydoc INFO: OCR timing /root/page-text.png: preprocess=n/a det=n/a rec=n/a post=0.00ms ocr=89.80ms total=89.80ms wall=92.37ms

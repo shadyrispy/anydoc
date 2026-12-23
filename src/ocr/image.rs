@@ -61,12 +61,33 @@ fn recognize_bytes(
     let started = std::time::Instant::now();
     let image = qppocr::decode_bytes(bytes)
         .map_err(|error| OcrError::Image(format!("{}: {error}", label)))?;
-    let (width, height, lines) =
-        crate::ocr::recognize_page_upright(engine, image.w as u32, image.h as u32, &image.data)?;
+    let (width, height, lines, timings) = if options.timing {
+        let (width, height, lines, timings) = crate::ocr::recognize_page_upright_timed(
+            engine,
+            image.w as u32,
+            image.h as u32,
+            &image.data,
+        )?;
+        (width, height, lines, Some(timings))
+    } else {
+        let (width, height, lines) = crate::ocr::recognize_page_upright(
+            engine,
+            image.w as u32,
+            image.h as u32,
+            &image.data,
+        )?;
+        (width, height, lines, None)
+    };
     let lines: Vec<OcrLine> =
         lines.into_iter().filter(|line| line.confidence >= options.min_confidence).collect();
     if options.timing {
-        log::info!("OCR timing {label}: {} ms", millis(started.elapsed()));
+        let wall = millis(started.elapsed());
+        match timings {
+            Some(timings) => {
+                log::info!("OCR timing {label}: {} wall={wall:.2}ms", timings.describe())
+            }
+            None => log::info!("OCR timing {label}: {wall:.2}ms"),
+        }
     }
     Ok((width, height, lines))
 }

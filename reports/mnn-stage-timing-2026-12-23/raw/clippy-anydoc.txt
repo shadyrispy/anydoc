@@ -1,0 +1,20 @@
+    --> src/bin/serve.rs:993:21
+     |
+ 993 |     let (mut width, mut height) = (request.width, request.height);
+     |                     ^^^^^^^^^^ this value is reassigned later and never used
+...
+1027 |         height = h;
+     |         ---------- `height` is overwritten here before the previous value is read
+
+warning: useless use of `format!`
+  --> src/bin/anydoc.rs:91:13
+   |
+91 |         Err(format!("DPI must be between 50 and 1200"))
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using `.to_string()`: `"DPI must be between 50 and 1200".to_string()`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#useless_format
+   = note: `#[warn(clippy::useless_format)]` on by default
+
+warning: `anydoc` (bin "anydoc") generated 3 warnings (run `cargo clippy --fix --bin "anydoc" -p anydoc -- ` to apply 1 suggestion)
+warning: `anydoc` (bin "anydoc" test) generated 3 warnings (3 duplicates)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.75s

@@ -1,0 +1,3 @@
+anydoc INFO: OCR engine: qppocr 0.5.0/tiny
+anydoc INFO: preprocess: skipped binarization on 594x1252 page (low resolution, midtone 93% of ink, chromatic 1.2%)
+anydoc INFO: OCR timing /root/page-text.png: preprocess=1.06ms det=21.69ms rec=43.47ms post=0.00ms ocr=67.12ms total=67.12ms wall=69.47ms

@@ -39,6 +39,29 @@ struct LineOut {
     quad: [[f32; 2]; 4],
 }
 
+/// Stage split for one page, in milliseconds. Fields are additive to the
+/// existing envelope: older anydoc versions ignore the key and newer anydoc
+/// versions treat its absence as "bridge does not time".
+#[derive(Serialize, Clone, Copy)]
+struct TimingOut {
+    preprocess: f64,
+    det: f64,
+    rec: f64,
+    ocr: f64,
+}
+
+impl From<ocr_rs::Timings> for TimingOut {
+    fn from(timings: ocr_rs::Timings) -> Self {
+        let ms = |value: f64| (value * 1000.0).round() / 1000.0;
+        Self {
+            preprocess: ms(timings.preprocess_ms),
+            det: ms(timings.det_ms),
+            rec: ms(timings.rec_ms),
+            ocr: ms(timings.ocr_ms),
+        }
+    }
+}
+
 /// Success/failure envelope. Keeping both shapes in one string avoids a second
 /// FFI call and an extra allocation protocol.
 #[derive(Serialize)]
@@ -52,11 +75,24 @@ struct Envelope {
     /// single-page entry points.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pages: Vec<Vec<LineOut>>,
+    /// Single-page stage split. Absent on failures and on empty pages.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timings: Option<TimingOut>,
+    /// Per-page stage split for the streaming entry point, in page order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    page_timings: Vec<TimingOut>,
 }
 
 impl Envelope {
     fn failure(message: impl Into<String>) -> Self {
-        Self { ok: false, error: Some(message.into()), lines: Vec::new(), pages: Vec::new() }
+        Self {
+            ok: false,
+            error: Some(message.into()),
+            lines: Vec::new(),
+            pages: Vec::new(),
+            timings: None,
+            page_timings: Vec::new(),
+        }
     }
 }
 
@@ -198,6 +234,8 @@ pub unsafe extern "C" fn anydoc_mnn_recognize_pages_stream(
             error: None,
             lines: Vec::new(),
             pages: Vec::new(),
+            timings: None,
+            page_timings: Vec::new(),
         });
     }
     let mut fetch_page = |index: usize| -> ocr_rs::OcrResult<DynamicImage> {
@@ -241,14 +279,16 @@ fn recognize_stream(
     let guard = engine.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     // MNN prints CPU feature groups to stdout on first use; keep NDJSON clean.
     let _stdout = StdoutToStderr::new();
-    let pages = guard
-        .recognize_pages_streaming(page_count, window, fetch)
+    let (pages, timings) = guard
+        .recognize_pages_streaming_timed(page_count, window, fetch)
         .map_err(|error| format!("MNN stream inference: {error}"))?;
     Ok(Envelope {
         ok: true,
         error: None,
         lines: Vec::new(),
         pages: pages.into_iter().map(|page| page.into_iter().map(line_out).collect()).collect(),
+        timings: None,
+        page_timings: timings.into_iter().map(TimingOut::from).collect(),
     })
 }
 
@@ -411,12 +451,16 @@ fn recognize(engine: &Mutex<OcrEngine>, image: &DynamicImage) -> Result<Envelope
     // stdout is the NDJSON protocol channel, so keep those diagnostics on
     // stderr for the duration of the native calls.
     let _stdout = StdoutToStderr::new();
-    let results = guard.recognize(image).map_err(|error| format!("MNN inference: {error}"))?;
+    let (results, timings) = guard
+        .recognize_timed(image)
+        .map_err(|error| format!("MNN inference: {error}"))?;
     Ok(Envelope {
         ok: true,
         error: None,
         lines: results.into_iter().map(line_out).collect(),
         pages: Vec::new(),
+        timings: Some(TimingOut::from(timings)),
+        page_timings: Vec::new(),
     })
 }
 
@@ -476,5 +520,50 @@ fn panic_message(payload: &(dyn std::any::Any + Send)) -> String {
         format!("panic: {message}")
     } else {
         "panic in MNN bridge".to_string()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn timings_keep_the_existing_envelope_fields() {
+        let envelope = Envelope {
+            ok: true,
+            error: None,
+            lines: vec![LineOut {
+                text: "hi".into(),
+                confidence: 0.9,
+                quad: [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]],
+            }],
+            pages: Vec::new(),
+            timings: Some(TimingOut { preprocess: 1.25, det: 20.0, rec: 300.5, ocr: 330.0 }),
+            page_timings: Vec::new(),
+        };
+        let json = serde_json::to_string(&envelope).unwrap();
+        assert!(json.contains(r#""ok":true"#));
+        assert!(json.contains(r#""lines":[{"text":"hi""#));
+        assert!(json.contains(r#""timings":{"preprocess":1.25,"det":20.0,"rec":300.5,"ocr":330.0}"#));
+        assert!(!json.contains("page_timings"));
+    }
+
+    #[test]
+    fn stream_timings_are_per_page() {
+        let envelope = Envelope {
+            ok: true,
+            error: None,
+            lines: Vec::new(),
+            pages: vec![Vec::new(), Vec::new()],
+            timings: None,
+            page_timings: vec![
+                TimingOut { preprocess: 1.0, det: 2.0, rec: 3.0, ocr: 6.0 },
+                TimingOut { preprocess: 4.0, det: 5.0, rec: 6.0, ocr: 15.0 },
+            ],
+        };
+        let json = serde_json::to_string(&envelope).unwrap();
+        assert!(json.contains(r#""pages":[[],[]]"#));
+        assert!(json.contains(r#""page_timings":[{"preprocess":1.0"#));
+        assert!(!json.contains("timings\":{"));
     }
 }

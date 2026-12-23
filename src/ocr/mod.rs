@@ -221,8 +221,32 @@ pub fn recognize_page_upright_timed(
     height: u32,
     rgb: &[u8],
 ) -> Result<(u32, u32, Vec<OcrLine>, StageTimings), OcrError> {
+    recognize_page_upright_mode_timed(engine, width, height, rgb, false)
+}
+
+/// [`recognize_page_upright_rendered`] plus stage timings.
+pub(crate) fn recognize_page_upright_rendered_timed(
+    engine: &dyn crate::ocr::engine::LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+) -> Result<(u32, u32, Vec<OcrLine>, StageTimings), OcrError> {
+    recognize_page_upright_mode_timed(engine, width, height, rgb, true)
+}
+
+fn recognize_page_upright_mode_timed(
+    engine: &dyn crate::ocr::engine::LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    allow_clean_skip: bool,
+) -> Result<(u32, u32, Vec<OcrLine>, StageTimings), OcrError> {
     let source = rgb;
-    let cleaned = preprocess::clean_for_ocr(width, height, rgb);
+    let cleaned = if allow_clean_skip {
+        preprocess::clean_for_ocr(width, height, rgb)
+    } else {
+        preprocess::clean_for_ocr_force(width, height, rgb)
+    };
     let rgb = cleaned.as_deref().unwrap_or(rgb);
     let (mut lines, first_timings) = engine.recognize_rgb_timed(width, height, rgb)?;
     let Some(turn) = assemble::page_turn(&lines) else {
@@ -234,6 +258,11 @@ pub fn recognize_page_upright_timed(
         }
         return Ok((width, height, lines, first_timings));
     };
+    if allow_clean_skip && cleaned.is_none() {
+        let (width, height, lines, retried) =
+            recognize_page_upright_mode_timed(engine, width, height, source, false)?;
+        return Ok((width, height, lines, StageTimings::merged(first_timings, retried)));
+    }
     log::info!("orientation: page turn {turn:?}");
     let (turned_width, turned_height, turned, mut lines, timings, chosen) =
         recognize_turned_timed(engine, width, height, rgb, turn)?;
