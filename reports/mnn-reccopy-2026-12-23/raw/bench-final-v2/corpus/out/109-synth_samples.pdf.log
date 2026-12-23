@@ -1,0 +1,6 @@
+CPU Group: [ 0  1  2  3  4  5  6  7  8  9 ], 2000000 - 2000000
+The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 0
+anydoc INFO: OCR engine: mnn ocr-rs 2.4.1/tiny/8eng
+anydoc INFO: preprocess: leptonica binarized 2480x3508 page (ink < 140, background 90% midtone 4.1% dark 5.4%)
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (clean, isolated light ink 0.00%)
+anydoc INFO: watermark: stripped 1 line(s)

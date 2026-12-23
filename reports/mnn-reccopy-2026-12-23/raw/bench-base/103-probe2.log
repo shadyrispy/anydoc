@@ -1,0 +1,445 @@
+CPU Group: [ 0  1  2  3  4  5  6  7  8  9 ], 2000000 - 2000000
+The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 0
+anydoc INFO: OCR engine: mnn ocr-rs 2.4.1/tiny
+anydoc INFO: preprocess: leptonica binarized 1653x2339 page (ink < 140, background 96% midtone 1.4% dark 2.5%)
+PROBE io resize=0.871ms copy_in=0.602ms run=36.463ms copy_out=0.204ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.369ms copy_in=0.007ms run=2.805ms copy_out=0.031ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.099ms copy_in=0.009ms run=5.781ms copy_out=0.064ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=386736
+PROBE io resize=0.101ms copy_in=0.134ms run=44.314ms copy_out=1.185ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2707152
+PROBE io resize=0.120ms copy_in=0.032ms run=15.844ms copy_out=0.176ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1104960
+PROBE io resize=0.206ms copy_in=0.076ms run=12.420ms copy_out=0.023ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=141312
+PROBE io resize=0.103ms copy_in=0.005ms run=2.800ms copy_out=0.026ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.059ms run=12.391ms copy_out=0.023ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=141312
+PROBE io resize=0.000ms copy_in=0.058ms run=12.340ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=141312
+PROBE io resize=0.215ms copy_in=0.049ms run=10.327ms copy_out=0.017ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=117760
+PROBE io resize=0.094ms copy_in=0.004ms run=2.417ms copy_out=0.021ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=151932
+PROBE io resize=0.077ms copy_in=0.006ms run=4.036ms copy_out=0.040ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=269334
+PROBE io resize=0.080ms copy_in=0.011ms run=6.845ms copy_out=0.064ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=462702
+anydoc INFO: recovery: re-recognized 3 missed line(s) on 1653x2339
+anydoc INFO: preprocess: skipped binarization on 2476x3513 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.252ms copy_in=0.204ms run=35.321ms copy_out=0.082ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.140ms copy_in=0.008ms run=2.789ms copy_out=0.029ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.789ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.088ms copy_in=0.005ms run=3.262ms copy_out=0.031ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=214086
+PROBE io resize=0.292ms copy_in=0.452ms run=126.789ms copy_out=3.755ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8452944
+PROBE io resize=0.144ms copy_in=0.257ms run=129.967ms copy_out=3.739ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8342448
+PROBE io resize=0.143ms copy_in=0.253ms run=129.743ms copy_out=2.805ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8342448
+PROBE io resize=0.154ms copy_in=0.429ms run=129.773ms copy_out=3.631ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8231952
+PROBE io resize=0.175ms copy_in=0.206ms run=103.409ms copy_out=2.819ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6422580
+anydoc INFO: preprocess: skipped binarization on 2478x3523 page (clean, isolated light ink 0.02%)
+PROBE io resize=0.001ms copy_in=0.221ms run=35.152ms copy_out=0.085ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.152ms copy_in=0.007ms run=2.664ms copy_out=0.029ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.099ms copy_in=0.010ms run=6.282ms copy_out=0.071ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=441984
+PROBE io resize=0.085ms copy_in=0.018ms run=12.691ms copy_out=0.137ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=877062
+PROBE io resize=0.110ms copy_in=0.211ms run=131.095ms copy_out=3.757ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8231952
+PROBE io resize=0.154ms copy_in=0.241ms run=146.702ms copy_out=1.647ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8010960
+PROBE io resize=0.147ms copy_in=0.246ms run=129.762ms copy_out=1.757ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8121456
+PROBE io resize=0.149ms copy_in=0.245ms run=122.789ms copy_out=1.561ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=7900464
+PROBE io resize=0.135ms copy_in=0.251ms run=122.418ms copy_out=1.859ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8231952
+PROBE io resize=0.152ms copy_in=0.061ms run=32.330ms copy_out=0.431ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2057988
+anydoc INFO: preprocess: skipped binarization on 2476x3525 page (clean, isolated light ink 0.03%)
+PROBE io resize=0.001ms copy_in=0.205ms run=35.197ms copy_out=0.147ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.135ms copy_in=0.008ms run=2.798ms copy_out=0.030ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.081ms copy_in=0.005ms run=3.312ms copy_out=0.031ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=214086
+PROBE io resize=0.082ms copy_in=0.013ms run=8.771ms copy_out=0.111ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=600822
+PROBE io resize=0.092ms copy_in=0.049ms run=33.129ms copy_out=0.674ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2127048
+PROBE io resize=0.237ms copy_in=0.005ms run=0.777ms copy_out=0.001ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8192
+PROBE io resize=0.147ms copy_in=0.003ms run=0.600ms copy_out=0.001ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6144
+PROBE io resize=0.000ms copy_in=0.002ms run=0.589ms copy_out=0.001ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6144
+PROBE io resize=0.000ms copy_in=0.002ms run=0.595ms copy_out=0.001ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6144
+PROBE io resize=0.096ms copy_in=0.005ms run=2.784ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.002ms run=0.602ms copy_out=0.001ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6144
+PROBE io resize=0.000ms copy_in=0.002ms run=0.593ms copy_out=0.001ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6144
+PROBE io resize=0.161ms copy_in=0.004ms run=0.762ms copy_out=0.002ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8192
+PROBE io resize=0.131ms copy_in=0.003ms run=0.605ms copy_out=0.001ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6144
+PROBE io resize=0.000ms copy_in=0.002ms run=0.601ms copy_out=0.001ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6144
+PROBE io resize=0.000ms copy_in=0.002ms run=0.592ms copy_out=0.001ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6144
+PROBE io resize=0.137ms copy_in=0.066ms run=12.228ms copy_out=0.023ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=141312
+PROBE io resize=0.091ms copy_in=0.006ms run=2.781ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.061ms run=12.268ms copy_out=0.022ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=141312
+PROBE io resize=0.000ms copy_in=0.005ms run=2.811ms copy_out=0.028ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.099ms copy_in=0.033ms run=20.988ms copy_out=0.264ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1457166
+PROBE io resize=0.001ms copy_in=0.066ms run=12.271ms copy_out=0.025ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=141312
+PROBE io resize=0.101ms copy_in=0.008ms run=2.781ms copy_out=0.025ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.776ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2476x3525
+anydoc INFO: preprocess: skipped binarization on 2476x3516 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.228ms copy_in=0.203ms run=35.218ms copy_out=0.080ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.127ms copy_in=0.007ms run=2.800ms copy_out=0.029ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.796ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.792ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.774ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.766ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.085ms copy_in=0.006ms run=3.280ms copy_out=0.031ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=214086
+PROBE io resize=0.090ms copy_in=0.118ms run=68.122ms copy_out=2.053ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=4599396
+PROBE io resize=0.672ms copy_in=0.467ms run=134.985ms copy_out=2.838ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8729184
+PROBE io resize=0.141ms copy_in=0.062ms run=32.784ms copy_out=0.409ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2044176
+anydoc INFO: preprocess: skipped binarization on 2479x3525 page (clean, isolated light ink 0.02%)
+PROBE io resize=0.001ms copy_in=0.198ms run=35.426ms copy_out=0.148ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.141ms copy_in=0.007ms run=2.816ms copy_out=0.031ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.813ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.787ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.827ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.781ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.776ms copy_out=0.030ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.098ms copy_in=0.031ms run=18.480ms copy_out=0.258ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1284516
+PROBE io resize=0.117ms copy_in=0.074ms run=52.999ms copy_out=1.456ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3259632
+PROBE io resize=0.134ms copy_in=0.059ms run=30.471ms copy_out=0.482ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2106330
+PROBE io resize=0.127ms copy_in=0.199ms run=101.699ms copy_out=2.119ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6629760
+PROBE io resize=0.679ms copy_in=0.468ms run=137.264ms copy_out=2.888ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8950176
+anydoc INFO: preprocess: skipped binarization on 2481x3522 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.001ms copy_in=0.199ms run=35.186ms copy_out=0.140ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.143ms copy_in=0.007ms run=2.833ms copy_out=0.031ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.078ms copy_in=0.004ms run=2.778ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.065ms copy_in=0.004ms run=2.773ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.776ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.063ms copy_in=0.004ms run=2.777ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.775ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.790ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.770ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.783ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.063ms copy_in=0.004ms run=2.808ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.062ms copy_in=0.004ms run=2.769ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.062ms copy_in=0.004ms run=2.779ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.062ms copy_in=0.004ms run=2.773ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.773ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.772ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.775ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.787ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.770ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.767ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.769ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.779ms copy_out=0.026ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.767ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.794ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.086ms copy_in=0.037ms run=22.987ms copy_out=0.479ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1602192
+PROBE io resize=0.137ms copy_in=0.015ms run=8.295ms copy_out=0.088ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=580104
+PROBE io resize=0.095ms copy_in=0.076ms run=54.299ms copy_out=1.435ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3370128
+PROBE io resize=0.124ms copy_in=0.032ms run=15.863ms copy_out=0.179ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1098054
+PROBE io resize=0.101ms copy_in=0.052ms run=34.885ms copy_out=0.502ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2292792
+PROBE io resize=0.134ms copy_in=0.243ms run=130.772ms copy_out=3.983ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8784432
+PROBE io resize=0.231ms copy_in=0.010ms run=1.670ms copy_out=0.003ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=18432
+PROBE io resize=0.102ms copy_in=0.007ms run=2.534ms copy_out=0.029ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=165744
+PROBE io resize=0.155ms copy_in=0.006ms run=1.314ms copy_out=0.002ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=14336
+PROBE io resize=0.064ms copy_in=0.004ms run=2.780ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.134ms copy_in=0.008ms run=1.655ms copy_out=0.003ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=18432
+PROBE io resize=0.062ms copy_in=0.004ms run=2.464ms copy_out=0.021ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=158838
+PROBE io resize=0.139ms copy_in=0.010ms run=2.037ms copy_out=0.003ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=22528
+PROBE io resize=0.065ms copy_in=0.004ms run=2.581ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=172650
+PROBE io resize=0.139ms copy_in=0.017ms run=3.518ms copy_out=0.006ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=39936
+PROBE io resize=0.069ms copy_in=0.004ms run=2.776ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.063ms copy_in=0.004ms run=2.790ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3522
+anydoc INFO: preprocess: skipped binarization on 2475x3517 page (clean, isolated light ink 0.11%)
+PROBE io resize=0.249ms copy_in=0.201ms run=35.344ms copy_out=0.146ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.000ms copy_in=0.006ms run=2.824ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.779ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.119ms copy_in=0.005ms run=2.812ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.069ms copy_in=0.004ms run=2.806ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.795ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.782ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.785ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.779ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.783ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.068ms copy_in=0.004ms run=2.798ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.778ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.779ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.787ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.813ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.067ms copy_in=0.004ms run=2.774ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.087ms copy_in=0.017ms run=9.916ms copy_out=0.115ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=690600
+PROBE io resize=0.102ms copy_in=0.059ms run=42.195ms copy_out=1.187ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2651904
+PROBE io resize=0.140ms copy_in=0.160ms run=87.304ms copy_out=1.714ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=5317620
+PROBE io resize=0.669ms copy_in=0.570ms run=155.148ms copy_out=4.498ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=10276128
+PROBE io resize=0.150ms copy_in=0.139ms run=74.077ms copy_out=0.919ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=4530336
+anydoc INFO: preprocess: skipped binarization on 2479x3522 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.001ms copy_in=0.202ms run=35.258ms copy_out=0.144ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.146ms copy_in=0.007ms run=2.790ms copy_out=0.031ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.079ms copy_in=0.005ms run=2.807ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.068ms copy_in=0.004ms run=2.800ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.072ms copy_in=0.005ms run=3.316ms copy_out=0.031ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=214086
+PROBE io resize=0.089ms copy_in=0.035ms run=22.114ms copy_out=0.490ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1546944
+PROBE io resize=0.115ms copy_in=0.020ms run=10.768ms copy_out=0.117ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=738942
+PROBE io resize=0.107ms copy_in=0.206ms run=137.206ms copy_out=3.676ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8452944
+PROBE io resize=0.136ms copy_in=0.185ms run=93.118ms copy_out=2.547ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6132528
+anydoc INFO: preprocess: skipped binarization on 2476x3525 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.001ms copy_in=0.200ms run=35.160ms copy_out=0.142ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.144ms copy_in=0.007ms run=2.834ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.099ms copy_in=0.090ms run=53.198ms copy_out=1.568ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3535872
+PROBE io resize=0.131ms copy_in=0.099ms run=53.194ms copy_out=0.712ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3425376
+PROBE io resize=0.136ms copy_in=0.099ms run=54.777ms copy_out=0.688ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3314880
+PROBE io resize=0.127ms copy_in=0.012ms run=5.695ms copy_out=0.061ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=379830
+PROBE io resize=0.106ms copy_in=0.154ms run=89.020ms copy_out=1.846ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6091092
+PROBE io resize=0.154ms copy_in=0.206ms run=97.842ms copy_out=1.427ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6588324
+anydoc INFO: preprocess: skipped binarization on 2478x3523 page (clean, isolated light ink 0.01%)
+PROBE io resize=0.001ms copy_in=0.197ms run=35.138ms copy_out=0.141ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.144ms copy_in=0.008ms run=2.835ms copy_out=0.031ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.767ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.094ms copy_in=0.009ms run=5.601ms copy_out=0.071ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=372924
+PROBE io resize=0.090ms copy_in=0.079ms run=54.077ms copy_out=1.476ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3425376
+PROBE io resize=0.127ms copy_in=0.090ms run=49.493ms copy_out=0.659ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3093888
+PROBE io resize=0.127ms copy_in=0.218ms run=108.738ms copy_out=2.286ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6961248
+PROBE io resize=0.131ms copy_in=0.150ms run=74.579ms copy_out=1.040ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=5179500
+PROBE io resize=0.155ms copy_in=0.243ms run=134.179ms copy_out=2.851ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8673936
+PROBE io resize=0.129ms copy_in=0.097ms run=49.053ms copy_out=0.694ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3314880
+anydoc INFO: preprocess: skipped binarization on 2478x3520 page (clean, isolated light ink 0.01%)
+PROBE io resize=0.002ms copy_in=0.211ms run=34.836ms copy_out=0.150ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.150ms copy_in=0.008ms run=2.796ms copy_out=0.030ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.818ms copy_out=0.023ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.128ms copy_in=0.004ms run=2.685ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.079ms copy_in=0.004ms run=2.703ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.091ms copy_in=0.018ms run=11.728ms copy_out=0.125ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=801096
+PROBE io resize=0.128ms copy_in=0.073ms run=51.130ms copy_out=1.493ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3480624
+PROBE io resize=0.167ms copy_in=0.014ms run=5.390ms copy_out=0.062ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=366018
+PROBE io resize=0.125ms copy_in=0.163ms run=107.429ms copy_out=2.052ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6519264
+PROBE io resize=0.160ms copy_in=0.180ms run=119.317ms copy_out=1.443ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6464016
+PROBE io resize=0.186ms copy_in=0.085ms run=44.942ms copy_out=0.607ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2845272
+PROBE io resize=0.139ms copy_in=0.228ms run=166.728ms copy_out=3.405ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8459850
+anydoc INFO: preprocess: skipped binarization on 2481x3525 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.001ms copy_in=0.206ms run=35.380ms copy_out=0.175ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.166ms copy_in=0.009ms run=2.804ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.106ms copy_in=0.024ms run=15.753ms copy_out=0.175ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1070430
+PROBE io resize=0.129ms copy_in=0.075ms run=51.937ms copy_out=1.821ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3314880
+PROBE io resize=0.133ms copy_in=0.098ms run=53.749ms copy_out=0.774ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3370128
+PROBE io resize=0.135ms copy_in=0.032ms run=16.027ms copy_out=0.209ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1098054
+PROBE io resize=0.116ms copy_in=0.155ms run=97.710ms copy_out=2.190ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6132528
+PROBE io resize=0.159ms copy_in=0.174ms run=87.394ms copy_out=1.209ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=5897724
+PROBE io resize=0.149ms copy_in=0.097ms run=46.340ms copy_out=0.700ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3232008
+anydoc INFO: preprocess: skipped binarization on 2476x3522 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.002ms copy_in=0.201ms run=35.184ms copy_out=0.174ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.141ms copy_in=0.009ms run=2.804ms copy_out=0.031ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.106ms copy_in=0.041ms run=24.894ms copy_out=0.585ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1712688
+PROBE io resize=0.131ms copy_in=0.044ms run=25.538ms copy_out=0.353ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1767936
+PROBE io resize=0.120ms copy_in=0.007ms run=3.069ms copy_out=0.037ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=207180
+PROBE io resize=0.094ms copy_in=0.081ms run=52.009ms copy_out=1.684ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3480624
+PROBE io resize=0.130ms copy_in=0.048ms run=24.713ms copy_out=0.323ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1712688
+PROBE io resize=0.136ms copy_in=0.169ms run=106.309ms copy_out=2.557ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6961248
+PROBE io resize=0.144ms copy_in=0.186ms run=94.370ms copy_out=1.348ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6146340
+anydoc INFO: preprocess: skipped binarization on 2479x3522 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.001ms copy_in=0.204ms run=35.453ms copy_out=0.170ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.144ms copy_in=0.008ms run=2.814ms copy_out=0.033ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.076ms copy_in=0.005ms run=2.806ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.086ms copy_in=0.020ms run=12.269ms copy_out=0.138ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=856344
+PROBE io resize=0.112ms copy_in=0.081ms run=52.529ms copy_out=1.934ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3480624
+PROBE io resize=0.130ms copy_in=0.046ms run=23.595ms copy_out=0.337ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1657440
+PROBE io resize=0.131ms copy_in=0.183ms run=115.639ms copy_out=2.517ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6961248
+PROBE io resize=0.135ms copy_in=0.140ms run=73.876ms copy_out=0.990ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=4640832
+PROBE io resize=0.140ms copy_in=0.238ms run=138.029ms copy_out=3.247ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8508192
+PROBE io resize=0.166ms copy_in=0.154ms run=69.680ms copy_out=0.926ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=4336968
+anydoc INFO: preprocess: skipped binarization on 2479x3526 page (clean, isolated light ink 0.02%)
+PROBE io resize=0.001ms copy_in=0.203ms run=35.243ms copy_out=0.166ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.141ms copy_in=0.008ms run=2.829ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.077ms copy_in=0.005ms run=2.787ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.067ms copy_in=0.004ms run=2.797ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.066ms copy_in=0.004ms run=2.777ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.087ms copy_in=0.040ms run=24.882ms copy_out=0.572ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1712688
+PROBE io resize=0.129ms copy_in=0.011ms run=5.790ms copy_out=0.067ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=414360
+PROBE io resize=0.093ms copy_in=0.078ms run=51.247ms copy_out=1.735ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3480624
+PROBE io resize=0.135ms copy_in=0.031ms run=16.017ms copy_out=0.194ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1118772
+PROBE io resize=0.120ms copy_in=0.156ms run=103.273ms copy_out=2.501ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6906000
+PROBE io resize=0.138ms copy_in=0.143ms run=66.760ms copy_out=0.970ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=4599396
+PROBE io resize=0.144ms copy_in=0.162ms run=79.531ms copy_out=1.125ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=5455740
+anydoc INFO: preprocess: skipped binarization on 2478x3519 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.001ms copy_in=0.201ms run=34.797ms copy_out=0.166ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.146ms copy_in=0.009ms run=2.795ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.768ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.768ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.069ms copy_in=0.005ms run=2.789ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.062ms copy_in=0.004ms run=2.768ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.082ms copy_in=0.014ms run=8.920ms copy_out=0.100ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=600822
+PROBE io resize=0.089ms copy_in=0.073ms run=49.840ms copy_out=1.714ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3149136
+PROBE io resize=0.137ms copy_in=0.071ms run=37.702ms copy_out=0.560ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2562126
+PROBE io resize=0.128ms copy_in=0.174ms run=94.602ms copy_out=2.201ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=5856288
+PROBE io resize=0.142ms copy_in=0.200ms run=109.457ms copy_out=1.649ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6685008
+PROBE io resize=0.150ms copy_in=0.018ms run=8.605ms copy_out=0.100ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=593916
+PROBE io resize=0.102ms copy_in=0.099ms run=62.433ms copy_out=0.901ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=4281720
+anydoc INFO: preprocess: skipped binarization on 2475x3507 page (clean, isolated light ink 0.01%)
+PROBE io resize=0.001ms copy_in=0.214ms run=35.349ms copy_out=0.172ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.141ms copy_in=0.008ms run=2.785ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.788ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.787ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.099ms copy_in=0.010ms run=6.231ms copy_out=0.069ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=428172
+PROBE io resize=0.091ms copy_in=0.079ms run=51.063ms copy_out=1.878ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3425376
+PROBE io resize=0.131ms copy_in=0.103ms run=52.006ms copy_out=0.791ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3480624
+PROBE io resize=0.132ms copy_in=0.028ms run=15.222ms copy_out=0.175ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1056618
+PROBE io resize=0.107ms copy_in=0.120ms run=73.749ms copy_out=1.670ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=5124252
+PROBE io resize=0.141ms copy_in=0.260ms run=150.695ms copy_out=4.674ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=9336912
+PROBE io resize=0.139ms copy_in=0.258ms run=126.800ms copy_out=3.076ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8653218
+anydoc INFO: preprocess: skipped binarization on 2479x3523 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.001ms copy_in=0.199ms run=35.144ms copy_out=0.238ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.141ms copy_in=0.008ms run=2.796ms copy_out=0.027ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.790ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.767ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.096ms copy_in=0.020ms run=12.394ms copy_out=0.138ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=856344
+PROBE io resize=0.102ms copy_in=0.079ms run=51.614ms copy_out=1.805ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3480624
+PROBE io resize=0.132ms copy_in=0.060ms run=31.388ms copy_out=0.449ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2175390
+PROBE io resize=0.129ms copy_in=0.180ms run=108.912ms copy_out=2.263ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6464016
+PROBE io resize=0.133ms copy_in=0.176ms run=83.116ms copy_out=1.187ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=5690544
+PROBE io resize=0.142ms copy_in=0.101ms run=51.302ms copy_out=0.691ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3121512
+PROBE io resize=0.138ms copy_in=0.202ms run=104.634ms copy_out=1.461ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6588324
+anydoc INFO: preprocess: skipped binarization on 2478x3525 page (clean, isolated light ink 0.02%)
+PROBE io resize=0.001ms copy_in=0.203ms run=35.335ms copy_out=0.248ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.160ms copy_in=0.007ms run=2.779ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.091ms copy_in=0.019ms run=12.076ms copy_out=0.136ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=828720
+PROBE io resize=0.100ms copy_in=0.082ms run=53.429ms copy_out=1.877ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3535872
+PROBE io resize=0.133ms copy_in=0.046ms run=23.311ms copy_out=0.309ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1629816
+PROBE io resize=0.131ms copy_in=0.171ms run=108.024ms copy_out=2.523ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=7071744
+PROBE io resize=0.150ms copy_in=0.206ms run=107.213ms copy_out=1.441ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=7016496
+PROBE io resize=0.147ms copy_in=0.088ms run=49.385ms copy_out=0.725ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3038640
+PROBE io resize=0.158ms copy_in=0.292ms run=148.493ms copy_out=3.448ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=9778896
+anydoc INFO: preprocess: skipped binarization on 2479x3525 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.001ms copy_in=0.205ms run=35.276ms copy_out=0.247ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.166ms copy_in=0.007ms run=2.781ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.808ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.107ms copy_in=0.010ms run=6.184ms copy_out=0.064ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=428172
+PROBE io resize=0.093ms copy_in=0.080ms run=51.992ms copy_out=1.817ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3480624
+PROBE io resize=0.139ms copy_in=0.020ms run=9.865ms copy_out=0.120ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=676788
+PROBE io resize=0.102ms copy_in=0.156ms run=102.447ms copy_out=2.170ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6187776
+PROBE io resize=0.153ms copy_in=0.178ms run=88.875ms copy_out=1.160ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=5635296
+PROBE io resize=0.149ms copy_in=0.069ms run=37.746ms copy_out=0.519ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2361852
+PROBE io resize=0.138ms copy_in=0.243ms run=153.405ms copy_out=3.343ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=9336912
+PROBE io resize=0.159ms copy_in=0.144ms run=91.449ms copy_out=1.012ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=4668456
+anydoc INFO: preprocess: skipped binarization on 2475x3511 page (clean, isolated light ink 0.03%)
+PROBE io resize=0.001ms copy_in=0.198ms run=35.458ms copy_out=0.240ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.143ms copy_in=0.008ms run=2.795ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.810ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.784ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.815ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.778ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.082ms copy_in=0.004ms run=2.794ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.087ms copy_in=0.013ms run=8.289ms copy_out=0.090ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=580104
+PROBE io resize=0.108ms copy_in=0.061ms run=44.322ms copy_out=1.517ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2983392
+PROBE io resize=0.142ms copy_in=0.041ms run=21.891ms copy_out=0.274ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1519320
+PROBE io resize=0.132ms copy_in=0.154ms run=92.681ms copy_out=2.312ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6187776
+PROBE io resize=0.141ms copy_in=0.208ms run=103.287ms copy_out=2.127ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6906000
+PROBE io resize=0.141ms copy_in=0.254ms run=141.095ms copy_out=5.762ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8839680
+PROBE io resize=0.136ms copy_in=0.058ms run=33.556ms copy_out=0.439ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2099424
+anydoc INFO: preprocess: skipped binarization on 2481x3519 page (clean, isolated light ink 0.01%)
+PROBE io resize=0.001ms copy_in=0.203ms run=35.105ms copy_out=0.243ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.148ms copy_in=0.007ms run=2.793ms copy_out=0.033ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.784ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.003ms run=2.797ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.084ms copy_in=0.005ms run=2.939ms copy_out=0.026ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=193368
+PROBE io resize=0.092ms copy_in=0.086ms run=51.032ms copy_out=1.810ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3480624
+PROBE io resize=0.134ms copy_in=0.101ms run=52.974ms copy_out=0.801ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3535872
+PROBE io resize=0.134ms copy_in=0.024ms run=12.119ms copy_out=0.139ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=842532
+PROBE io resize=0.106ms copy_in=0.137ms run=98.420ms copy_out=1.948ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=5801040
+PROBE io resize=0.149ms copy_in=0.204ms run=113.988ms copy_out=1.969ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6906000
+PROBE io resize=0.164ms copy_in=0.017ms run=8.045ms copy_out=0.097ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=545574
+PROBE io resize=0.114ms copy_in=0.204ms run=110.411ms copy_out=2.062ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=7493010
+anydoc INFO: preprocess: skipped binarization on 2479x3525 page (clean, isolated light ink 0.02%)
+PROBE io resize=0.001ms copy_in=0.201ms run=35.392ms copy_out=0.258ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.147ms copy_in=0.008ms run=2.812ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.080ms copy_in=0.005ms run=2.785ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.777ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.100ms copy_in=0.040ms run=25.596ms copy_out=0.545ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1767936
+PROBE io resize=0.131ms copy_in=0.080ms run=55.427ms copy_out=1.620ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3370128
+PROBE io resize=0.129ms copy_in=0.010ms run=3.994ms copy_out=0.049ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=276240
+PROBE io resize=0.099ms copy_in=0.182ms run=99.396ms copy_out=2.438ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6574512
+PROBE io resize=0.133ms copy_in=0.245ms run=105.662ms copy_out=1.582ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=7016496
+PROBE io resize=0.157ms copy_in=0.256ms run=123.404ms copy_out=2.423ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8287200
+PROBE io resize=0.133ms copy_in=0.027ms run=14.908ms copy_out=0.165ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1035900
+anydoc INFO: preprocess: skipped binarization on 2476x3519 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.001ms copy_in=0.213ms run=35.151ms copy_out=0.081ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.133ms copy_in=0.007ms run=2.797ms copy_out=0.033ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.075ms copy_in=0.004ms run=2.793ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.086ms copy_in=0.030ms run=18.798ms copy_out=0.228ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1284516
+PROBE io resize=0.114ms copy_in=0.077ms run=53.748ms copy_out=1.888ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3370128
+PROBE io resize=0.129ms copy_in=0.085ms run=45.510ms copy_out=0.702ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2983392
+PROBE io resize=0.135ms copy_in=0.197ms run=107.716ms copy_out=2.367ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6574512
+PROBE io resize=0.141ms copy_in=0.057ms run=24.494ms copy_out=0.450ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1712688
+PROBE io resize=0.144ms copy_in=0.215ms run=129.428ms copy_out=3.433ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8452944
+PROBE io resize=0.136ms copy_in=0.064ms run=32.146ms copy_out=0.459ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2168484
+anydoc INFO: preprocess: skipped binarization on 2476x3511 page (clean, isolated light ink 0.01%)
+PROBE io resize=0.000ms copy_in=0.198ms run=37.861ms copy_out=0.246ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.147ms copy_in=0.007ms run=2.765ms copy_out=0.030ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.844ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.097ms copy_in=0.041ms run=25.520ms copy_out=0.558ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1767936
+PROBE io resize=0.132ms copy_in=0.078ms run=55.491ms copy_out=1.481ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3370128
+PROBE io resize=0.137ms copy_in=0.097ms run=55.288ms copy_out=0.884ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3425376
+PROBE io resize=0.131ms copy_in=0.010ms run=4.549ms copy_out=0.055ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=310770
+PROBE io resize=0.108ms copy_in=0.179ms run=101.482ms copy_out=2.463ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6795504
+PROBE io resize=0.137ms copy_in=0.093ms run=51.754ms copy_out=0.688ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3211290
+PROBE io resize=0.142ms copy_in=0.164ms run=86.631ms copy_out=1.242ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=5455740
+anydoc INFO: preprocess: skipped binarization on 2475x3516 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.001ms copy_in=0.217ms run=35.194ms copy_out=0.237ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.145ms copy_in=0.008ms run=2.790ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.777ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.078ms copy_in=0.004ms run=2.768ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.091ms copy_in=0.038ms run=23.732ms copy_out=0.496ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1657440
+PROBE io resize=0.131ms copy_in=0.079ms run=51.194ms copy_out=1.604ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3480624
+PROBE io resize=0.139ms copy_in=0.105ms run=53.461ms copy_out=0.781ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3535872
+PROBE io resize=0.139ms copy_in=0.043ms run=22.184ms copy_out=0.271ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1546944
+PROBE io resize=0.134ms copy_in=0.160ms run=106.003ms copy_out=2.244ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6574512
+PROBE io resize=0.143ms copy_in=0.085ms run=47.731ms copy_out=0.707ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3011016
+PROBE io resize=0.139ms copy_in=0.029ms run=14.372ms copy_out=0.164ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1001370
+anydoc INFO: preprocess: skipped binarization on 2478x3522 page (clean, isolated light ink 0.03%)
+PROBE io resize=0.001ms copy_in=0.203ms run=37.475ms copy_out=0.245ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.149ms copy_in=0.014ms run=2.853ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.841ms copy_out=0.023ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.096ms copy_in=0.010ms run=6.458ms copy_out=0.067ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=428172
+PROBE io resize=0.093ms copy_in=0.047ms run=33.467ms copy_out=0.693ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2106330
+PROBE io resize=0.138ms copy_in=0.172ms run=105.355ms copy_out=3.140ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=6906000
+PROBE io resize=0.134ms copy_in=0.043ms run=21.360ms copy_out=0.282ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1491696
+PROBE io resize=0.126ms copy_in=0.095ms run=62.475ms copy_out=0.872ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=4171224
+anydoc INFO: preprocess: skipped binarization on 2475x3505 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.001ms copy_in=0.203ms run=35.401ms copy_out=0.245ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.146ms copy_in=0.008ms run=2.777ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.077ms copy_in=0.005ms run=2.791ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.065ms copy_in=0.004ms run=2.804ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.774ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.772ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.793ms copy_out=0.025ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.067ms copy_in=0.004ms run=2.794ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.065ms copy_in=0.004ms run=2.767ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.062ms copy_in=0.004ms run=2.863ms copy_out=0.025ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.090ms copy_in=0.005ms run=2.874ms copy_out=0.025ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.778ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.071ms copy_in=0.004ms run=2.767ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.093ms copy_in=0.041ms run=24.723ms copy_out=0.523ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1712688
+PROBE io resize=0.138ms copy_in=0.017ms run=9.152ms copy_out=0.100ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=621540
+PROBE io resize=0.114ms copy_in=0.056ms run=37.707ms copy_out=1.058ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2486160
+PROBE io resize=0.136ms copy_in=0.040ms run=20.630ms copy_out=0.307ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1436448
+PROBE io resize=0.153ms copy_in=0.247ms run=147.660ms copy_out=6.865ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=9778896
+PROBE io resize=0.171ms copy_in=0.329ms run=165.986ms copy_out=6.218ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=10220880
+anydoc INFO: preprocess: skipped binarization on 2479x3522 page (clean, isolated light ink 0.06%)
+PROBE io resize=0.001ms copy_in=0.198ms run=35.209ms copy_out=0.239ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.195ms copy_in=0.010ms run=2.833ms copy_out=0.030ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.778ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.101ms copy_in=0.034ms run=20.821ms copy_out=0.395ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1450260
+PROBE io resize=0.132ms copy_in=0.025ms run=14.058ms copy_out=0.157ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=973746
+PROBE io resize=0.110ms copy_in=0.062ms run=42.733ms copy_out=1.208ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2734776
+PROBE io resize=0.151ms copy_in=0.285ms run=147.699ms copy_out=4.489ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=8950176
+PROBE io resize=0.165ms copy_in=0.323ms run=146.170ms copy_out=4.981ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=9778896
+PROBE io resize=0.150ms copy_in=0.324ms run=143.332ms copy_out=4.854ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=9778896
+PROBE io resize=0.163ms copy_in=0.073ms run=33.192ms copy_out=0.456ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2140860
+anydoc INFO: preprocess: skipped binarization on 2473x3517 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.001ms copy_in=0.203ms run=35.361ms copy_out=0.246ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.159ms copy_in=0.007ms run=2.776ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.770ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.073ms copy_in=0.004ms run=2.770ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.064ms copy_in=0.004ms run=2.761ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.075ms copy_in=0.014ms run=9.268ms copy_out=0.110ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=642258
+PROBE io resize=0.090ms copy_in=0.034ms run=23.338ms copy_out=0.491ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1622910
+PROBE io resize=0.126ms copy_in=0.062ms run=41.419ms copy_out=1.158ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2610468
+PROBE io resize=0.131ms copy_in=0.055ms run=28.928ms copy_out=0.373ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1933680
+anydoc INFO: preprocess: leptonica binarized 1651x2341 page (ink < 140, background 91% midtone 6.6% dark 2.1%)
+PROBE io resize=0.001ms copy_in=0.198ms run=35.216ms copy_out=0.089ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.144ms copy_in=0.009ms run=2.791ms copy_out=0.036ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.078ms copy_in=0.005ms run=2.789ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.000ms copy_in=0.004ms run=2.780ms copy_out=0.024ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.091ms copy_in=0.044ms run=24.909ms copy_out=0.349ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1712688
+PROBE io resize=0.128ms copy_in=0.044ms run=24.164ms copy_out=0.357ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=1657440
+PROBE io resize=0.135ms copy_in=0.077ms run=52.891ms copy_out=1.355ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3314880
+PROBE io resize=0.133ms copy_in=0.186ms run=108.842ms copy_out=3.151ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=7016496
+PROBE io resize=0.135ms copy_in=0.030ms run=13.546ms copy_out=0.168ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=925404
+PROBE io resize=0.112ms copy_in=0.125ms run=81.071ms copy_out=1.229ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=5559330
+anydoc INFO: preprocess: skipped binarization on 2475x3514 page (clean, isolated light ink 0.00%)
+PROBE io resize=0.000ms copy_in=0.202ms run=35.474ms copy_out=0.249ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=400384
+PROBE io resize=0.151ms copy_in=0.006ms run=2.805ms copy_out=0.032ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+anydoc INFO: preprocess: skipped binarization on 2478x3523 page (clean, isolated light ink 0.08%)
+anydoc INFO: preprocess: skipped binarization on 2478x3513 page (clean, isolated light ink 0.00%)
+anydoc INFO: preprocess: skipped binarization on 2478x3514 page (clean, isolated light ink 0.05%)
+anydoc INFO: preprocess: skipped binarization on 2478x3520 page (clean, isolated light ink 0.00%)
+anydoc INFO: watermark: stripped 2 line(s)
+anydoc INFO: furniture: stripped 29 line(s) across 37 page(s)

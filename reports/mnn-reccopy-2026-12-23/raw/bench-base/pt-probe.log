@@ -1,0 +1,14 @@
+CPU Group: [ 0  1  2  3  4  5  6  7  8  9 ], 2000000 - 2000000
+The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 0
+anydoc INFO: OCR engine: mnn ocr-rs 2.4.1/tiny
+anydoc INFO: preprocess: skipped binarization on 594x1252 page (low resolution, midtone 93% of ink, chromatic 1.2%)
+PROBE io resize=0.995ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=259072
+PROBE io resize=0.349ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.092ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.067ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=186462
+PROBE io resize=0.064ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.061ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=179556
+PROBE io resize=0.088ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3425376
+PROBE io resize=0.124ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=2113236
+PROBE io resize=0.509ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=3922608
+PROBE io resize=0.115ms in=CAFFE in_host=1 out=CAFFE out_host=1 shape=490326

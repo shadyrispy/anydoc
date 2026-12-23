@@ -1,0 +1,10 @@
+anydoc WARN: PDF is encrypted and requires a password
+anydoc WARN: Invalid password provided for encrypted PDF
+anydoc WARN: PDF is encrypted and requires a password
+anydoc WARN: Invalid password provided for encrypted PDF
+anydoc WARN: local OCR pipeline failed (OCR engine: pdf-inspector: PDF is encrypted); using text-only extraction
+anydoc WARN: PDF is encrypted and requires a password
+anydoc WARN: Invalid password provided for encrypted PDF
+anydoc WARN: PDF is encrypted and requires a password
+anydoc WARN: Invalid password provided for encrypted PDF
+anydoc: unsupported input: local OCR pipeline failed (OCR engine: pdf-inspector: PDF is encrypted); text-only extraction failed (document is encrypted)

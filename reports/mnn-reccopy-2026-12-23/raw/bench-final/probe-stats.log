@@ -1,0 +1,433 @@
+CPU Group: [ 0  1  2  3  4  5  6  7  8  9 ], 2000000 - 2000000
+The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 0
+anydoc INFO: OCR engine: mnn ocr-rs 2.4.1/tiny
+anydoc INFO: preprocess: leptonica binarized 1653x2339 page (ink < 140, background 96% midtone 1.4% dark 2.5%)
+PROBE io run=39.471ms direct_in=1 direct_out=1 shape=400384 resize=1 skip=0
+PROBE io run=3.114ms direct_in=1 direct_out=1 shape=179556 resize=1 skip=0
+PROBE io run=6.470ms direct_in=1 direct_out=1 shape=386736 resize=2 skip=0
+PROBE io run=41.697ms direct_in=1 direct_out=1 shape=2707152 resize=3 skip=0
+PROBE io run=16.145ms direct_in=1 direct_out=1 shape=1104960 resize=4 skip=0
+PROBE io run=13.846ms direct_in=1 direct_out=1 shape=141312 resize=2 skip=0
+PROBE io run=3.190ms direct_in=1 direct_out=1 shape=179556 resize=5 skip=0
+PROBE io run=14.004ms direct_in=1 direct_out=1 shape=141312 resize=2 skip=1
+PROBE io run=14.131ms direct_in=1 direct_out=1 shape=141312 resize=2 skip=2
+PROBE io run=12.142ms direct_in=1 direct_out=1 shape=117760 resize=3 skip=2
+PROBE io run=2.878ms direct_in=1 direct_out=1 shape=151932 resize=6 skip=0
+PROBE io run=4.580ms direct_in=1 direct_out=1 shape=269334 resize=7 skip=0
+PROBE io run=7.700ms direct_in=1 direct_out=1 shape=462702 resize=8 skip=0
+anydoc INFO: recovery: re-recognized 3 missed line(s) on 1653x2339
+anydoc INFO: preprocess: skipped binarization on 2476x3513 page (clean, isolated light ink 0.00%)
+PROBE io run=41.003ms direct_in=1 direct_out=1 shape=400384 resize=4 skip=2
+PROBE io run=6.173ms direct_in=1 direct_out=1 shape=359112 resize=9 skip=0
+PROBE io run=3.948ms direct_in=1 direct_out=1 shape=214086 resize=10 skip=0
+PROBE io run=145.474ms direct_in=1 direct_out=1 shape=8452944 resize=11 skip=0
+PROBE io run=131.487ms direct_in=1 direct_out=1 shape=8342448 resize=12 skip=0
+PROBE io run=132.763ms direct_in=1 direct_out=1 shape=8342448 resize=13 skip=0
+PROBE io run=139.634ms direct_in=1 direct_out=1 shape=8231952 resize=14 skip=0
+PROBE io run=98.425ms direct_in=1 direct_out=1 shape=6422580 resize=15 skip=0
+anydoc INFO: preprocess: skipped binarization on 2478x3523 page (clean, isolated light ink 0.02%)
+PROBE io run=38.989ms direct_in=1 direct_out=1 shape=400384 resize=4 skip=3
+PROBE io run=3.141ms direct_in=1 direct_out=1 shape=179556 resize=16 skip=0
+PROBE io run=6.763ms direct_in=1 direct_out=1 shape=441984 resize=17 skip=0
+PROBE io run=13.431ms direct_in=1 direct_out=1 shape=877062 resize=18 skip=0
+PROBE io run=127.612ms direct_in=1 direct_out=1 shape=8231952 resize=19 skip=0
+PROBE io run=135.364ms direct_in=1 direct_out=1 shape=8010960 resize=20 skip=0
+PROBE io run=121.459ms direct_in=1 direct_out=1 shape=8121456 resize=21 skip=0
+PROBE io run=119.684ms direct_in=1 direct_out=1 shape=7900464 resize=22 skip=0
+PROBE io run=130.255ms direct_in=1 direct_out=1 shape=8231952 resize=23 skip=0
+PROBE io run=30.924ms direct_in=1 direct_out=1 shape=2057988 resize=24 skip=0
+anydoc INFO: preprocess: skipped binarization on 2476x3525 page (clean, isolated light ink 0.03%)
+PROBE io run=38.724ms direct_in=1 direct_out=1 shape=400384 resize=4 skip=4
+PROBE io run=3.128ms direct_in=1 direct_out=1 shape=179556 resize=25 skip=0
+PROBE io run=3.574ms direct_in=1 direct_out=1 shape=214086 resize=26 skip=0
+PROBE io run=9.195ms direct_in=1 direct_out=1 shape=600822 resize=27 skip=0
+PROBE io run=33.490ms direct_in=1 direct_out=1 shape=2127048 resize=28 skip=0
+PROBE io run=1.176ms direct_in=1 direct_out=1 shape=8192 resize=5 skip=4
+PROBE io run=0.972ms direct_in=1 direct_out=1 shape=6144 resize=6 skip=4
+PROBE io run=0.975ms direct_in=1 direct_out=1 shape=6144 resize=6 skip=5
+PROBE io run=0.963ms direct_in=1 direct_out=1 shape=6144 resize=6 skip=6
+PROBE io run=3.069ms direct_in=1 direct_out=1 shape=179556 resize=29 skip=0
+PROBE io run=0.981ms direct_in=1 direct_out=1 shape=6144 resize=6 skip=7
+PROBE io run=0.963ms direct_in=1 direct_out=1 shape=6144 resize=6 skip=8
+PROBE io run=1.104ms direct_in=1 direct_out=1 shape=8192 resize=7 skip=8
+PROBE io run=0.975ms direct_in=1 direct_out=1 shape=6144 resize=8 skip=8
+PROBE io run=0.964ms direct_in=1 direct_out=1 shape=6144 resize=8 skip=9
+PROBE io run=0.967ms direct_in=1 direct_out=1 shape=6144 resize=8 skip=10
+PROBE io run=13.407ms direct_in=1 direct_out=1 shape=141312 resize=9 skip=10
+PROBE io run=3.040ms direct_in=1 direct_out=1 shape=179556 resize=30 skip=0
+PROBE io run=13.308ms direct_in=1 direct_out=1 shape=141312 resize=9 skip=11
+PROBE io run=3.074ms direct_in=1 direct_out=1 shape=179556 resize=30 skip=1
+PROBE io run=21.802ms direct_in=1 direct_out=1 shape=1457166 resize=31 skip=1
+PROBE io run=13.295ms direct_in=1 direct_out=1 shape=141312 resize=9 skip=12
+PROBE io run=5.749ms direct_in=1 direct_out=1 shape=359112 resize=32 skip=1
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2476x3525
+anydoc INFO: preprocess: skipped binarization on 2476x3516 page (clean, isolated light ink 0.00%)
+PROBE io run=38.597ms direct_in=1 direct_out=1 shape=400384 resize=10 skip=12
+PROBE io run=13.943ms direct_in=1 direct_out=1 shape=897780 resize=33 skip=1
+PROBE io run=3.576ms direct_in=1 direct_out=1 shape=214086 resize=34 skip=1
+PROBE io run=68.760ms direct_in=1 direct_out=1 shape=4599396 resize=35 skip=1
+PROBE io run=142.164ms direct_in=1 direct_out=1 shape=8729184 resize=36 skip=1
+PROBE io run=31.985ms direct_in=1 direct_out=1 shape=2044176 resize=37 skip=1
+anydoc INFO: preprocess: skipped binarization on 2479x3525 page (clean, isolated light ink 0.02%)
+PROBE io run=38.472ms direct_in=1 direct_out=1 shape=400384 resize=10 skip=13
+PROBE io run=16.416ms direct_in=1 direct_out=1 shape=1077336 resize=38 skip=1
+PROBE io run=19.361ms direct_in=1 direct_out=1 shape=1284516 resize=39 skip=1
+PROBE io run=51.951ms direct_in=1 direct_out=1 shape=3259632 resize=40 skip=1
+PROBE io run=33.234ms direct_in=1 direct_out=1 shape=2106330 resize=41 skip=1
+PROBE io run=99.578ms direct_in=1 direct_out=1 shape=6629760 resize=42 skip=1
+PROBE io run=140.263ms direct_in=1 direct_out=1 shape=8950176 resize=43 skip=1
+anydoc INFO: preprocess: skipped binarization on 2481x3522 page (clean, isolated light ink 0.00%)
+PROBE io run=38.038ms direct_in=1 direct_out=1 shape=400384 resize=10 skip=14
+PROBE io run=13.894ms direct_in=1 direct_out=1 shape=897780 resize=44 skip=1
+PROBE io run=21.644ms direct_in=1 direct_out=1 shape=1436448 resize=45 skip=1
+PROBE io run=21.557ms direct_in=1 direct_out=1 shape=1436448 resize=45 skip=2
+PROBE io run=5.684ms direct_in=1 direct_out=1 shape=359112 resize=46 skip=2
+PROBE io run=23.469ms direct_in=1 direct_out=1 shape=1602192 resize=47 skip=2
+PROBE io run=8.807ms direct_in=1 direct_out=1 shape=580104 resize=48 skip=2
+PROBE io run=51.536ms direct_in=1 direct_out=1 shape=3370128 resize=49 skip=2
+PROBE io run=16.542ms direct_in=1 direct_out=1 shape=1098054 resize=50 skip=2
+PROBE io run=34.611ms direct_in=1 direct_out=1 shape=2292792 resize=51 skip=2
+PROBE io run=131.330ms direct_in=1 direct_out=1 shape=8784432 resize=52 skip=2
+PROBE io run=2.142ms direct_in=1 direct_out=1 shape=18432 resize=11 skip=14
+PROBE io run=2.797ms direct_in=1 direct_out=1 shape=165744 resize=53 skip=2
+PROBE io run=1.783ms direct_in=1 direct_out=1 shape=14336 resize=12 skip=14
+PROBE io run=3.049ms direct_in=1 direct_out=1 shape=179556 resize=54 skip=2
+PROBE io run=2.080ms direct_in=1 direct_out=1 shape=18432 resize=13 skip=14
+PROBE io run=2.715ms direct_in=1 direct_out=1 shape=158838 resize=55 skip=2
+PROBE io run=2.479ms direct_in=1 direct_out=1 shape=22528 resize=14 skip=14
+PROBE io run=2.832ms direct_in=1 direct_out=1 shape=172650 resize=56 skip=2
+PROBE io run=4.137ms direct_in=1 direct_out=1 shape=39936 resize=15 skip=14
+PROBE io run=3.085ms direct_in=1 direct_out=1 shape=179556 resize=57 skip=2
+PROBE io run=3.031ms direct_in=1 direct_out=1 shape=179556 resize=58 skip=2
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3522
+anydoc INFO: preprocess: skipped binarization on 2475x3517 page (clean, isolated light ink 0.11%)
+PROBE io run=38.269ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=14
+PROBE io run=21.766ms direct_in=1 direct_out=1 shape=1436448 resize=59 skip=2
+PROBE io run=16.377ms direct_in=1 direct_out=1 shape=1077336 resize=60 skip=2
+PROBE io run=3.087ms direct_in=1 direct_out=1 shape=179556 resize=61 skip=2
+PROBE io run=10.454ms direct_in=1 direct_out=1 shape=690600 resize=62 skip=2
+PROBE io run=40.617ms direct_in=1 direct_out=1 shape=2651904 resize=63 skip=2
+PROBE io run=80.662ms direct_in=1 direct_out=1 shape=5317620 resize=64 skip=2
+PROBE io run=163.684ms direct_in=1 direct_out=1 shape=10276128 resize=65 skip=2
+PROBE io run=71.819ms direct_in=1 direct_out=1 shape=4530336 resize=66 skip=2
+anydoc INFO: preprocess: skipped binarization on 2479x3522 page (clean, isolated light ink 0.00%)
+PROBE io run=38.357ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=15
+PROBE io run=5.701ms direct_in=1 direct_out=1 shape=359112 resize=67 skip=2
+PROBE io run=3.059ms direct_in=1 direct_out=1 shape=179556 resize=68 skip=2
+PROBE io run=3.569ms direct_in=1 direct_out=1 shape=214086 resize=69 skip=2
+PROBE io run=22.659ms direct_in=1 direct_out=1 shape=1546944 resize=70 skip=2
+PROBE io run=11.259ms direct_in=1 direct_out=1 shape=738942 resize=71 skip=2
+PROBE io run=130.804ms direct_in=1 direct_out=1 shape=8452944 resize=72 skip=2
+PROBE io run=92.747ms direct_in=1 direct_out=1 shape=6132528 resize=73 skip=2
+anydoc INFO: preprocess: skipped binarization on 2476x3525 page (clean, isolated light ink 0.00%)
+PROBE io run=38.228ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=16
+PROBE io run=3.078ms direct_in=1 direct_out=1 shape=179556 resize=74 skip=2
+PROBE io run=54.970ms direct_in=1 direct_out=1 shape=3535872 resize=75 skip=2
+PROBE io run=53.332ms direct_in=1 direct_out=1 shape=3425376 resize=76 skip=2
+PROBE io run=54.257ms direct_in=1 direct_out=1 shape=3314880 resize=77 skip=2
+PROBE io run=6.036ms direct_in=1 direct_out=1 shape=379830 resize=78 skip=2
+PROBE io run=91.784ms direct_in=1 direct_out=1 shape=6091092 resize=79 skip=2
+PROBE io run=102.407ms direct_in=1 direct_out=1 shape=6588324 resize=80 skip=2
+anydoc INFO: preprocess: skipped binarization on 2478x3523 page (clean, isolated light ink 0.01%)
+PROBE io run=38.244ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=17
+PROBE io run=5.712ms direct_in=1 direct_out=1 shape=359112 resize=81 skip=2
+PROBE io run=5.881ms direct_in=1 direct_out=1 shape=372924 resize=82 skip=2
+PROBE io run=51.632ms direct_in=1 direct_out=1 shape=3425376 resize=83 skip=2
+PROBE io run=48.530ms direct_in=1 direct_out=1 shape=3093888 resize=84 skip=2
+PROBE io run=124.475ms direct_in=1 direct_out=1 shape=6961248 resize=85 skip=2
+PROBE io run=83.776ms direct_in=1 direct_out=1 shape=5179500 resize=86 skip=2
+PROBE io run=131.569ms direct_in=1 direct_out=1 shape=8673936 resize=87 skip=2
+PROBE io run=51.157ms direct_in=1 direct_out=1 shape=3314880 resize=88 skip=2
+anydoc INFO: preprocess: skipped binarization on 2478x3520 page (clean, isolated light ink 0.01%)
+PROBE io run=38.198ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=18
+PROBE io run=8.243ms direct_in=1 direct_out=1 shape=538668 resize=89 skip=2
+PROBE io run=3.054ms direct_in=1 direct_out=1 shape=179556 resize=90 skip=2
+PROBE io run=12.108ms direct_in=1 direct_out=1 shape=801096 resize=91 skip=2
+PROBE io run=52.755ms direct_in=1 direct_out=1 shape=3480624 resize=92 skip=2
+PROBE io run=5.775ms direct_in=1 direct_out=1 shape=366018 resize=93 skip=2
+PROBE io run=103.843ms direct_in=1 direct_out=1 shape=6519264 resize=94 skip=2
+PROBE io run=106.553ms direct_in=1 direct_out=1 shape=6464016 resize=95 skip=2
+PROBE io run=45.313ms direct_in=1 direct_out=1 shape=2845272 resize=96 skip=2
+PROBE io run=141.079ms direct_in=1 direct_out=1 shape=8459850 resize=97 skip=2
+anydoc INFO: preprocess: skipped binarization on 2481x3525 page (clean, isolated light ink 0.00%)
+PROBE io run=38.118ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=19
+PROBE io run=3.098ms direct_in=1 direct_out=1 shape=179556 resize=98 skip=2
+PROBE io run=16.281ms direct_in=1 direct_out=1 shape=1070430 resize=99 skip=2
+PROBE io run=51.853ms direct_in=1 direct_out=1 shape=3314880 resize=100 skip=2
+PROBE io run=55.465ms direct_in=1 direct_out=1 shape=3370128 resize=101 skip=2
+PROBE io run=16.447ms direct_in=1 direct_out=1 shape=1098054 resize=102 skip=2
+PROBE io run=102.565ms direct_in=1 direct_out=1 shape=6132528 resize=103 skip=2
+PROBE io run=87.825ms direct_in=1 direct_out=1 shape=5897724 resize=104 skip=2
+PROBE io run=50.170ms direct_in=1 direct_out=1 shape=3232008 resize=105 skip=2
+anydoc INFO: preprocess: skipped binarization on 2476x3522 page (clean, isolated light ink 0.00%)
+PROBE io run=38.654ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=20
+PROBE io run=3.091ms direct_in=1 direct_out=1 shape=179556 resize=106 skip=2
+PROBE io run=25.801ms direct_in=1 direct_out=1 shape=1712688 resize=107 skip=2
+PROBE io run=25.988ms direct_in=1 direct_out=1 shape=1767936 resize=108 skip=2
+PROBE io run=3.283ms direct_in=1 direct_out=1 shape=207180 resize=109 skip=2
+PROBE io run=54.317ms direct_in=1 direct_out=1 shape=3480624 resize=110 skip=2
+PROBE io run=25.651ms direct_in=1 direct_out=1 shape=1712688 resize=111 skip=2
+PROBE io run=127.688ms direct_in=1 direct_out=1 shape=6961248 resize=112 skip=2
+PROBE io run=100.392ms direct_in=1 direct_out=1 shape=6146340 resize=113 skip=2
+anydoc INFO: preprocess: skipped binarization on 2479x3522 page (clean, isolated light ink 0.00%)
+PROBE io run=38.585ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=21
+PROBE io run=3.077ms direct_in=1 direct_out=1 shape=179556 resize=114 skip=2
+PROBE io run=3.053ms direct_in=1 direct_out=1 shape=179556 resize=115 skip=2
+PROBE io run=12.929ms direct_in=1 direct_out=1 shape=856344 resize=116 skip=2
+PROBE io run=54.952ms direct_in=1 direct_out=1 shape=3480624 resize=117 skip=2
+PROBE io run=24.216ms direct_in=1 direct_out=1 shape=1657440 resize=118 skip=2
+PROBE io run=110.084ms direct_in=1 direct_out=1 shape=6961248 resize=119 skip=2
+PROBE io run=74.604ms direct_in=1 direct_out=1 shape=4640832 resize=120 skip=2
+PROBE io run=127.937ms direct_in=1 direct_out=1 shape=8508192 resize=121 skip=2
+PROBE io run=70.587ms direct_in=1 direct_out=1 shape=4336968 resize=122 skip=2
+anydoc INFO: preprocess: skipped binarization on 2479x3526 page (clean, isolated light ink 0.02%)
+PROBE io run=38.393ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=22
+PROBE io run=5.712ms direct_in=1 direct_out=1 shape=359112 resize=123 skip=2
+PROBE io run=5.675ms direct_in=1 direct_out=1 shape=359112 resize=124 skip=2
+PROBE io run=25.810ms direct_in=1 direct_out=1 shape=1712688 resize=125 skip=2
+PROBE io run=6.271ms direct_in=1 direct_out=1 shape=414360 resize=126 skip=2
+PROBE io run=52.167ms direct_in=1 direct_out=1 shape=3480624 resize=127 skip=2
+PROBE io run=16.832ms direct_in=1 direct_out=1 shape=1118772 resize=128 skip=2
+PROBE io run=110.700ms direct_in=1 direct_out=1 shape=6906000 resize=129 skip=2
+PROBE io run=71.539ms direct_in=1 direct_out=1 shape=4599396 resize=130 skip=2
+PROBE io run=90.074ms direct_in=1 direct_out=1 shape=5455740 resize=131 skip=2
+anydoc INFO: preprocess: skipped binarization on 2478x3519 page (clean, isolated light ink 0.00%)
+PROBE io run=38.314ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=23
+PROBE io run=11.219ms direct_in=1 direct_out=1 shape=718224 resize=132 skip=2
+PROBE io run=3.074ms direct_in=1 direct_out=1 shape=179556 resize=133 skip=2
+PROBE io run=9.235ms direct_in=1 direct_out=1 shape=600822 resize=134 skip=2
+PROBE io run=50.994ms direct_in=1 direct_out=1 shape=3149136 resize=135 skip=2
+PROBE io run=38.821ms direct_in=1 direct_out=1 shape=2562126 resize=136 skip=2
+PROBE io run=93.807ms direct_in=1 direct_out=1 shape=5856288 resize=137 skip=2
+PROBE io run=99.569ms direct_in=1 direct_out=1 shape=6685008 resize=138 skip=2
+PROBE io run=9.086ms direct_in=1 direct_out=1 shape=593916 resize=139 skip=2
+PROBE io run=68.381ms direct_in=1 direct_out=1 shape=4281720 resize=140 skip=2
+anydoc INFO: preprocess: skipped binarization on 2475x3507 page (clean, isolated light ink 0.01%)
+PROBE io run=38.298ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=24
+PROBE io run=8.279ms direct_in=1 direct_out=1 shape=538668 resize=141 skip=2
+PROBE io run=6.587ms direct_in=1 direct_out=1 shape=428172 resize=142 skip=2
+PROBE io run=53.199ms direct_in=1 direct_out=1 shape=3425376 resize=143 skip=2
+PROBE io run=53.500ms direct_in=1 direct_out=1 shape=3480624 resize=144 skip=2
+PROBE io run=15.715ms direct_in=1 direct_out=1 shape=1056618 resize=145 skip=2
+PROBE io run=83.033ms direct_in=1 direct_out=1 shape=5124252 resize=146 skip=2
+PROBE io run=149.330ms direct_in=1 direct_out=1 shape=9336912 resize=147 skip=2
+PROBE io run=142.107ms direct_in=1 direct_out=1 shape=8653218 resize=148 skip=2
+anydoc INFO: preprocess: skipped binarization on 2479x3523 page (clean, isolated light ink 0.00%)
+PROBE io run=38.141ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=25
+PROBE io run=8.244ms direct_in=1 direct_out=1 shape=538668 resize=149 skip=2
+PROBE io run=12.955ms direct_in=1 direct_out=1 shape=856344 resize=150 skip=2
+PROBE io run=52.794ms direct_in=1 direct_out=1 shape=3480624 resize=151 skip=2
+PROBE io run=32.097ms direct_in=1 direct_out=1 shape=2175390 resize=152 skip=2
+PROBE io run=107.531ms direct_in=1 direct_out=1 shape=6464016 resize=153 skip=2
+PROBE io run=93.984ms direct_in=1 direct_out=1 shape=5690544 resize=154 skip=2
+PROBE io run=51.834ms direct_in=1 direct_out=1 shape=3121512 resize=155 skip=2
+PROBE io run=108.642ms direct_in=1 direct_out=1 shape=6588324 resize=156 skip=2
+anydoc INFO: preprocess: skipped binarization on 2478x3525 page (clean, isolated light ink 0.02%)
+PROBE io run=39.035ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=26
+PROBE io run=3.096ms direct_in=1 direct_out=1 shape=179556 resize=157 skip=2
+PROBE io run=12.837ms direct_in=1 direct_out=1 shape=828720 resize=158 skip=2
+PROBE io run=54.325ms direct_in=1 direct_out=1 shape=3535872 resize=159 skip=2
+PROBE io run=23.981ms direct_in=1 direct_out=1 shape=1629816 resize=160 skip=2
+PROBE io run=112.196ms direct_in=1 direct_out=1 shape=7071744 resize=161 skip=2
+PROBE io run=109.369ms direct_in=1 direct_out=1 shape=7016496 resize=162 skip=2
+PROBE io run=49.536ms direct_in=1 direct_out=1 shape=3038640 resize=163 skip=2
+PROBE io run=161.339ms direct_in=1 direct_out=1 shape=9778896 resize=164 skip=2
+anydoc INFO: preprocess: skipped binarization on 2479x3525 page (clean, isolated light ink 0.00%)
+PROBE io run=38.023ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=27
+PROBE io run=5.694ms direct_in=1 direct_out=1 shape=359112 resize=165 skip=2
+PROBE io run=6.549ms direct_in=1 direct_out=1 shape=428172 resize=166 skip=2
+PROBE io run=52.863ms direct_in=1 direct_out=1 shape=3480624 resize=167 skip=2
+PROBE io run=10.357ms direct_in=1 direct_out=1 shape=676788 resize=168 skip=2
+PROBE io run=102.345ms direct_in=1 direct_out=1 shape=6187776 resize=169 skip=2
+PROBE io run=90.522ms direct_in=1 direct_out=1 shape=5635296 resize=170 skip=2
+PROBE io run=38.876ms direct_in=1 direct_out=1 shape=2361852 resize=171 skip=2
+PROBE io run=151.151ms direct_in=1 direct_out=1 shape=9336912 resize=172 skip=2
+PROBE io run=75.748ms direct_in=1 direct_out=1 shape=4668456 resize=173 skip=2
+anydoc INFO: preprocess: skipped binarization on 2475x3511 page (clean, isolated light ink 0.03%)
+PROBE io run=39.118ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=28
+PROBE io run=13.977ms direct_in=1 direct_out=1 shape=897780 resize=174 skip=2
+PROBE io run=3.128ms direct_in=1 direct_out=1 shape=179556 resize=175 skip=2
+PROBE io run=8.850ms direct_in=1 direct_out=1 shape=580104 resize=176 skip=2
+PROBE io run=46.652ms direct_in=1 direct_out=1 shape=2983392 resize=177 skip=2
+PROBE io run=22.825ms direct_in=1 direct_out=1 shape=1519320 resize=178 skip=2
+PROBE io run=92.653ms direct_in=1 direct_out=1 shape=6187776 resize=179 skip=2
+PROBE io run=110.378ms direct_in=1 direct_out=1 shape=6906000 resize=180 skip=2
+PROBE io run=156.952ms direct_in=1 direct_out=1 shape=8839680 resize=181 skip=2
+PROBE io run=33.448ms direct_in=1 direct_out=1 shape=2099424 resize=182 skip=2
+anydoc INFO: preprocess: skipped binarization on 2481x3519 page (clean, isolated light ink 0.01%)
+PROBE io run=38.187ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=29
+PROBE io run=8.356ms direct_in=1 direct_out=1 shape=538668 resize=183 skip=2
+PROBE io run=3.237ms direct_in=1 direct_out=1 shape=193368 resize=184 skip=2
+PROBE io run=53.470ms direct_in=1 direct_out=1 shape=3480624 resize=185 skip=2
+PROBE io run=54.934ms direct_in=1 direct_out=1 shape=3535872 resize=186 skip=2
+PROBE io run=12.854ms direct_in=1 direct_out=1 shape=842532 resize=187 skip=2
+PROBE io run=106.054ms direct_in=1 direct_out=1 shape=5801040 resize=188 skip=2
+PROBE io run=104.956ms direct_in=1 direct_out=1 shape=6906000 resize=189 skip=2
+PROBE io run=8.324ms direct_in=1 direct_out=1 shape=545574 resize=190 skip=2
+PROBE io run=112.048ms direct_in=1 direct_out=1 shape=7493010 resize=191 skip=2
+anydoc INFO: preprocess: skipped binarization on 2479x3525 page (clean, isolated light ink 0.02%)
+PROBE io run=38.521ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=30
+PROBE io run=3.100ms direct_in=1 direct_out=1 shape=179556 resize=192 skip=2
+PROBE io run=5.666ms direct_in=1 direct_out=1 shape=359112 resize=193 skip=2
+PROBE io run=26.026ms direct_in=1 direct_out=1 shape=1767936 resize=194 skip=2
+PROBE io run=53.496ms direct_in=1 direct_out=1 shape=3370128 resize=195 skip=2
+PROBE io run=4.230ms direct_in=1 direct_out=1 shape=276240 resize=196 skip=2
+PROBE io run=98.836ms direct_in=1 direct_out=1 shape=6574512 resize=197 skip=2
+PROBE io run=109.535ms direct_in=1 direct_out=1 shape=7016496 resize=198 skip=2
+PROBE io run=125.067ms direct_in=1 direct_out=1 shape=8287200 resize=199 skip=2
+PROBE io run=15.478ms direct_in=1 direct_out=1 shape=1035900 resize=200 skip=2
+anydoc INFO: preprocess: skipped binarization on 2476x3519 page (clean, isolated light ink 0.00%)
+PROBE io run=38.378ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=31
+PROBE io run=3.072ms direct_in=1 direct_out=1 shape=179556 resize=201 skip=2
+PROBE io run=3.027ms direct_in=1 direct_out=1 shape=179556 resize=202 skip=2
+PROBE io run=19.599ms direct_in=1 direct_out=1 shape=1284516 resize=203 skip=2
+PROBE io run=54.256ms direct_in=1 direct_out=1 shape=3370128 resize=204 skip=2
+PROBE io run=45.865ms direct_in=1 direct_out=1 shape=2983392 resize=205 skip=2
+PROBE io run=102.059ms direct_in=1 direct_out=1 shape=6574512 resize=206 skip=2
+PROBE io run=25.057ms direct_in=1 direct_out=1 shape=1712688 resize=207 skip=2
+PROBE io run=138.202ms direct_in=1 direct_out=1 shape=8452944 resize=208 skip=2
+PROBE io run=34.299ms direct_in=1 direct_out=1 shape=2168484 resize=209 skip=2
+anydoc INFO: preprocess: skipped binarization on 2476x3511 page (clean, isolated light ink 0.01%)
+PROBE io run=38.519ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=32
+PROBE io run=5.741ms direct_in=1 direct_out=1 shape=359112 resize=210 skip=2
+PROBE io run=25.982ms direct_in=1 direct_out=1 shape=1767936 resize=211 skip=2
+PROBE io run=50.718ms direct_in=1 direct_out=1 shape=3370128 resize=212 skip=2
+PROBE io run=51.241ms direct_in=1 direct_out=1 shape=3425376 resize=213 skip=2
+PROBE io run=4.926ms direct_in=1 direct_out=1 shape=310770 resize=214 skip=2
+PROBE io run=103.947ms direct_in=1 direct_out=1 shape=6795504 resize=215 skip=2
+PROBE io run=50.639ms direct_in=1 direct_out=1 shape=3211290 resize=216 skip=2
+PROBE io run=82.794ms direct_in=1 direct_out=1 shape=5455740 resize=217 skip=2
+anydoc INFO: preprocess: skipped binarization on 2475x3516 page (clean, isolated light ink 0.00%)
+PROBE io run=38.528ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=33
+PROBE io run=5.734ms direct_in=1 direct_out=1 shape=359112 resize=218 skip=2
+PROBE io run=3.075ms direct_in=1 direct_out=1 shape=179556 resize=219 skip=2
+PROBE io run=24.255ms direct_in=1 direct_out=1 shape=1657440 resize=220 skip=2
+PROBE io run=52.821ms direct_in=1 direct_out=1 shape=3480624 resize=221 skip=2
+PROBE io run=54.946ms direct_in=1 direct_out=1 shape=3535872 resize=222 skip=2
+PROBE io run=22.616ms direct_in=1 direct_out=1 shape=1546944 resize=223 skip=2
+PROBE io run=105.140ms direct_in=1 direct_out=1 shape=6574512 resize=224 skip=2
+PROBE io run=48.653ms direct_in=1 direct_out=1 shape=3011016 resize=225 skip=2
+PROBE io run=14.919ms direct_in=1 direct_out=1 shape=1001370 resize=226 skip=2
+anydoc INFO: preprocess: skipped binarization on 2478x3522 page (clean, isolated light ink 0.03%)
+PROBE io run=38.379ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=34
+PROBE io run=5.731ms direct_in=1 direct_out=1 shape=359112 resize=227 skip=2
+PROBE io run=6.686ms direct_in=1 direct_out=1 shape=428172 resize=228 skip=2
+PROBE io run=33.886ms direct_in=1 direct_out=1 shape=2106330 resize=229 skip=2
+PROBE io run=111.781ms direct_in=1 direct_out=1 shape=6906000 resize=230 skip=2
+PROBE io run=21.816ms direct_in=1 direct_out=1 shape=1491696 resize=231 skip=2
+PROBE io run=63.014ms direct_in=1 direct_out=1 shape=4171224 resize=232 skip=2
+anydoc INFO: preprocess: skipped binarization on 2475x3505 page (clean, isolated light ink 0.00%)
+PROBE io run=38.623ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=35
+PROBE io run=21.850ms direct_in=1 direct_out=1 shape=1436448 resize=233 skip=2
+PROBE io run=11.147ms direct_in=1 direct_out=1 shape=718224 resize=234 skip=2
+PROBE io run=25.714ms direct_in=1 direct_out=1 shape=1712688 resize=235 skip=2
+PROBE io run=9.740ms direct_in=1 direct_out=1 shape=621540 resize=236 skip=2
+PROBE io run=39.660ms direct_in=1 direct_out=1 shape=2486160 resize=237 skip=2
+PROBE io run=20.990ms direct_in=1 direct_out=1 shape=1436448 resize=238 skip=2
+PROBE io run=152.734ms direct_in=1 direct_out=1 shape=9778896 resize=239 skip=2
+PROBE io run=161.428ms direct_in=1 direct_out=1 shape=10220880 resize=240 skip=2
+anydoc INFO: preprocess: skipped binarization on 2479x3522 page (clean, isolated light ink 0.06%)
+PROBE io run=38.224ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=36
+PROBE io run=5.715ms direct_in=1 direct_out=1 shape=359112 resize=241 skip=2
+PROBE io run=21.655ms direct_in=1 direct_out=1 shape=1450260 resize=242 skip=2
+PROBE io run=14.484ms direct_in=1 direct_out=1 shape=973746 resize=243 skip=2
+PROBE io run=43.796ms direct_in=1 direct_out=1 shape=2734776 resize=244 skip=2
+PROBE io run=138.070ms direct_in=1 direct_out=1 shape=8950176 resize=245 skip=2
+PROBE io run=155.541ms direct_in=1 direct_out=1 shape=9778896 resize=246 skip=2
+PROBE io run=148.181ms direct_in=1 direct_out=1 shape=9778896 resize=247 skip=2
+PROBE io run=35.311ms direct_in=1 direct_out=1 shape=2140860 resize=248 skip=2
+anydoc INFO: preprocess: skipped binarization on 2473x3517 page (clean, isolated light ink 0.00%)
+PROBE io run=38.922ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=37
+PROBE io run=8.343ms direct_in=1 direct_out=1 shape=538668 resize=249 skip=2
+PROBE io run=3.042ms direct_in=1 direct_out=1 shape=179556 resize=250 skip=2
+PROBE io run=9.751ms direct_in=1 direct_out=1 shape=642258 resize=251 skip=2
+PROBE io run=24.451ms direct_in=1 direct_out=1 shape=1622910 resize=252 skip=2
+PROBE io run=40.751ms direct_in=1 direct_out=1 shape=2610468 resize=253 skip=2
+PROBE io run=31.212ms direct_in=1 direct_out=1 shape=1933680 resize=254 skip=2
+anydoc INFO: preprocess: leptonica binarized 1651x2341 page (ink < 140, background 91% midtone 6.6% dark 2.1%)
+PROBE io run=38.549ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=38
+PROBE io run=3.171ms direct_in=1 direct_out=1 shape=179556 resize=255 skip=2
+PROBE io run=5.650ms direct_in=1 direct_out=1 shape=359112 resize=256 skip=2
+PROBE io run=25.650ms direct_in=1 direct_out=1 shape=1712688 resize=257 skip=2
+PROBE io run=24.819ms direct_in=1 direct_out=1 shape=1657440 resize=258 skip=2
+PROBE io run=56.059ms direct_in=1 direct_out=1 shape=3314880 resize=259 skip=2
+PROBE io run=110.257ms direct_in=1 direct_out=1 shape=7016496 resize=260 skip=2
+PROBE io run=14.170ms direct_in=1 direct_out=1 shape=925404 resize=261 skip=2
+PROBE io run=87.168ms direct_in=1 direct_out=1 shape=5559330 resize=262 skip=2
+anydoc INFO: preprocess: skipped binarization on 2475x3514 page (clean, isolated light ink 0.00%)
+PROBE io run=38.440ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=39
+PROBE io run=3.087ms direct_in=1 direct_out=1 shape=179556 resize=263 skip=2
+PROBE io run=26.046ms direct_in=1 direct_out=1 shape=1767936 resize=264 skip=2
+PROBE io run=51.604ms direct_in=1 direct_out=1 shape=3149136 resize=265 skip=2
+PROBE io run=54.313ms direct_in=1 direct_out=1 shape=3259632 resize=266 skip=2
+PROBE io run=18.524ms direct_in=1 direct_out=1 shape=1243080 resize=267 skip=2
+PROBE io run=105.268ms direct_in=1 direct_out=1 shape=6353520 resize=268 skip=2
+PROBE io run=30.762ms direct_in=1 direct_out=1 shape=2071800 resize=269 skip=2
+PROBE io run=62.688ms direct_in=1 direct_out=1 shape=4198848 resize=270 skip=2
+anydoc INFO: preprocess: skipped binarization on 2478x3523 page (clean, isolated light ink 0.08%)
+PROBE io run=38.416ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=40
+PROBE io run=5.686ms direct_in=1 direct_out=1 shape=359112 resize=271 skip=2
+PROBE io run=3.029ms direct_in=1 direct_out=1 shape=179556 resize=272 skip=2
+PROBE io run=22.229ms direct_in=1 direct_out=1 shape=1498602 resize=273 skip=2
+PROBE io run=52.481ms direct_in=1 direct_out=1 shape=3204384 resize=274 skip=2
+PROBE io run=13.345ms direct_in=1 direct_out=1 shape=890874 resize=275 skip=2
+PROBE io run=112.417ms direct_in=1 direct_out=1 shape=6906000 resize=276 skip=2
+PROBE io run=110.356ms direct_in=1 direct_out=1 shape=7016496 resize=277 skip=2
+PROBE io run=47.128ms direct_in=1 direct_out=1 shape=2900520 resize=278 skip=2
+PROBE io run=31.985ms direct_in=1 direct_out=1 shape=2057988 resize=279 skip=2
+anydoc INFO: preprocess: skipped binarization on 2478x3513 page (clean, isolated light ink 0.00%)
+PROBE io run=38.234ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=41
+PROBE io run=3.531ms direct_in=1 direct_out=1 shape=179556 resize=280 skip=2
+PROBE io run=14.867ms direct_in=1 direct_out=1 shape=856344 resize=281 skip=2
+PROBE io run=45.252ms direct_in=1 direct_out=1 shape=2928144 resize=282 skip=2
+PROBE io run=17.814ms direct_in=1 direct_out=1 shape=1215456 resize=283 skip=2
+PROBE io run=70.053ms direct_in=1 direct_out=1 shape=4364592 resize=284 skip=2
+PROBE io run=97.662ms direct_in=1 direct_out=1 shape=6187776 resize=285 skip=2
+PROBE io run=8.183ms direct_in=1 direct_out=1 shape=552480 resize=286 skip=2
+PROBE io run=124.110ms direct_in=1 direct_out=1 shape=7734720 resize=287 skip=2
+anydoc INFO: preprocess: skipped binarization on 2478x3514 page (clean, isolated light ink 0.05%)
+PROBE io run=38.806ms direct_in=1 direct_out=1 shape=400384 resize=16 skip=42
+PROBE io run=21.686ms direct_in=1 direct_out=1 shape=1436448 resize=288 skip=2
+PROBE io run=21.973ms direct_in=1 direct_out=1 shape=1436448 resize=289 skip=2
+PROBE io run=21.602ms direct_in=1 direct_out=1 shape=1436448 resize=289 skip=3
+PROBE io run=21.628ms direct_in=1 direct_out=1 shape=1436448 resize=289 skip=4
+PROBE io run=21.593ms direct_in=1 direct_out=1 shape=1436448 resize=289 skip=5
+PROBE io run=19.018ms direct_in=1 direct_out=1 shape=1256892 resize=290 skip=5
+PROBE io run=8.224ms direct_in=1 direct_out=1 shape=538668 resize=291 skip=5
+PROBE io run=25.830ms direct_in=1 direct_out=1 shape=1767936 resize=292 skip=5
+PROBE io run=20.807ms direct_in=1 direct_out=1 shape=1381200 resize=293 skip=5
+PROBE io run=20.945ms direct_in=1 direct_out=1 shape=1436448 resize=294 skip=5
+PROBE io run=24.967ms direct_in=1 direct_out=1 shape=1712688 resize=295 skip=5
+PROBE io run=24.751ms direct_in=1 direct_out=1 shape=1657440 resize=296 skip=5
+PROBE io run=5.272ms direct_in=1 direct_out=1 shape=331488 resize=297 skip=5
+PROBE io run=53.079ms direct_in=1 direct_out=1 shape=3480624 resize=298 skip=5
+PROBE io run=40.708ms direct_in=1 direct_out=1 shape=2596656 resize=299 skip=5
+PROBE io run=23.426ms direct_in=1 direct_out=1 shape=1588380 resize=300 skip=5
+PROBE io run=7.179ms direct_in=1 direct_out=1 shape=469608 resize=301 skip=5
+PROBE io run=9.052ms direct_in=1 direct_out=1 shape=94208 resize=17 skip=42
+PROBE io run=13.266ms direct_in=1 direct_out=1 shape=141312 resize=18 skip=42
+PROBE io run=3.075ms direct_in=1 direct_out=1 shape=179556 resize=302 skip=5
+PROBE io run=3.039ms direct_in=1 direct_out=1 shape=179556 resize=303 skip=5
+PROBE io run=0.779ms direct_in=1 direct_out=1 shape=4096 resize=19 skip=42
+PROBE io run=3.060ms direct_in=1 direct_out=1 shape=179556 resize=304 skip=5
+PROBE io run=3.038ms direct_in=1 direct_out=1 shape=179556 resize=305 skip=5
+anydoc INFO: preprocess: skipped binarization on 2478x3520 page (clean, isolated light ink 0.00%)
+PROBE io run=38.109ms direct_in=1 direct_out=1 shape=400384 resize=20 skip=42
+PROBE io run=21.648ms direct_in=1 direct_out=1 shape=1436448 resize=306 skip=5
+PROBE io run=21.604ms direct_in=1 direct_out=1 shape=1436448 resize=307 skip=5
+PROBE io run=21.561ms direct_in=1 direct_out=1 shape=1436448 resize=308 skip=5
+PROBE io run=11.157ms direct_in=1 direct_out=1 shape=718224 resize=309 skip=5
+PROBE io run=21.620ms direct_in=1 direct_out=1 shape=1436448 resize=310 skip=5
+PROBE io run=21.626ms direct_in=1 direct_out=1 shape=1436448 resize=310 skip=6
+PROBE io run=19.042ms direct_in=1 direct_out=1 shape=1256892 resize=311 skip=6
+PROBE io run=25.664ms direct_in=1 direct_out=1 shape=1712688 resize=312 skip=6
+PROBE io run=25.704ms direct_in=1 direct_out=1 shape=1712688 resize=312 skip=7
+PROBE io run=24.797ms direct_in=1 direct_out=1 shape=1657440 resize=313 skip=7
+PROBE io run=24.829ms direct_in=1 direct_out=1 shape=1657440 resize=314 skip=7
+PROBE io run=23.455ms direct_in=1 direct_out=1 shape=1602192 resize=315 skip=7
+PROBE io run=19.225ms direct_in=1 direct_out=1 shape=1305234 resize=316 skip=7
+PROBE io run=47.808ms direct_in=1 direct_out=1 shape=2928144 resize=317 skip=7
+PROBE io run=50.539ms direct_in=1 direct_out=1 shape=3093888 resize=318 skip=7
+PROBE io run=5.652ms direct_in=1 direct_out=1 shape=359112 resize=319 skip=7
+anydoc INFO: watermark: stripped 2 line(s)
+anydoc INFO: furniture: stripped 29 line(s) across 37 page(s)

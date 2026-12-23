@@ -1,0 +1,20 @@
+CPU Group: [ 0  1  2  3  4  5  6  7  8  9 ], 2000000 - 2000000
+The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 0
+anydoc INFO: OCR engine: mnn ocr-rs 2.4.1/tiny/8eng
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (colored screenshot, midtone 75% of ink, chromatic 26.9%)
+anydoc INFO: recovery: re-recognized 2 missed line(s) on 2480x3508
+anydoc INFO: table: rebuilt 4x5 grid, 30 row line(s), 28 cell crop(s)
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (colored screenshot, midtone 96% of ink, chromatic 5.7%)
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (colored screenshot, midtone 92% of ink, chromatic 2.6%)
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (colored screenshot, midtone 91% of ink, chromatic 3.9%)
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (colored screenshot, midtone 91% of ink, chromatic 3.1%)
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (colored screenshot, midtone 86% of ink, chromatic 3.4%)
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (colored screenshot, midtone 89% of ink, chromatic 4.5%)
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (colored screenshot, midtone 89% of ink, chromatic 4.7%)
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (colored screenshot, midtone 85% of ink, chromatic 4.9%)
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (colored screenshot, midtone 90% of ink, chromatic 6.0%)
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (colored screenshot, midtone 89% of ink, chromatic 3.7%)
+anydoc INFO: recovery: re-recognized 10 missed line(s) on 2480x3508
+anydoc INFO: preprocess: skipped binarization on 2480x3508 page (colored screenshot, midtone 82% of ink, chromatic 2.3%)
+anydoc INFO: recovery: re-recognized 8 missed line(s) on 2480x3508
+anydoc INFO: watermark: stripped 6 line(s)

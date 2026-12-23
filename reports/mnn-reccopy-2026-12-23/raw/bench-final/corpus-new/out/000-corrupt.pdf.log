@@ -1,0 +1,2 @@
+anydoc WARN: local OCR pipeline failed (OCR engine: pdf-inspector: Invalid PDF structure); using text-only extraction
+anydoc: unsupported input: local OCR pipeline failed (OCR engine: pdf-inspector: Invalid PDF structure); text-only extraction failed (malformed document: invalid PDF structure)

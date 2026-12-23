@@ -1,0 +1,7 @@
+CPU Group: [ 0  1  2  3  4  5  6  7  8  9 ], 2000000 - 2000000
+The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 0
+anydoc INFO: OCR engine: mnn ocr-rs 2.4.1/tiny
+anydoc WARN: local OCR pipeline failed (OCR engine: pdfium: PDFium shared library not found; searched: /root/engines/engine-0.2.15-preprocess-opt/bin/libpdfium.so, target/pdfium/linux-arm64/lib/libpdfium.so, target/pdfium/linux-arm64/bin/libpdfium.so, <system loader: libpdfium.so>. Run `cargo xtask fetch-pdfium`, set PDFIUM_LIB_PATH, or use Pdfium::load_from_path()); using text-only extraction
+anydoc: unsupported input: local OCR pipeline failed (OCR engine: pdfium: PDFium shared library not found; searched: /root/engines/engine-0.2.15-preprocess-opt/bin/libpdfium.so, target/pdfium/linux-arm64/lib/libpdfium.so, target/pdfium/linux-arm64/bin/libpdfium.so, <system loader: libpdfium.so>. Run `cargo xtask fetch-pdfium`, set PDFIUM_LIB_PATH, or use Pdfium::load_from_path()); text-only extraction failed (all 37 pages need OCR)
+Command exited with non-zero status 1
+t1 run3 0.00 s rss=35432KB
