@@ -430,9 +430,19 @@ impl RecModel {
         }
 
         let started = Instant::now();
-        let source = image.to_rgb8();
+        let source_owned;
+        let source = match image.as_rgb8() {
+            Some(source) => source,
+            None => {
+                source_owned = image.to_rgb8();
+                &source_owned
+            }
+        };
         let convert_ms = RecTimings::elapsed(started);
-        let (results, mut timings) = self.recognize_regions_rgb_bucketed(&source, boxes)?;
+        if std::env::var("OCR_RS_PROFILE").is_ok() {
+            eprintln!("PROFILE preprocess page_rgb_copy={convert_ms:.2}");
+        }
+        let (results, mut timings) = self.recognize_regions_rgb_bucketed(source, boxes)?;
         timings.preprocess_ms += convert_ms;
         Ok((results, timings))
     }
@@ -464,7 +474,7 @@ impl RecModel {
         boxes: &[TextBox],
     ) -> OcrResult<(Vec<RecognitionResult>, RecTimings)> {
         let plan_started = Instant::now();
-        let plan = self.recognition_plan(source, boxes)?;
+        let mut plan = self.recognition_plan(source, boxes)?;
         let mut timings = RecTimings {
             preprocess_ms: RecTimings::elapsed(plan_started),
             rec_ms: 0.0,
@@ -474,17 +484,63 @@ impl RecModel {
             (0..boxes.len()).map(|_| None).collect();
         let _prof = std::env::var("OCR_RS_PROFILE").is_ok();
         let _tp = std::time::Instant::now();
+        let mut crop_ms = 0.0;
+        let mut pack_ms = 0.0;
+        let page_parallel = row_parallelism_enabled(plan.rows.len());
+        if page_parallel {
+            let crops_started = Instant::now();
+            let materialized = plan
+                .rows
+                .par_iter_mut()
+                .enumerate()
+                .filter(|(_, row)| row.crop.is_none())
+                .map(|(index, row)| -> OcrResult<()> {
+                    row.crop = Some(self.rec_crop(source, &boxes[index])?.0);
+                    Ok(())
+                })
+                .collect::<OcrResult<Vec<_>>>()?;
+            drop(materialized);
+            crop_ms += RecTimings::elapsed(crops_started);
+            timings.preprocess_ms += crop_ms;
+        }
         for batch in plan.batches {
             let crops_started = Instant::now();
-            let mut crops = Vec::with_capacity(batch.indices.len());
-            for &index in &batch.indices {
-                crops.push(self.plan_row_crop(source, &boxes[index], &plan.rows[index])?);
-            }
-            timings.preprocess_ms += RecTimings::elapsed(crops_started);
+            let parallel_rows = row_parallelism_enabled(batch.indices.len());
+            let crops = if page_parallel {
+                batch
+                    .indices
+                    .iter()
+                    .map(|&index| {
+                        Cow::Borrowed(
+                            plan.rows[index]
+                                .crop
+                                .as_ref()
+                                .expect("page-parallel crop was materialized"),
+                        )
+                    })
+                    .collect::<Vec<_>>()
+            } else if parallel_rows {
+                batch
+                    .indices
+                    .par_iter()
+                    .map(|&index| self.plan_row_crop(source, &boxes[index], &plan.rows[index]))
+                    .collect::<OcrResult<Vec<_>>>()?
+            } else {
+                batch
+                    .indices
+                    .iter()
+                    .map(|&index| self.plan_row_crop(source, &boxes[index], &plan.rows[index]))
+                    .collect::<OcrResult<Vec<_>>>()?
+            };
+            let batch_crop_ms = RecTimings::elapsed(crops_started);
+            crop_ms += batch_crop_ms;
+            timings.preprocess_ms += batch_crop_ms;
             let crops: Vec<&RgbImage> = crops.iter().map(Cow::as_ref).collect();
             let _t0 = std::time::Instant::now();
-            let batch_input = self.pack_crops_batch(&crops, Some(batch.max_width))?;
+            let batch_input =
+                self.pack_crops_batch(&crops, Some(batch.max_width), parallel_rows)?;
             let _pre = _t0.elapsed().as_secs_f64() * 1000.0;
+            pack_ms += _pre;
             timings.preprocess_ms += _pre;
             let _t1 = std::time::Instant::now();
             let batch_output = self.engine.run_dynamic(batch_input.view().into_dyn())?;
@@ -514,6 +570,13 @@ impl RecModel {
             }
         }
         if _prof {
+            let plan_ms = timings.preprocess_ms - crop_ms - pack_ms;
+            eprintln!(
+                "PROFILE preprocess plan={plan_ms:.2} crop={crop_ms:.2} pack={pack_ms:.2} \
+                 boxes={} batches={}",
+                boxes.len(),
+                batch_count
+            );
             eprintln!(
                 "PROFILE rec_total boxes={} buckets={} wall={:.2} ms",
                 boxes.len(),
@@ -534,24 +597,21 @@ impl RecModel {
         Ok((results, timings))
     }
 
-    pub(crate) fn recognize_regions_exact_parallel_timed(
+    pub(crate) fn recognize_regions_exact_parallel_rgb_timed(
         &self,
-        image: &DynamicImage,
+        source: &RgbImage,
         boxes: &[TextBox],
     ) -> OcrResult<(Vec<RecognitionResult>, RecTimings)> {
         if boxes.is_empty() {
             return Ok((Vec::new(), RecTimings::default()));
         }
 
-        let convert_started = Instant::now();
-        let source = image.to_rgb8();
-        let convert_ms = RecTimings::elapsed(convert_started);
         let rows = boxes
             .par_iter()
             .map(|text_box| -> OcrResult<(RecognitionResult, RecTimings)> {
                 let pre_started = Instant::now();
                 let input =
-                    self.preprocess_regions_batch(&source, std::slice::from_ref(text_box))?;
+                    self.preprocess_regions_batch(source, std::slice::from_ref(text_box))?;
                 let preprocess_ms = RecTimings::elapsed(pre_started);
                 let rec_started = Instant::now();
                 let output = self.engine.run_dynamic(input.view().into_dyn())?;
@@ -560,10 +620,7 @@ impl RecModel {
                 Ok((result, RecTimings { preprocess_ms, rec_ms }))
             })
             .collect::<OcrResult<Vec<_>>>()?;
-        let mut timings = RecTimings {
-            preprocess_ms: convert_ms,
-            rec_ms: 0.0,
-        };
+        let mut timings = RecTimings::default();
         let mut results = Vec::with_capacity(rows.len());
         for (result, row_timing) in rows {
             results.push(result);
@@ -703,7 +760,8 @@ impl RecModel {
             let crop = self.plan_row_crop(source, &boxes[index], &rows[index])?;
             timings.preprocess_ms += RecTimings::elapsed(crop_started);
             let _t0 = std::time::Instant::now();
-            let input = self.pack_crops_batch(&[crop.as_ref()], Some(rows[index].max_width))?;
+            let input =
+                self.pack_crops_batch(&[crop.as_ref()], Some(rows[index].max_width), false)?;
             let _pre = _t0.elapsed().as_secs_f64() * 1000.0;
             timings.preprocess_ms += _pre;
             let _t1 = std::time::Instant::now();
@@ -765,7 +823,7 @@ impl RecModel {
             crops.push(self.rec_crop(source, text_box)?.0);
         }
         let crops: Vec<&RgbImage> = crops.iter().collect();
-        self.pack_crops_batch(&crops, fixed_max_width)
+        self.pack_crops_batch(&crops, fixed_max_width, false)
     }
 
     /// Pack already-cropped rows into one recognition canvas.
@@ -773,6 +831,7 @@ impl RecModel {
         &self,
         crops: &[&RgbImage],
         fixed_max_width: Option<usize>,
+        parallel: bool,
     ) -> OcrResult<Array4<f32>> {
         if self.options.target_height == 0 {
             return Err(OcrError::InvalidParameter(
@@ -842,17 +901,33 @@ impl RecModel {
             -self.normalize_params.mean[2] / self.normalize_params.std[2],
         ];
 
-        for (i, crop) in crops.iter().enumerate() {
-            let sample_offset = i * sample_size;
-            pack_crop(
-                *crop,
-                target_height,
-                max_width as u32,
-                &mut data[sample_offset..sample_offset + sample_size],
-                crop_pads(*crop, target_height, pad_min_h),
-                &scales,
-                &offsets,
-            );
+        if parallel && crops.len() > 1 {
+            data.par_chunks_mut(sample_size)
+                .zip(crops.par_iter())
+                .for_each(|(sample, crop)| {
+                    pack_crop(
+                        crop,
+                        target_height,
+                        max_width as u32,
+                        sample,
+                        crop_pads(crop, target_height, pad_min_h),
+                        &scales,
+                        &offsets,
+                    );
+                });
+        } else {
+            for (i, crop) in crops.iter().enumerate() {
+                let sample_offset = i * sample_size;
+                pack_crop(
+                    crop,
+                    target_height,
+                    max_width as u32,
+                    &mut data[sample_offset..sample_offset + sample_size],
+                    crop_pads(crop, target_height, pad_min_h),
+                    &scales,
+                    &offsets,
+                );
+            }
         }
 
         Ok(batch)
@@ -988,6 +1063,18 @@ impl RecModel {
     fn is_punctuation(ch: char) -> bool {
         PUNCTUATIONS.contains(&ch)
     }
+}
+
+fn row_parallelism_enabled(row_count: usize) -> bool {
+    if row_count < 2 {
+        return false;
+    }
+    if std::env::var("ANYDOC_MNN_ROW_PARALLEL")
+        .is_ok_and(|value| value == "0" || value.eq_ignore_ascii_case("false"))
+    {
+        return false;
+    }
+    std::thread::available_parallelism().is_ok_and(|cores| cores.get() > 1)
 }
 
 

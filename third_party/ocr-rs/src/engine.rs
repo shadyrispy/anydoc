@@ -752,23 +752,36 @@ impl OcrEngine {
         mut timings: Option<&mut Timings>,
     ) -> OcrResult<Vec<OcrResult_>> {
         // 0. Orientation correction for full image (optional)
-        let corrected_image = if let Some(ori_model) = self.ori_model.as_ref() {
-            self.correct_orientation_with_model(ori_model, image.clone())
+        let profile = std::env::var("OCR_RS_PROFILE").is_ok();
+        let clone_started = Instant::now();
+        let corrected_image;
+        let image = if let Some(ori_model) = self.ori_model.as_ref() {
+            corrected_image = self.correct_orientation_with_model(ori_model, image.clone());
+            &corrected_image
         } else {
-            image.clone()
+            image
         };
+        if profile {
+            let (width, height) = image.dimensions();
+            eprintln!(
+                "PROFILE preprocess page_clone={:.2} page={}x{}",
+                clone_started.elapsed().as_secs_f64() * 1000.0,
+                width,
+                height
+            );
+        }
 
         match options.rotated_text_mode {
             RotatedTextMode::Disabled => {
-                self.recognize_single_pass_inner(&corrected_image, timings.as_deref_mut())
+                self.recognize_single_pass_inner(image, timings.as_deref_mut())
             }
             RotatedTextMode::DetectedOnly => self.recognize_detected_text(
-                &corrected_image,
+                image,
                 options.vertical_aspect_ratio,
                 timings,
             ),
             RotatedTextMode::Robust => self.recognize_robust(
-                &corrected_image,
+                image,
                 options.vertical_aspect_ratio,
                 timings,
             ),
@@ -924,36 +937,50 @@ impl OcrEngine {
         image: &DynamicImage,
         boxes: &[TextBox],
     ) -> OcrResult<(Vec<RecognitionResult>, RecTimings)> {
+        let convert_started = Instant::now();
+        let source_owned;
+        let source = match image.as_rgb8() {
+            Some(source) => source,
+            None => {
+                source_owned = image.to_rgb8();
+                &source_owned
+            }
+        };
+        let convert_ms = convert_started.elapsed().as_secs_f64() * 1000.0;
+        if std::env::var("OCR_RS_PROFILE").is_ok() {
+            eprintln!("PROFILE preprocess page_rgb_copy={convert_ms:.2}");
+        }
         // Render regions directly into recognition tensors. Large pages use
         // exact-width tensors to avoid padding every line to the widest region.
         if self.parallel_rec_models.len() > 1 && boxes.len() >= PARALLEL_RECOGNITION_MIN_REGIONS {
-            return self.recognize_regions_parallel_engines_timed(image, boxes);
+            let (results, mut timings) =
+                self.recognize_regions_parallel_engines_timed(source, boxes)?;
+            timings.preprocess_ms += convert_ms;
+            return Ok((results, timings));
         }
-        match select_region_recognition_strategy(self.config.enable_parallel, boxes.len()) {
-            RegionRecognitionStrategy::Batch => {
-                self.rec_model.recognize_regions_timed(image, boxes)
-            }
-            RegionRecognitionStrategy::ExactWidthParallel => self
-                .rec_model
-                .recognize_regions_exact_parallel_timed(image, boxes),
-        }
+        let (results, mut timings) =
+            match select_region_recognition_strategy(self.config.enable_parallel, boxes.len()) {
+                RegionRecognitionStrategy::Batch => {
+                    self.rec_model.recognize_regions_rgb_timed(source, boxes)?
+                }
+                RegionRecognitionStrategy::ExactWidthParallel => self
+                    .rec_model
+                    .recognize_regions_exact_parallel_rgb_timed(source, boxes)?,
+            };
+        timings.preprocess_ms += convert_ms;
+        Ok((results, timings))
     }
 
     /// Fan text rows out across independent recognition engines. Each engine
     /// owns its own MNN interpreter/session and runs single-threaded.
     fn recognize_regions_parallel_engines_timed(
         &self,
-        image: &DynamicImage,
+        source: &RgbImage,
         boxes: &[TextBox],
     ) -> OcrResult<(Vec<RecognitionResult>, RecTimings)> {
         let engines = self.parallel_rec_models.len();
-        // Decode the page once; every engine reads the same RGB buffer.
-        let convert_started = Instant::now();
-        let source = image.to_rgb8();
-        let mut timings = RecTimings {
-            preprocess_ms: convert_started.elapsed().as_secs_f64() * 1000.0,
-            rec_ms: 0.0,
-        };
+        // Every engine reads the same already-decoded RGB buffer.
+        let mut timings = RecTimings::default();
         // The serial recognizer groups rows into width buckets and pads each
         // batch to its widest row, and that padding can change the decoded
         // text. Plan those buckets once, then run rows one per forward with
@@ -966,7 +993,7 @@ impl OcrEngine {
                 OcrError::RecognitionError("parallel recognition engines are not loaded".into())
             })?;
         let plan_started = Instant::now();
-        let plan = model.recognition_plan(&source, boxes)?;
+        let plan = model.recognition_plan(source, boxes)?;
         timings.preprocess_ms += plan_started.elapsed().as_secs_f64() * 1000.0;
         // Balance independent engines by estimated recognition cost instead of
         // round-robin: pages are dense, so `index % engines` can leave one
@@ -977,7 +1004,6 @@ impl OcrEngine {
             let mut handles = Vec::with_capacity(engines);
             for (engine_index, chunk) in assignments.iter().enumerate() {
                 let model = &self.parallel_rec_models[engine_index];
-                let source = &source;
                 let rows = &plan.rows;
                 handles.push((
                     engine_index,

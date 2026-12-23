@@ -120,34 +120,74 @@ pub fn crop_text_box(source: &RgbImage, pts: &[[f32; 2]; 4]) -> RgbImage {
     let row_stride = (src_w as usize) * 3;
     let src_data_slice: &[u8] = src_data.as_slice();
 
-    for y in 0..ch {
+    if hm[1] == 0.0 && hm[3] == 0.0 && hm[6] == 0.0 && hm[7] == 0.0 {
+        let mut columns = Vec::with_capacity(cw as usize);
         for x in 0..cw {
-            let (xf, yf) = (x as f64, y as f64);
-            let den = hm[6] * xf + hm[7] * yf + hm[8];
-            let sx = (hm[0] * xf + hm[1] * yf + hm[2]) / den;
-            let sy = (hm[3] * xf + hm[4] * yf + hm[5]) / den;
+            let xf = x as f64;
+            let den = (hm[6] * xf + hm[7] * 0.0) + hm[8];
+            let sx = (hm[0] * xf + hm[1] * 0.0 + hm[2]) / den;
             let mut ix = sx.floor() as i32;
-            let mut iy = sy.floor() as i32;
             let fx = (sx - ix as f64) as f32;
-            let fy = (sy - iy as f64) as f32;
             ix = ix.clamp(0, src_w - 1);
+            columns.push((ix as usize, (ix + 1).min(src_w - 1) as usize, fx));
+        }
+        for y in 0..ch {
+            let yf = y as f64;
+            let den = (hm[6] * 0.0 + hm[7] * yf) + hm[8];
+            let sy = (hm[3] * 0.0 + hm[4] * yf + hm[5]) / den;
+            let mut iy = sy.floor() as i32;
+            let fy = (sy - iy as f64) as f32;
             iy = iy.clamp(0, src_h - 1);
-            let ix1 = (ix + 1).min(src_w - 1);
             let iy1 = (iy + 1).min(src_h - 1);
             let r0 = &src_data_slice[(iy as usize) * row_stride..];
             let r1 = &src_data_slice[(iy1 as usize) * row_stride..];
-            let o = &mut dst_data[((y as usize) * (cw as usize) + x as usize) * 3..][..3];
-            for (channel, out) in o.iter_mut().enumerate() {
-                let v00 = r0[(ix as usize) * 3 + channel] as f32;
-                let v01 = r0[(ix1 as usize) * 3 + channel] as f32;
-                let v10 = r1[(ix as usize) * 3 + channel] as f32;
-                let v11 = r1[(ix1 as usize) * 3 + channel] as f32;
-                // Bit-level mirror of qppocr: first term two products, rest FMA.
-                let t = v00 * (1.0 - fx) * (1.0 - fy);
-                let t = (v01 * fx).mul_add(1.0 - fy, t);
-                let t = (v10 * (1.0 - fx)).mul_add(fy, t);
-                let v = (v11 * fx).mul_add(fy, t);
-                *out = (v + 0.5).clamp(0.0, 255.0) as u8;
+            let row_out = &mut dst_data[(y as usize) * (cw as usize) * 3..][..(cw as usize) * 3];
+            for (x, &(ix, ix1, fx)) in columns.iter().enumerate() {
+                let o = &mut row_out[x * 3..][..3];
+                for (channel, out) in o.iter_mut().enumerate() {
+                    let v00 = r0[ix * 3 + channel] as f32;
+                    let v01 = r0[ix1 * 3 + channel] as f32;
+                    let v10 = r1[ix * 3 + channel] as f32;
+                    let v11 = r1[ix1 * 3 + channel] as f32;
+                    // Bit-level mirror of qppocr: first term two products, rest FMA.
+                    let t = v00 * (1.0 - fx) * (1.0 - fy);
+                    let t = (v01 * fx).mul_add(1.0 - fy, t);
+                    let t = (v10 * (1.0 - fx)).mul_add(fy, t);
+                    let v = (v11 * fx).mul_add(fy, t);
+                    *out = (v + 0.5).clamp(0.0, 255.0) as u8;
+                }
+            }
+        }
+    } else {
+        for y in 0..ch {
+            for x in 0..cw {
+                let (xf, yf) = (x as f64, y as f64);
+                let den = hm[6] * xf + hm[7] * yf + hm[8];
+                let sx = (hm[0] * xf + hm[1] * yf + hm[2]) / den;
+                let sy = (hm[3] * xf + hm[4] * yf + hm[5]) / den;
+                let mut ix = sx.floor() as i32;
+                let mut iy = sy.floor() as i32;
+                let fx = (sx - ix as f64) as f32;
+                let fy = (sy - iy as f64) as f32;
+                ix = ix.clamp(0, src_w - 1);
+                iy = iy.clamp(0, src_h - 1);
+                let ix1 = (ix + 1).min(src_w - 1);
+                let iy1 = (iy + 1).min(src_h - 1);
+                let r0 = &src_data_slice[(iy as usize) * row_stride..];
+                let r1 = &src_data_slice[(iy1 as usize) * row_stride..];
+                let o = &mut dst_data[((y as usize) * (cw as usize) + x as usize) * 3..][..3];
+                for (channel, out) in o.iter_mut().enumerate() {
+                    let v00 = r0[(ix as usize) * 3 + channel] as f32;
+                    let v01 = r0[(ix1 as usize) * 3 + channel] as f32;
+                    let v10 = r1[(ix as usize) * 3 + channel] as f32;
+                    let v11 = r1[(ix1 as usize) * 3 + channel] as f32;
+                    // Bit-level mirror of qppocr: first term two products, rest FMA.
+                    let t = v00 * (1.0 - fx) * (1.0 - fy);
+                    let t = (v01 * fx).mul_add(1.0 - fy, t);
+                    let t = (v10 * (1.0 - fx)).mul_add(fy, t);
+                    let v = (v11 * fx).mul_add(fy, t);
+                    *out = (v + 0.5).clamp(0.0, 255.0) as u8;
+                }
             }
         }
     }
@@ -378,12 +418,45 @@ pub(crate) fn pack_crop(
     }
 
     let resized_w = resized_width(crop, img_h as u32, img_w as u32) as usize;
-    let resized = resize_bilinear_rgb(crop, resized_w as u32, img_h as u32);
+    let (sw, sh) = (crop.width() as i32, crop.height() as i32);
+    if resized_w == 0 || img_h == 0 || sw <= 0 || sh <= 0 {
+        return;
+    }
+    let scale_x = sw as f32 / resized_w as f32;
+    let scale_y = sh as f32 / img_h as f32;
+    let mut columns = Vec::with_capacity(resized_w);
+    for x in 0..resized_w as i32 {
+        let fx = ((x as f32 + 0.5) * scale_x - 0.5).max(0.0);
+        let ix = (fx as i32).min(sw - 1);
+        let wx = fx - ix as f32;
+        let ix1 = (ix + 1).min(sw - 1);
+        columns.push((ix as usize, ix1 as usize, wx));
+    }
+    let src_data = crop.as_raw();
+    let row_stride = (sw as usize) * 3;
     for y in 0..img_h {
-        for x in 0..resized_w {
+        let fy = ((y as f32 + 0.5) * scale_y - 0.5).max(0.0);
+        let iy = (fy as i32).min(sh - 1);
+        let wy = fy - iy as f32;
+        let iy1 = (iy + 1).min(sh - 1);
+        let r0 = &src_data[(iy as usize) * row_stride..];
+        let r1 = &src_data[(iy1 as usize) * row_stride..];
+        for (x, &(ix, ix1, wx)) in columns.iter().enumerate() {
+            let mut rounded = [0u8; 3];
+            for (channel, out) in rounded.iter_mut().enumerate() {
+                let v00 = r0[ix * 3 + channel] as f32;
+                let v01 = r0[ix1 * 3 + channel] as f32;
+                let v10 = r1[ix * 3 + channel] as f32;
+                let v11 = r1[ix1 * 3 + channel] as f32;
+                let t = v00 * (1.0 - wx) * (1.0 - wy);
+                let t = (v01 * wx).mul_add(1.0 - wy, t);
+                let t = (v10 * (1.0 - wx)).mul_add(wy, t);
+                let v = (v11 * wx).mul_add(wy, t);
+                *out = (v + 0.5).clamp(0.0, 255.0) as u8;
+            }
             for ch in 0..3 {
-                let v = resized.as_raw()[(y * resized_w + x) * 3 + ch] as f32;
-                dst[(ch * img_h + y) * img_w + x] = v * scales[ch] + offsets[ch];
+                dst[(ch * img_h + y) * img_w + x] =
+                    rounded[ch] as f32 * scales[ch] + offsets[ch];
             }
         }
     }
@@ -391,6 +464,7 @@ pub(crate) fn pack_crop(
 
 /// Bilinear resize with half-pixel centers (`cv2.INTER_LINEAR`), u8 in/out,
 /// `+0.5` truncation. Mirrors qppocr's scalar implementation.
+#[cfg(test)]
 pub(crate) fn resize_bilinear_rgb(src: &RgbImage, dw: u32, dh: u32) -> RgbImage {
     let mut dst = RgbImage::new(dw, dh);
     if dw == 0 || dh == 0 {
@@ -601,5 +675,36 @@ mod tests {
         // 48 * 7/10 = 33.6 -> 34.
         assert_eq!(resized_width(&crop, REC_HEIGHT, 100), 34);
         assert_eq!(REC_MIN_WIDTH, 16);
+    }
+
+    #[test]
+    fn fused_pack_matches_resize_then_normalize_bit_for_bit() {
+        let img = quadrants(37, 23);
+        let crop = crop_text_box(&img, &[[0.0, 0.0], [37.0, 0.0], [37.0, 23.0], [0.0, 23.0]]);
+        let (img_h, img_w) = (48u32, 96u32);
+        let resized_w = resized_width(&crop, img_h, img_w);
+        let resized = resize_bilinear_rgb(&crop, resized_w, img_h);
+        let scales = [1.0 / 127.5, 1.0 / 127.5, 1.0 / 127.5];
+        let offsets = [-1.0, -1.0, -1.0];
+        let mut expected = vec![0.0f32; 3 * img_h as usize * img_w as usize];
+        for y in 0..img_h as usize {
+            for x in 0..resized_w as usize {
+                for ch in 0..3 {
+                    let v = resized.as_raw()[(y * resized_w as usize + x) * 3 + ch] as f32;
+                    expected[(ch * img_h as usize + y) * img_w as usize + x] =
+                        v * scales[ch] + offsets[ch];
+                }
+            }
+        }
+        let mut actual = vec![0.0f32; expected.len()];
+        pack_crop(&crop, img_h, img_w, &mut actual, false, &scales, &offsets);
+        assert_eq!(actual.len(), expected.len());
+        for (index, (actual, expected)) in actual.iter().zip(&expected).enumerate() {
+            assert_eq!(
+                actual.to_bits(),
+                expected.to_bits(),
+                "packed value {index} differs: {actual} vs {expected}"
+            );
+        }
     }
 }
