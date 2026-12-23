@@ -2,6 +2,18 @@
 //!
 //! This module encapsulates the low-level interfaces of the MNN C++ inference framework, providing safe Rust APIs.
 
+/// Read a boolean tuning switch. Unset uses `default`; `0/off/false/no`
+/// disables it and every other value enables it.
+pub fn env_flag(name: &str, default: bool) -> bool {
+    match std::env::var(name) {
+        Ok(value) => !matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "0" | "off" | "false" | "no"
+        ),
+        Err(_) => default,
+    }
+}
+
 // Use stub implementation when building on docs.rs
 #[cfg(feature = "docsrs")]
 mod docsrs_stub;
@@ -583,6 +595,135 @@ mod normal_impl {
             })
         }
 
+        /// Execute dynamic-shape inference while exposing the session tensors
+        /// directly to the closure. The input is written straight into the
+        /// MNN host tensor and the output is read straight from it, so neither
+        /// direction allocates or copies through a Rust `Vec`.
+        pub fn run_dynamic_inplace<R, E>(
+            &self,
+            input_data: ArrayViewD<f32>,
+            f: impl FnOnce(ArrayViewD<f32>) -> std::result::Result<R, E>,
+        ) -> std::result::Result<R, E>
+        where
+            E: From<MnnError>,
+        {
+            let input_shape: Vec<usize> = input_data.shape().to_vec();
+            let input_slice = input_data.as_slice().ok_or_else(|| {
+                MnnError::InvalidParameter("Input data must be contiguous".to_string())
+            })?;
+
+            let mut input_ptr: *mut f32 = std::ptr::null_mut();
+            let mut input_size: usize = 0;
+            let begin_code = unsafe {
+                ffi::mnnr_run_dynamic_begin(
+                    self.ptr.as_ptr(),
+                    input_shape.as_ptr(),
+                    input_shape.len(),
+                    &mut input_ptr,
+                    &mut input_size,
+                )
+            };
+            if begin_code != ffi::MNNR_ErrorCode_MNNR_SUCCESS {
+                return Err(E::from(self.error_from_code(begin_code)));
+            }
+            if input_size != input_slice.len() || input_ptr.is_null() {
+                // Release the begin/end pair before reporting a consistency
+                // failure so the engine cannot stay locked.
+                let mut output_ptr: *const f32 = std::ptr::null();
+                let mut output_size = 0usize;
+                let mut output_dims = [0usize; 8];
+                let mut output_ndims = 0usize;
+                unsafe {
+                    ffi::mnnr_run_dynamic_end(
+                        self.ptr.as_ptr(),
+                        &mut output_ptr,
+                        &mut output_size,
+                        output_dims.as_mut_ptr(),
+                        &mut output_ndims,
+                    );
+                }
+                return Err(E::from(MnnError::ShapeMismatch {
+                    expected: vec![input_size],
+                    got: vec![input_slice.len()],
+                }));
+            }
+            unsafe {
+                std::slice::from_raw_parts_mut(input_ptr, input_size)
+                    .copy_from_slice(input_slice);
+            }
+
+            let mut output_ptr: *const f32 = std::ptr::null();
+            let mut output_size = 0usize;
+            let mut output_dims = [0usize; 8];
+            let mut output_ndims = 0usize;
+            let end_code = unsafe {
+                ffi::mnnr_run_dynamic_end(
+                    self.ptr.as_ptr(),
+                    &mut output_ptr,
+                    &mut output_size,
+                    output_dims.as_mut_ptr(),
+                    &mut output_ndims,
+                )
+            };
+            if end_code != ffi::MNNR_ErrorCode_MNNR_SUCCESS {
+                return Err(E::from(self.error_from_code(end_code)));
+            }
+            if output_ptr.is_null() || output_ndims > output_dims.len() {
+                return Err(E::from(MnnError::RuntimeError(
+                    "MNN returned an invalid output view".to_string(),
+                )));
+            }
+            let output_slice =
+                unsafe { std::slice::from_raw_parts(output_ptr, output_size) };
+            let shape = IxDyn(&output_dims[..output_ndims]);
+            let view = ArrayViewD::from_shape(shape, output_slice).map_err(|e| {
+                E::from(MnnError::RuntimeError(format!(
+                    "Invalid output shape: {e}"
+                )))
+            })?;
+            f(view)
+        }
+
+        /// Resize/copy counters for A/B reports and `OCR_RS_MNN_IO_STATS`.
+        pub fn io_stats(&self) -> (u64, u64, u64, u64, u64, u64) {
+            let mut resize_calls = 0u64;
+            let mut resize_skips = 0u64;
+            let mut direct_inputs = 0u64;
+            let mut direct_outputs = 0u64;
+            let mut input_copy_bytes = 0u64;
+            let mut output_copy_bytes = 0u64;
+            unsafe {
+                ffi::mnnr_get_io_stats(
+                    self.ptr.as_ptr(),
+                    &mut resize_calls,
+                    &mut resize_skips,
+                    &mut direct_inputs,
+                    &mut direct_outputs,
+                    &mut input_copy_bytes,
+                    &mut output_copy_bytes,
+                );
+            }
+            (
+                resize_calls,
+                resize_skips,
+                direct_inputs,
+                direct_outputs,
+                input_copy_bytes,
+                output_copy_bytes,
+            )
+        }
+
+        fn error_from_code(&self, code: ffi::MNNR_ErrorCode) -> MnnError {
+            match code {
+                ffi::MNNR_ErrorCode_MNNR_ERROR_INVALID_PARAMETER => {
+                    MnnError::InvalidParameter(get_last_error_message(Some(self.ptr.as_ptr())))
+                }
+                ffi::MNNR_ErrorCode_MNNR_ERROR_OUT_OF_MEMORY => MnnError::OutOfMemory,
+                ffi::MNNR_ErrorCode_MNNR_ERROR_UNSUPPORTED => MnnError::Unsupported,
+                _ => MnnError::RuntimeError(get_last_error_message(Some(self.ptr.as_ptr()))),
+            }
+        }
+
         /// Execute dynamic shape inference (using raw slices)
         ///
         /// Low-level API, caller is responsible for managing output buffer
@@ -636,6 +777,21 @@ mod normal_impl {
 
     impl Drop for InferenceEngine {
         fn drop(&mut self) {
+            if std::env::var("OCR_RS_MNN_IO_STATS").is_ok() {
+                let (
+                    resize_calls,
+                    resize_skips,
+                    direct_inputs,
+                    direct_outputs,
+                    in_bytes,
+                    out_bytes,
+                ) = self.io_stats();
+                eprintln!(
+                    "MNN IO stats resize_calls={resize_calls} resize_skips={resize_skips} \
+                     direct_inputs={direct_inputs} direct_outputs={direct_outputs} \
+                     copied_in={in_bytes} copied_out={out_bytes}"
+                );
+            }
             unsafe {
                 ffi::mnnr_destroy_engine(self.ptr.as_ptr());
             }

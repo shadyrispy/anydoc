@@ -175,6 +175,45 @@ extern "C"
         size_t *output_dims,
         size_t *output_ndims);
 
+    // Prepare a dynamic-shape inference without copying the input into a
+    // temporary host tensor. On the CPU backend the session input tensor is a
+    // plain CAFFE host buffer, so callers can fill it directly. Shapes are
+    // cached: resizeTensor/resizeSession only run when the shape changes.
+    //
+    // The returned pointer stays valid until mnnr_run_dynamic_end, which must
+    // be called exactly once for every successful begin. If the input tensor
+    // is not directly writable the wrapper returns an internal scratch buffer
+    // and copies it during end; callers never need a second path.
+    MNNR_ErrorCode mnnr_run_dynamic_begin(
+        MNN_InferenceEngine *engine,
+        const size_t *input_dims,
+        size_t input_ndims,
+        float **input_data,
+        size_t *input_size);
+
+    // Run the inference prepared by mnnr_run_dynamic_begin and expose the
+    // output directly. The output pointer is owned by the engine and is valid
+    // until the next call on this engine. Returns MNNR_ERROR_UNSUPPORTED when
+    // the output needs an internal host conversion, in which case
+    // mnnr_run_dynamic_end copies into engine-owned scratch first and still
+    // returns a readable pointer.
+    MNNR_ErrorCode mnnr_run_dynamic_end(
+        MNN_InferenceEngine *engine,
+        const float **output_data,
+        size_t *output_size,
+        size_t *output_dims,
+        size_t *output_ndims);
+
+    // Copy/reshape statistics for profiling and A/B reports.
+    void mnnr_get_io_stats(
+        MNN_InferenceEngine *engine,
+        unsigned long long *resize_calls,
+        unsigned long long *resize_skips,
+        unsigned long long *direct_inputs,
+        unsigned long long *direct_outputs,
+        unsigned long long *input_copy_bytes,
+        unsigned long long *output_copy_bytes);
+
     // Free output buffer allocated by mnnr_run_inference_dynamic
     void mnnr_free_output(float *output_data);
 

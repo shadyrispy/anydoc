@@ -13,7 +13,7 @@ use crate::crop::{
     pack_crop, REC_MIN_WIDTH, SHORT_LINE_MAX_RATIO,
 };
 use crate::error::{OcrError, OcrResult};
-use crate::mnn::{InferenceConfig, InferenceEngine};
+use crate::mnn::{env_flag, InferenceConfig, InferenceEngine};
 use crate::postprocess::TextBox;
 use crate::preprocess::{preprocess_for_rec, NormalizeParams};
 
@@ -142,7 +142,34 @@ pub(crate) fn plan_recognition_batches(
             });
         }
     }
+    if crate::mnn::env_flag("OCR_RS_MNN_MERGE_SAME_WIDTH", true) {
+        batches = merge_batches_with_same_width(batches, batch_size);
+    }
     batches
+}
+
+/// Merge batches that already share the same canvas width. This keeps every
+/// row's padding identical and only changes how many rows share one forward,
+/// so it is safe even for short lines whose decode is width sensitive.
+fn merge_batches_with_same_width(
+    batches: Vec<RecognitionBatch>,
+    batch_size: usize,
+) -> Vec<RecognitionBatch> {
+    let mut merged: Vec<RecognitionBatch> = Vec::with_capacity(batches.len());
+    let mut open: std::collections::HashMap<usize, usize> = std::collections::HashMap::new();
+    for batch in batches {
+        if let Some(&slot) = open.get(&batch.max_width) {
+            let target = &mut merged[slot];
+            if target.indices.len() + batch.indices.len() <= batch_size {
+                target.indices.extend(batch.indices);
+                continue;
+            }
+        }
+        let slot = merged.len();
+        open.insert(batch.max_width, slot);
+        merged.push(batch);
+    }
+    merged
 }
 
 /// Recognition options
@@ -328,6 +355,42 @@ impl RecModel {
         &mut self.options
     }
 
+    /// Run a recognition tensor and hand the output view to `f`. With the
+    /// default switch the wrapper writes/reads the MNN host tensor directly;
+    /// `OCR_RS_MNN_IO_ZEROCOPY=0` keeps the old copy-through-Rust path for A/B.
+    fn run_rec_dynamic<R>(
+        &self,
+        input: ArrayViewD<f32>,
+        f: impl FnOnce(ArrayViewD<f32>) -> OcrResult<R>,
+    ) -> OcrResult<R> {
+        if env_flag("OCR_RS_MNN_IO_ZEROCOPY", true) {
+            self.engine.run_dynamic_inplace(input, f)
+        } else {
+            let output = self.engine.run_dynamic(input)?;
+            f(output.view())
+        }
+    }
+
+    fn decode_batch_output(
+        &self,
+        batch_output: ArrayViewD<f32>,
+        indices: &[usize],
+        results: &mut [Option<RecognitionResult>],
+    ) -> OcrResult<()> {
+        let shape = batch_output.shape();
+        if shape.len() != 3 || shape[0] != indices.len() {
+            return Err(OcrError::PostprocessError(format!(
+                "Region batch inference output shape error: {:?}",
+                shape
+            )));
+        }
+        for (sample, &index) in indices.iter().enumerate() {
+            let sample_output = batch_output.index_axis(Axis(0), sample).into_dyn();
+            results[index] = Some(self.decode_output_view(sample_output)?);
+        }
+        Ok(())
+    }
+
     /// Get charset size
     pub fn charset_size(&self) -> usize {
         self.charset.len()
@@ -344,11 +407,10 @@ impl RecModel {
         // Preprocess
         let input = preprocess_for_rec(image, self.options.target_height, &self.normalize_params)?;
 
-        // Inference (using dynamic shape)
-        let output = self.engine.run_dynamic(input.view().into_dyn())?;
-
-        // Decode
-        self.decode_output_view(output.view())
+        // Inference (using dynamic shape) + decode straight from the tensor.
+        self.run_rec_dynamic(input.view().into_dyn(), |output| {
+            self.decode_output_view(output)
+        })
     }
 
     /// Recognize a single image, return text only
@@ -543,21 +605,17 @@ impl RecModel {
             pack_ms += _pre;
             timings.preprocess_ms += _pre;
             let _t1 = std::time::Instant::now();
-            let batch_output = self.engine.run_dynamic(batch_input.view().into_dyn())?;
-            let _run = _t1.elapsed().as_secs_f64() * 1000.0;
-            let shape = batch_output.shape();
-            if shape.len() != 3 || shape[0] != batch.indices.len() {
-                return Err(OcrError::PostprocessError(format!(
-                    "Region batch inference output shape error: {:?}",
-                    shape
-                )));
-            }
-            let _t2 = std::time::Instant::now();
-            for (sample, &index) in batch.indices.iter().enumerate() {
-                let sample_output = batch_output.index_axis(Axis(0), sample).into_dyn();
-                results[index] = Some(self.decode_output_view(sample_output)?);
-            }
-            timings.rec_ms += _run + _t2.elapsed().as_secs_f64() * 1000.0;
+            let decode_ms = std::cell::Cell::new(0.0f64);
+            self.run_rec_dynamic(batch_input.view().into_dyn(), |batch_output| {
+                let decode_started = Instant::now();
+                let decoded =
+                    self.decode_batch_output(batch_output, &batch.indices, &mut results);
+                decode_ms.set(decode_started.elapsed().as_secs_f64() * 1000.0);
+                decoded
+            })?;
+            let total_ms = _t1.elapsed().as_secs_f64() * 1000.0;
+            let _run = total_ms - decode_ms.get();
+            timings.rec_ms += total_ms;
             if _prof {
                 eprintln!(
                     "PROFILE rec batch={:?} rows={} pre={:.2} run={:.2} decode={:.2}",
@@ -565,7 +623,7 @@ impl RecModel {
                     batch.indices.len(),
                     _pre,
                     _run,
-                    _t2.elapsed().as_secs_f64() * 1000.0
+                    decode_ms.get()
                 );
             }
         }
@@ -614,8 +672,9 @@ impl RecModel {
                     self.preprocess_regions_batch(source, std::slice::from_ref(text_box))?;
                 let preprocess_ms = RecTimings::elapsed(pre_started);
                 let rec_started = Instant::now();
-                let output = self.engine.run_dynamic(input.view().into_dyn())?;
-                let result = self.decode_output_view(output.view())?;
+                let result = self.run_rec_dynamic(input.view().into_dyn(), |output| {
+                    self.decode_output_view(output)
+                })?;
                 let rec_ms = RecTimings::elapsed(rec_started);
                 Ok((result, RecTimings { preprocess_ms, rec_ms }))
             })
@@ -752,10 +811,10 @@ impl RecModel {
         rows: &[RecognitionRow],
         indices: &[usize],
     ) -> OcrResult<(Vec<RecognitionResult>, RecTimings)> {
-        let mut results = Vec::with_capacity(indices.len());
         let mut timings = RecTimings::default();
         let _prof = std::env::var("OCR_RS_PROFILE").is_ok();
-        for &index in indices {
+        let mut slots: Vec<Option<RecognitionResult>> = vec![None; indices.len()];
+        for (pos, &index) in indices.iter().enumerate() {
             let crop_started = Instant::now();
             let crop = self.plan_row_crop(source, &boxes[index], &rows[index])?;
             timings.preprocess_ms += RecTimings::elapsed(crop_started);
@@ -765,29 +824,28 @@ impl RecModel {
             let _pre = _t0.elapsed().as_secs_f64() * 1000.0;
             timings.preprocess_ms += _pre;
             let _t1 = std::time::Instant::now();
-            let output = self.engine.run_dynamic(input.view().into_dyn())?;
+            self.run_rec_dynamic(input.view().into_dyn(), |output| {
+                let shape = output.shape();
+                if shape.len() != 3 || shape[0] != 1 {
+                    return Err(OcrError::PostprocessError(format!(
+                        "Region batch inference output shape error: {:?}",
+                        shape
+                    )));
+                }
+                let sample_output = output.index_axis(Axis(0), 0).into_dyn();
+                slots[pos] = Some(self.decode_output_view(sample_output)?);
+                Ok(())
+            })?;
             let _run = _t1.elapsed().as_secs_f64() * 1000.0;
-            let shape = output.shape();
-            if shape.len() != 3 || shape[0] != 1 {
-                return Err(OcrError::PostprocessError(format!(
-                    "Region batch inference output shape error: {:?}",
-                    shape
-                )));
-            }
-            let _t2 = std::time::Instant::now();
-            let sample_output = output.index_axis(Axis(0), 0).into_dyn();
-            results.push(self.decode_output_view(sample_output)?);
-            timings.rec_ms += _run + _t2.elapsed().as_secs_f64() * 1000.0;
+            timings.rec_ms += _run;
             if _prof {
-                eprintln!(
-                    "PROFILE rec batch={:?} pre={:.2} run={:.2} decode={:.2}",
-                    input.shape(),
-                    _pre,
-                    _run,
-                    _t2.elapsed().as_secs_f64() * 1000.0
-                );
+                eprintln!("PROFILE rec batch={:?} pre={:.2} run={:.2}", input.shape(), _pre, _run);
             }
         }
+        let results = slots
+            .into_iter()
+            .collect::<Option<Vec<RecognitionResult>>>()
+            .ok_or_else(|| OcrError::RecognitionError("missing row result".to_string()))?;
         Ok((results, timings))
     }
 

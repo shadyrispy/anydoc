@@ -6,7 +6,7 @@ use image::{DynamicImage, GenericImageView, Rgb, RgbImage};
 use imageproc::geometric_transformations::{warp_into, Interpolation, Projection};
 use imageproc::point::Point;
 use imageproc::rect::Rect;
-use ndarray::ArrayD;
+use ndarray::{ArrayD, ArrayViewD};
 use std::path::Path;
 
 use crate::error::{OcrError, OcrResult};
@@ -398,36 +398,64 @@ impl DetModel {
         let _t_pre = _t0.elapsed().as_secs_f64() * 1000.0;
         let _t1 = std::time::Instant::now();
 
-        // Inference (using dynamic shape)
-        let output = self.engine.run_dynamic(input.view().into_dyn())?;
-        let _t_run = _t1.elapsed().as_secs_f64() * 1000.0;
-        let _t2 = std::time::Instant::now();
-
-        // Post-processing - output shape matches input (including padding)
-        let output_shape = output.shape();
-        let out_w = output_shape[3] as u32;
-        let out_h = output_shape[2] as u32;
-
-        let geometry = DetectionGeometry {
-            output_width: out_w,
-            output_height: out_h,
-            // Post-processing maps back into the processed (possibly padded)
-            // image; the mapping below then removes the padding and applies
-            // the scale to the real image bounds.
-            scaled_width: processed_width,
-            scaled_height: processed_height,
-            original_width: if pad_top > 0 {
-                processed_width
-            } else {
-                original_width
-            },
-            original_height: if pad_top > 0 {
-                processed_height
-            } else {
-                original_height
-            },
+        // Inference (using dynamic shape) and post-processing straight from
+        // the output tensor. `OCR_RS_MNN_IO_ZEROCOPY=0` restores the old copy.
+        let post_ms = std::cell::Cell::new(0.0f64);
+        let mut boxes = if crate::mnn::env_flag("OCR_RS_MNN_IO_ZEROCOPY", true) {
+            self.engine.run_dynamic_inplace(input.view().into_dyn(), |output| {
+                let output_shape = output.shape();
+                if output_shape.len() < 4 {
+                    return Err(OcrError::PostprocessError(
+                        "Detection model output shape invalid".to_string(),
+                    ));
+                }
+                let geometry = DetectionGeometry {
+                    output_width: output_shape[3] as u32,
+                    output_height: output_shape[2] as u32,
+                    scaled_width: processed_width,
+                    scaled_height: processed_height,
+                    original_width: if pad_top > 0 {
+                        processed_width
+                    } else {
+                        original_width
+                    },
+                    original_height: if pad_top > 0 {
+                        processed_height
+                    } else {
+                        original_height
+                    },
+                };
+                let post_started = std::time::Instant::now();
+                let boxes = self.postprocess_output(output, geometry);
+                post_ms.set(post_started.elapsed().as_secs_f64() * 1000.0);
+                boxes
+            })?
+        } else {
+            let output = self.engine.run_dynamic(input.view().into_dyn())?;
+            let output_shape = output.shape();
+            let geometry = DetectionGeometry {
+                output_width: output_shape[3] as u32,
+                output_height: output_shape[2] as u32,
+                scaled_width: processed_width,
+                scaled_height: processed_height,
+                original_width: if pad_top > 0 {
+                    processed_width
+                } else {
+                    original_width
+                },
+                original_height: if pad_top > 0 {
+                    processed_height
+                } else {
+                    original_height
+                },
+            };
+            let post_started = std::time::Instant::now();
+            let boxes = self.postprocess_output(output.view(), geometry)?;
+            post_ms.set(post_started.elapsed().as_secs_f64() * 1000.0);
+            boxes
         };
-        let mut boxes = self.postprocess_output(&output, geometry)?;
+        let _t_run = (_t1.elapsed().as_secs_f64() * 1000.0 - post_ms.get()).max(0.0);
+        let _t2 = std::time::Instant::now();
         if pad_top > 0 {
             let ratio_x = original_width as f32 / scaled_width as f32;
             let ratio_y = original_height as f32 / scaled_height as f32;
@@ -469,7 +497,7 @@ impl DetModel {
     /// Post-process inference output
     fn postprocess_output(
         &self,
-        output: &ArrayD<f32>,
+        output: ArrayViewD<f32>,
         geometry: DetectionGeometry,
     ) -> OcrResult<Vec<TextBox>> {
         // Retrieve output data

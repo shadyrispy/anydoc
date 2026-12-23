@@ -11,6 +11,14 @@
 #include <queue>
 #include <string>
 #include <memory>
+#include <chrono>
+#include <cstdio>
+#include <atomic>
+#include <thread>
+
+#if defined(__linux__)
+#include <sched.h>
+#endif
 
 namespace MNN
 {
@@ -39,6 +47,27 @@ static bool skip_global_inference_lock(int thread_count)
     return thread_count == 1 || std::getenv("OCR_RS_MNN_NO_GLOBAL_LOCK") != nullptr;
 }
 
+// Number of CPUs this process may actually run on. `std::thread::hardware_concurrency`
+// and sysconf(_SC_NPROCESSORS_ONLN) report every online CPU even under taskset/cgroup
+// affinity, which is exactly where the low-core oversubscription came from.
+static int available_cpu_count()
+{
+#if defined(__linux__)
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    if (sched_getaffinity(0, sizeof(set), &set) == 0)
+    {
+        int count = CPU_COUNT(&set);
+        if (count > 0)
+        {
+            return count;
+        }
+    }
+#endif
+    unsigned int count = std::thread::hardware_concurrency();
+    return count > 0 ? static_cast<int>(count) : 1;
+}
+
 
 // ============== Internal Structures ==============
 
@@ -55,12 +84,28 @@ struct MNN_InferenceEngine
     std::unique_ptr<MNN::Interpreter> interpreter;
     MNN::Session *default_session;
     std::mutex mutex;
+    std::mutex io_mutex;
     std::string last_error;
 
     std::vector<int> input_shape;
     std::vector<int> output_shape;
     MNN::Tensor *input_tensor;
     MNN::Tensor *output_tensor;
+
+    // Last shape a dynamic session was planned for. Reusing it avoids one
+    // resizeTensor + resizeSession per recognition batch/row.
+    bool has_dynamic_shape;
+    std::vector<int> dynamic_shape;
+    std::vector<float> input_scratch;
+    std::vector<float> output_scratch;
+    bool dynamic_direct_input;
+
+    unsigned long long stat_resize_calls;
+    unsigned long long stat_resize_skips;
+    unsigned long long stat_direct_inputs;
+    unsigned long long stat_direct_outputs;
+    unsigned long long stat_input_copy_bytes;
+    unsigned long long stat_output_copy_bytes;
 
     MNN_SharedRuntime *runtime; // Optional shared runtime
     bool owns_runtime;
@@ -69,8 +114,12 @@ struct MNN_InferenceEngine
     int thread_count;
 
     MNN_InferenceEngine() : default_session(nullptr), input_tensor(nullptr),
-                            output_tensor(nullptr), runtime(nullptr), owns_runtime(false),
-                            thread_count(0) {}
+                            output_tensor(nullptr), has_dynamic_shape(false),
+                            dynamic_direct_input(false), stat_resize_calls(0),
+                            stat_resize_skips(0), stat_direct_inputs(0),
+                            stat_direct_outputs(0), stat_input_copy_bytes(0),
+                            stat_output_copy_bytes(0), runtime(nullptr),
+                            owns_runtime(false), thread_count(0) {}
 };
 
 struct MNN_SingleSession
@@ -188,7 +237,15 @@ MNN_SharedRuntime *mnnr_create_runtime(const MNNR_Config *config)
     runtime->thread_count = config ? config->thread_count : 4;
     if (runtime->thread_count <= 0)
     {
-        runtime->thread_count = 4;
+        // `0` means "fit this machine". Cap at 4 to keep the historical
+        // large-core plan (and its output/cache shape) while removing the
+        // 4-thread oversubscription on 1-2 core hosts.
+        int cores = available_cpu_count();
+        runtime->thread_count = cores < 4 ? cores : 4;
+        if (runtime->thread_count < 1)
+        {
+            runtime->thread_count = 1;
+        }
     }
 
     runtime->precision_mode = config ? config->precision_mode : 0;
@@ -693,6 +750,208 @@ const char *mnnr_session_get_last_error(const MNN_SingleSession *session)
 
 // ============== Dynamic Shape API ==============
 
+// Re-plan the default session only when the requested shape differs from the
+// last one. Dynamic recognition alternates between a handful of bucket shapes,
+// so this removes most resizeSession calls without caching whole sessions.
+static bool ensure_dynamic_shape(MNN_InferenceEngine *engine,
+                                 const std::vector<int> &shape,
+                                 size_t total_input_size)
+{
+    const char *cache_env = std::getenv("OCR_RS_MNN_RESIZE_CACHE");
+    bool cache_enabled = cache_env == nullptr || std::strcmp(cache_env, "0") != 0;
+    if (cache_enabled && engine->has_dynamic_shape && engine->dynamic_shape == shape)
+    {
+        engine->stat_resize_skips++;
+        return true;
+    }
+
+    engine->interpreter->resizeTensor(engine->input_tensor, shape);
+    engine->interpreter->resizeSession(engine->default_session);
+    engine->stat_resize_calls++;
+
+    auto input_map = engine->interpreter->getSessionInputAll(engine->default_session);
+    auto output_map = engine->interpreter->getSessionOutputAll(engine->default_session);
+    if (input_map.empty() || output_map.empty())
+    {
+        engine->last_error = "No input/output tensors found after resize";
+        return false;
+    }
+    engine->input_tensor = input_map.begin()->second;
+    engine->output_tensor = output_map.begin()->second;
+    engine->dynamic_shape = shape;
+    engine->has_dynamic_shape = true;
+    engine->input_scratch.resize(total_input_size);
+    return true;
+}
+
+static bool host_caffe(const MNN::Tensor *tensor)
+{
+    return tensor != nullptr && tensor->getDimensionType() == MNN::Tensor::CAFFE &&
+           tensor->host<float>() != nullptr;
+}
+
+MNNR_ErrorCode mnnr_run_dynamic_begin(
+    MNN_InferenceEngine *engine,
+    const size_t *input_dims,
+    size_t input_ndims,
+    float **input_data,
+    size_t *input_size)
+{
+    if (!engine || !input_dims || !input_data || !input_size)
+    {
+        return MNNR_ERROR_INVALID_PARAMETER;
+    }
+
+    engine->io_mutex.lock();
+    std::vector<int> shape(input_ndims);
+    size_t total_input_size = 1;
+    for (size_t i = 0; i < input_ndims; i++)
+    {
+        shape[i] = static_cast<int>(input_dims[i]);
+        total_input_size *= input_dims[i];
+    }
+    if (!ensure_dynamic_shape(engine, shape, total_input_size))
+    {
+        engine->io_mutex.unlock();
+        return MNNR_ERROR_RUNTIME_ERROR;
+    }
+
+    engine->dynamic_direct_input = host_caffe(engine->input_tensor);
+    if (engine->dynamic_direct_input)
+    {
+        *input_data = engine->input_tensor->host<float>();
+        engine->stat_direct_inputs++;
+    }
+    else
+    {
+        *input_data = engine->input_scratch.data();
+        engine->stat_input_copy_bytes += total_input_size * sizeof(float);
+    }
+    *input_size = total_input_size;
+    return MNNR_SUCCESS;
+}
+
+MNNR_ErrorCode mnnr_run_dynamic_end(
+    MNN_InferenceEngine *engine,
+    const float **output_data,
+    size_t *output_size,
+    size_t *output_dims,
+    size_t *output_ndims)
+{
+    if (!engine || !output_data || !output_size || !output_dims || !output_ndims)
+    {
+        engine->io_mutex.unlock();
+        return MNNR_ERROR_INVALID_PARAMETER;
+    }
+
+    if (!engine->dynamic_direct_input)
+    {
+        auto input_host =
+            make_unique_ptr<MNN::Tensor>(engine->input_tensor, MNN::Tensor::CAFFE);
+        std::memcpy(input_host->host<float>(), engine->input_scratch.data(),
+                    engine->input_scratch.size() * sizeof(float));
+        engine->input_tensor->copyFromHostTensor(input_host.get());
+    }
+
+    std::unique_lock<std::mutex> global_lock(g_mnn_inference_mutex, std::defer_lock);
+    if (!skip_global_inference_lock(engine->thread_count))
+    {
+        global_lock.lock();
+    }
+    auto run_started = std::chrono::steady_clock::now();
+    MNN::ErrorCode code = engine->interpreter->runSession(engine->default_session);
+    double run_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - run_started)
+                        .count();
+    if (code != MNN::NO_ERROR)
+    {
+        engine->last_error = "Dynamic inference failed";
+        engine->io_mutex.unlock();
+        return MNNR_ERROR_RUNTIME_ERROR;
+    }
+
+    auto output_map = engine->interpreter->getSessionOutputAll(engine->default_session);
+    if (output_map.empty())
+    {
+        engine->last_error = "No output tensors found";
+        engine->io_mutex.unlock();
+        return MNNR_ERROR_RUNTIME_ERROR;
+    }
+    engine->output_tensor = output_map.begin()->second;
+
+    auto output_shape = engine->output_tensor->shape();
+    *output_ndims = output_shape.size();
+    size_t total_output_size = 1;
+    for (size_t i = 0; i < output_shape.size() && i < 8; i++)
+    {
+        output_dims[i] = static_cast<size_t>(output_shape[i]);
+        total_output_size *= output_shape[i];
+    }
+    *output_size = total_output_size;
+
+    if (host_caffe(engine->output_tensor))
+    {
+        *output_data = engine->output_tensor->host<float>();
+        engine->stat_direct_outputs++;
+    }
+    else
+    {
+        engine->output_scratch.resize(total_output_size);
+        auto output_host =
+            make_unique_ptr<MNN::Tensor>(engine->output_tensor, MNN::Tensor::CAFFE);
+        engine->output_tensor->copyToHostTensor(output_host.get());
+        std::memcpy(engine->output_scratch.data(), output_host->host<float>(),
+                    total_output_size * sizeof(float));
+        *output_data = engine->output_scratch.data();
+        engine->stat_output_copy_bytes += total_output_size * sizeof(float);
+    }
+
+    if (std::getenv("OCR_RS_MNN_IO_PROBE") != nullptr)
+    {
+        static std::atomic<long> probe_count(0);
+        long n = probe_count.fetch_add(1);
+        if (n < 2000)
+        {
+            std::fprintf(stderr,
+                         "PROBE io run=%.3fms direct_in=%d direct_out=%d shape=%zu "
+                         "resize=%llu skip=%llu\n",
+                         run_ms, engine->dynamic_direct_input ? 1 : 0,
+                         host_caffe(engine->output_tensor) ? 1 : 0, total_output_size,
+                         engine->stat_resize_calls, engine->stat_resize_skips);
+        }
+    }
+
+    engine->io_mutex.unlock();
+    return MNNR_SUCCESS;
+}
+
+void mnnr_get_io_stats(
+    MNN_InferenceEngine *engine,
+    unsigned long long *resize_calls,
+    unsigned long long *resize_skips,
+    unsigned long long *direct_inputs,
+    unsigned long long *direct_outputs,
+    unsigned long long *input_copy_bytes,
+    unsigned long long *output_copy_bytes)
+{
+    if (!engine)
+    {
+        return;
+    }
+    if (resize_calls)
+        *resize_calls = engine->stat_resize_calls;
+    if (resize_skips)
+        *resize_skips = engine->stat_resize_skips;
+    if (direct_inputs)
+        *direct_inputs = engine->stat_direct_inputs;
+    if (direct_outputs)
+        *direct_outputs = engine->stat_direct_outputs;
+    if (input_copy_bytes)
+        *input_copy_bytes = engine->stat_input_copy_bytes;
+    if (output_copy_bytes)
+        *output_copy_bytes = engine->stat_output_copy_bytes;
+}
+
 MNNR_ErrorCode mnnr_run_inference_dynamic(
     MNN_InferenceEngine *engine,
     const float *input_data,
@@ -727,8 +986,12 @@ MNNR_ErrorCode mnnr_run_inference_dynamic(
     }
 
     // Resize input tensor
+    auto resize_started = std::chrono::steady_clock::now();
     engine->interpreter->resizeTensor(engine->input_tensor, new_shape);
     engine->interpreter->resizeSession(engine->default_session);
+    double resize_ms = std::chrono::duration<double, std::milli>(
+                           std::chrono::steady_clock::now() - resize_started)
+                           .count();
 
     // Get the updated input tensor after resize
     auto input_map = engine->interpreter->getSessionInputAll(engine->default_session);
@@ -740,12 +1003,20 @@ MNNR_ErrorCode mnnr_run_inference_dynamic(
     engine->input_tensor = input_map.begin()->second;
 
     // Create host tensor and copy input data
+    auto copy_in_started = std::chrono::steady_clock::now();
     auto input_host = make_unique_ptr<MNN::Tensor>(engine->input_tensor, MNN::Tensor::CAFFE);
     std::memcpy(input_host->host<float>(), input_data, total_input_size * sizeof(float));
     engine->input_tensor->copyFromHostTensor(input_host.get());
+    double copy_in_ms = std::chrono::duration<double, std::milli>(
+                            std::chrono::steady_clock::now() - copy_in_started)
+                            .count();
 
     // Run inference
+    auto run_started = std::chrono::steady_clock::now();
     MNN::ErrorCode code = engine->interpreter->runSession(engine->default_session);
+    double run_ms = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - run_started)
+                        .count();
     if (code != MNN::NO_ERROR)
     {
         engine->last_error = "Dynamic inference failed";
@@ -776,9 +1047,39 @@ MNNR_ErrorCode mnnr_run_inference_dynamic(
     *output_data = new float[total_output_size];
 
     // Copy output data
+    auto copy_out_started = std::chrono::steady_clock::now();
     auto output_host = make_unique_ptr<MNN::Tensor>(engine->output_tensor, MNN::Tensor::CAFFE);
     engine->output_tensor->copyToHostTensor(output_host.get());
     std::memcpy(*output_data, output_host->host<float>(), total_output_size * sizeof(float));
+    double copy_out_ms = std::chrono::duration<double, std::milli>(
+                             std::chrono::steady_clock::now() - copy_out_started)
+                             .count();
+
+    if (std::getenv("OCR_RS_MNN_IO_PROBE") != nullptr)
+    {
+        static std::atomic<long> probe_count(0);
+        long n = probe_count.fetch_add(1);
+        if (n < 400)
+        {
+            const char *in_type = engine->input_tensor->getDimensionType() == MNN::Tensor::CAFFE
+                                      ? "CAFFE"
+                                      : (engine->input_tensor->getDimensionType() == MNN::Tensor::CAFFE_C4
+                                             ? "CAFFE_C4"
+                                             : "TENSORFLOW");
+            const char *out_type = engine->output_tensor->getDimensionType() == MNN::Tensor::CAFFE
+                                       ? "CAFFE"
+                                       : (engine->output_tensor->getDimensionType() == MNN::Tensor::CAFFE_C4
+                                              ? "CAFFE_C4"
+                                              : "TENSORFLOW");
+            std::fprintf(stderr,
+                         "PROBE io resize=%.3fms copy_in=%.3fms run=%.3fms copy_out=%.3fms "
+                         "in=%s in_host=%d out=%s out_host=%d shape=%zu\n",
+                         resize_ms, copy_in_ms, run_ms, copy_out_ms, in_type,
+                         engine->input_tensor->host<float>() != nullptr ? 1 : 0, out_type,
+                         engine->output_tensor->host<float>() != nullptr ? 1 : 0,
+                         total_output_size);
+        }
+    }
 
     return MNNR_SUCCESS;
 }
