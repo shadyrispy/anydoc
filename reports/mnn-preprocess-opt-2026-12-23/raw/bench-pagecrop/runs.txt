@@ -1,0 +1,12 @@
+opt-005-multipage-run1 rc=0 wall_ms=1010
+opt-005-multipage-run2 rc=0 wall_ms=983
+opt-005-multipage-run3 rc=0 wall_ms=990
+opt-005-multipage-run4 rc=0 wall_ms=982
+opt-103-nuaa_tupian-run1 rc=0 wall_ms=9320
+opt-103-nuaa_tupian-run2 rc=0 wall_ms=9074
+opt-103-nuaa_tupian-run3 rc=0 wall_ms=9150
+opt-103-nuaa_tupian-run4 rc=0 wall_ms=9220
+opt-page-text-run1 rc=0 wall_ms=104
+opt-page-text-run2 rc=0 wall_ms=87
+opt-page-text-run3 rc=0 wall_ms=90
+opt-page-text-run4 rc=0 wall_ms=104

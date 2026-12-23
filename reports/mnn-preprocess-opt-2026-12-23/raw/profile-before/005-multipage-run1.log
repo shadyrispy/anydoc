@@ -1,0 +1,91 @@
+CPU Group: [ 0  1  2  3  4  5  6  7  8  9 ], 2000000 - 2000000
+The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 0
+anydoc INFO: OCR engine: mnn ocr-rs 2.4.1/tiny
+anydoc INFO: PDF page 1: render (low effective dpi)
+anydoc INFO: PDF page 2: render (low effective dpi)
+anydoc INFO: PDF page 3: render (low effective dpi)
+anydoc INFO: PDF page 4: render (low effective dpi)
+anydoc INFO: PDF page 5: render (low effective dpi)
+anydoc INFO: PDF page 6: render (low effective dpi)
+anydoc INFO: PDF page 7: render (low effective dpi)
+anydoc INFO: PDF page 8: render (low effective dpi)
+anydoc INFO: PDF page 1: render 46.442 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=3.04 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.25 run=17.51 post=1.54
+PROFILE preprocess page_rgb_copy=3.52
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=1.95 run=43.55 decode=2.74
+PROFILE rec batch=[4, 3, 48, 741] rows=4 pre=0.94 run=11.88 decode=1.29
+PROFILE preprocess plan=0.37 crop=22.63 pack=2.90 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=85.05 ms
+anydoc INFO: OCR timing page 1: preprocess=29.41ms det=31.34ms rec=59.46ms post=0.00ms ocr=125.79ms total=125.79ms wall=126.53ms
+anydoc INFO: PDF page 2: render 40.414 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.12%)
+PROFILE preprocess page_clone=1.63 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.05 run=13.02 post=1.51
+PROFILE preprocess page_rgb_copy=1.39
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=1.94 run=29.33 decode=2.75
+PROFILE rec batch=[4, 3, 48, 741] rows=4 pre=0.95 run=11.45 decode=1.28
+PROFILE preprocess plan=0.09 crop=22.25 pack=2.89 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=70.02 ms
+anydoc INFO: OCR timing page 2: preprocess=26.63ms det=26.60ms rec=44.81ms post=0.00ms ocr=102.51ms total=102.51ms wall=103.21ms
+anydoc INFO: PDF page 3: render 40.282 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=1.61 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.05 run=12.76 post=1.52
+PROFILE preprocess page_rgb_copy=1.42
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=1.92 run=28.73 decode=2.76
+PROFILE rec batch=[4, 3, 48, 810] rows=4 pre=0.99 run=13.29 decode=1.41
+PROFILE preprocess plan=0.10 crop=22.08 pack=2.91 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=71.25 ms
+anydoc INFO: OCR timing page 3: preprocess=26.51ms det=26.36ms rec=46.20ms post=0.00ms ocr=103.47ms total=103.47ms wall=104.15ms
+anydoc INFO: PDF page 4: render 40.314 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=1.64 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.13 run=12.80 post=1.52
+PROFILE preprocess page_rgb_copy=1.40
+PROFILE rec batch=[8, 3, 48, 722] rows=8 pre=1.89 run=28.92 decode=2.48
+PROFILE rec batch=[4, 3, 48, 810] rows=4 pre=1.00 run=13.27 decode=1.41
+PROFILE preprocess plan=0.09 crop=22.69 pack=2.89 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=71.72 ms
+anydoc INFO: OCR timing page 4: preprocess=27.07ms det=26.48ms rec=46.08ms post=0.00ms ocr=104.13ms total=104.13ms wall=104.80ms
+anydoc INFO: PDF page 5: render 40.404 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=1.61 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.01 run=12.81 post=1.54
+PROFILE preprocess page_rgb_copy=1.38
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=1.88 run=28.74 decode=2.72
+PROFILE rec batch=[4, 3, 48, 741] rows=4 pre=0.96 run=11.56 decode=1.29
+PROFILE preprocess plan=0.07 crop=22.87 pack=2.84 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=70.07 ms
+anydoc INFO: OCR timing page 5: preprocess=27.15ms det=26.39ms rec=44.30ms post=0.00ms ocr=102.23ms total=102.23ms wall=102.90ms
+anydoc INFO: PDF page 6: render 40.408 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=1.63 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.07 run=12.89 post=1.51
+PROFILE preprocess page_rgb_copy=1.39
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=1.92 run=28.79 decode=2.75
+PROFILE rec batch=[4, 3, 48, 810] rows=4 pre=1.01 run=13.47 decode=1.41
+PROFILE preprocess plan=0.09 crop=22.08 pack=2.93 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=71.49 ms
+anydoc INFO: OCR timing page 6: preprocess=26.48ms det=26.50ms rec=46.42ms post=0.00ms ocr=103.88ms total=103.88ms wall=104.55ms
+anydoc INFO: PDF page 7: render 40.427 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=1.64 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.09 run=12.86 post=1.54
+PROFILE preprocess page_rgb_copy=1.41
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=1.96 run=29.13 decode=2.75
+PROFILE rec batch=[4, 3, 48, 741] rows=4 pre=0.95 run=12.08 decode=1.30
+PROFILE preprocess plan=0.09 crop=22.71 pack=2.91 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=70.94 ms
+anydoc INFO: OCR timing page 7: preprocess=27.12ms det=26.50ms rec=45.26ms post=0.00ms ocr=103.45ms total=103.45ms wall=104.13ms
+anydoc INFO: PDF page 8: render 40.169 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=1.59 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.00 run=12.73 post=1.51
+PROFILE preprocess page_rgb_copy=1.39
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=1.93 run=29.22 decode=2.72
+PROFILE rec batch=[4, 3, 48, 810] rows=4 pre=1.02 run=13.49 decode=1.42
+PROFILE preprocess plan=0.07 crop=21.99 pack=2.94 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=71.85 ms
+anydoc INFO: OCR timing page 8: preprocess=26.39ms det=26.26ms rec=46.85ms post=0.00ms ocr=103.89ms total=103.89ms wall=104.57ms

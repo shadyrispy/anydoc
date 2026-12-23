@@ -1,0 +1,338 @@
+{
+  "profile_before": {
+    "005-multipage": {
+      "n": 24,
+      "page_clone": 1.63,
+      "page_rgb_copy": 1.395,
+      "plan": 0.095,
+      "crop": 22.455,
+      "pack": 2.9,
+      "preprocess_sum": 26.925,
+      "with_outer_clone": 28.54
+    },
+    "103-nuaa_tupian": {
+      "n": 150,
+      "page_clone": 1.595,
+      "page_rgb_copy": 1.53,
+      "plan": 0.21,
+      "crop": 15.275,
+      "pack": 7.19,
+      "preprocess_sum": 24.87,
+      "with_outer_clone": 26.355
+    },
+    "page-text": {
+      "n": 3,
+      "page_clone": 0.13,
+      "page_rgb_copy": 0.07,
+      "plan": 0.31,
+      "crop": 0.85,
+      "pack": 3.85,
+      "preprocess_sum": 5.1,
+      "with_outer_clone": 5.22
+    }
+  },
+  "profile_after": {
+    "005-multipage": {
+      "n": 24,
+      "page_clone": 0.0,
+      "page_rgb_copy": 0.0,
+      "plan": 0.09,
+      "crop": 5.445,
+      "pack": 1.03,
+      "preprocess_sum": 6.65,
+      "with_outer_clone": 6.65
+    },
+    "103-nuaa_tupian": {
+      "n": 150,
+      "page_clone": 0.0,
+      "page_rgb_copy": 0.0,
+      "plan": 0.19,
+      "crop": 4.535,
+      "pack": 3.31,
+      "preprocess_sum": 8.33,
+      "with_outer_clone": 8.33
+    },
+    "page-text": {
+      "n": 3,
+      "page_clone": 0.0,
+      "page_rgb_copy": 0.0,
+      "plan": 0.32,
+      "crop": 0.37,
+      "pack": 1.79,
+      "preprocess_sum": 2.48,
+      "with_outer_clone": 2.48
+    }
+  },
+  "speed_after": {
+    "005-multipage": {
+      "preprocess": {
+        "n": 24,
+        "p50": 6.64
+      },
+      "det": {
+        "n": 24,
+        "p50": 26.55
+      },
+      "rec": {
+        "n": 24,
+        "p50": 46.17
+      },
+      "ocr": {
+        "n": 24,
+        "p50": 81.6
+      },
+      "total": {
+        "n": 24,
+        "p50": 81.6
+      }
+    },
+    "103-nuaa_tupian": {
+      "preprocess": {
+        "n": 111,
+        "p50": 9.31
+      },
+      "det": {
+        "n": 111,
+        "p50": 26.59
+      },
+      "rec": {
+        "n": 111,
+        "p50": 145.35
+      },
+      "ocr": {
+        "n": 111,
+        "p50": 183.38
+      },
+      "total": {
+        "n": 111,
+        "p50": 183.38
+      }
+    },
+    "page-text": {
+      "preprocess": {
+        "n": 3,
+        "p50": 2.22
+      },
+      "det": {
+        "n": 3,
+        "p50": 13.72
+      },
+      "rec": {
+        "n": 3,
+        "p50": 67.33
+      },
+      "ocr": {
+        "n": 3,
+        "p50": 87.96
+      },
+      "total": {
+        "n": 3,
+        "p50": 87.96
+      }
+    }
+  },
+  "speed_before": {
+    "005-multipage": {
+      "preprocess": {
+        "p50": 26.3,
+        "n": 24
+      },
+      "det": {
+        "p50": 26.46,
+        "n": 24
+      },
+      "rec": {
+        "p50": 46.07,
+        "n": 24
+      },
+      "ocr": {
+        "p50": 102.5,
+        "n": 24
+      },
+      "total": {
+        "p50": 102.5,
+        "n": 24
+      }
+    },
+    "103-nuaa_tupian": {
+      "preprocess": {
+        "p50": 25.94,
+        "n": 111
+      },
+      "det": {
+        "p50": 26.34,
+        "n": 111
+      },
+      "rec": {
+        "p50": 137.63,
+        "n": 111
+      },
+      "ocr": {
+        "p50": 194.18,
+        "n": 111
+      },
+      "total": {
+        "p50": 194.18,
+        "n": 111
+      }
+    },
+    "page-text": {
+      "preprocess": {
+        "p50": 5.08,
+        "n": 3
+      },
+      "det": {
+        "p50": 13.02,
+        "n": 3
+      },
+      "rec": {
+        "p50": 66.52,
+        "n": 3
+      },
+      "ocr": {
+        "p50": 84.9,
+        "n": 3
+      },
+      "total": {
+        "p50": 84.9,
+        "n": 3
+      }
+    }
+  },
+  "qppocr_before": {
+    "005-multipage": {
+      "preprocess": {
+        "p50": 8.02,
+        "n": 24
+      },
+      "det": {
+        "p50": 27.43,
+        "n": 24
+      },
+      "rec": {
+        "p50": 30.93,
+        "n": 24
+      },
+      "ocr": {
+        "p50": 67.0,
+        "n": 24
+      },
+      "total": {
+        "p50": 67.0,
+        "n": 24
+      }
+    },
+    "103-nuaa_tupian": {
+      "preprocess": {
+        "p50": 5.83,
+        "n": 111
+      },
+      "det": {
+        "p50": 27.5,
+        "n": 111
+      },
+      "rec": {
+        "p50": 97.24,
+        "n": 111
+      },
+      "ocr": {
+        "p50": 130.64,
+        "n": 111
+      },
+      "total": {
+        "p50": 130.64,
+        "n": 111
+      }
+    },
+    "page-text": {
+      "preprocess": {
+        "p50": 0.97,
+        "n": 3
+      },
+      "det": {
+        "p50": 21.12,
+        "n": 3
+      },
+      "rec": {
+        "p50": 44.76,
+        "n": 3
+      },
+      "ocr": {
+        "p50": 67.48,
+        "n": 3
+      },
+      "total": {
+        "p50": 67.48,
+        "n": 3
+      }
+    }
+  },
+  "singlecore": {
+    "005-multipage": {
+      "before": {
+        "n": 24,
+        "p50": 26.77
+      },
+      "after": {
+        "n": 24,
+        "p50": 19.38
+      }
+    },
+    "page-text": {
+      "before": {
+        "n": 3,
+        "p50": 5.0
+      },
+      "after": {
+        "n": 3,
+        "p50": 3.69
+      }
+    }
+  },
+  "rss_kib": {
+    "005-multipage": {
+      "before": 363364,
+      "after": 331000
+    },
+    "103-nuaa_tupian": {
+      "before": 542564,
+      "after": 459836
+    },
+    "page-text": {
+      "before": 124120,
+      "after": 121476
+    }
+  },
+  "outputs_sha256": {
+    "opt-005-multipage-run1.md": "bb4a6ff90c067bbcbeb9847aa30ba5c875302e7eaa089b54a3fda081cb2d6638",
+    "opt-005-multipage-run2.md": "bb4a6ff90c067bbcbeb9847aa30ba5c875302e7eaa089b54a3fda081cb2d6638",
+    "opt-005-multipage-run3.md": "bb4a6ff90c067bbcbeb9847aa30ba5c875302e7eaa089b54a3fda081cb2d6638",
+    "opt-005-multipage-run4.md": "bb4a6ff90c067bbcbeb9847aa30ba5c875302e7eaa089b54a3fda081cb2d6638",
+    "opt-103-nuaa_tupian-run1.md": "62c8a661607cd292e1d0ee78397650482f3b83d84ce40269da93dbc7de912aed",
+    "opt-103-nuaa_tupian-run2.md": "62c8a661607cd292e1d0ee78397650482f3b83d84ce40269da93dbc7de912aed",
+    "opt-103-nuaa_tupian-run3.md": "62c8a661607cd292e1d0ee78397650482f3b83d84ce40269da93dbc7de912aed",
+    "opt-103-nuaa_tupian-run4.md": "62c8a661607cd292e1d0ee78397650482f3b83d84ce40269da93dbc7de912aed",
+    "opt-page-text-run1.md": "9e32e2de0d84538b6ba63cf6065f67f27ff5ff9e9dab9da50bfe53e42de0b3de",
+    "opt-page-text-run2.md": "9e32e2de0d84538b6ba63cf6065f67f27ff5ff9e9dab9da50bfe53e42de0b3de",
+    "opt-page-text-run3.md": "9e32e2de0d84538b6ba63cf6065f67f27ff5ff9e9dab9da50bfe53e42de0b3de",
+    "opt-page-text-run4.md": "9e32e2de0d84538b6ba63cf6065f67f27ff5ff9e9dab9da50bfe53e42de0b3de"
+  },
+  "crop_sha_multiset": {
+    "005_before": {
+      "count": 96,
+      "multiset_sha256": "3de34a055ff3a1cd5926c591b83805243e46557ce87db50b1bfef55749cc4bdd"
+    },
+    "005_after": {
+      "count": 96,
+      "multiset_sha256": "3de34a055ff3a1cd5926c591b83805243e46557ce87db50b1bfef55749cc4bdd"
+    },
+    "103_before": {
+      "count": 1636,
+      "multiset_sha256": "b1e1ea53b88747df67f9fdfa4425c1aee915f510deeadf544c4938887691f859"
+    },
+    "103_after": {
+      "count": 1636,
+      "multiset_sha256": "b1e1ea53b88747df67f9fdfa4425c1aee915f510deeadf544c4938887691f859"
+    }
+  }
+}

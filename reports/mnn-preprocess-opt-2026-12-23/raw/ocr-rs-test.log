@@ -1,0 +1,129 @@
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on package cache
+    Blocking waiting for file lock on build directory
+warning: ocr-rs@2.4.1: Using OUT_DIR prebuilt MNN from: /Users/esc/.cargo/shared-target/kylin/debug/build/ocr-rs/6d08f8e9d2c6d6a0/out/prebuilt/mnn-dev-macos-universal
+warning: ocr-rs@2.4.1: Using prebuilt MNN dev for macos/aarch64
+   Compiling ocr-rs v2.4.1 (/Users/esc/orca/workspaces/anydoc/anydoc-preprocess-opt/third_party/ocr-rs)
+    Finished `test` profile [optimized + debuginfo] target(s) in 6.05s
+     Running unittests src/lib.rs (/Users/esc/.cargo/shared-target/kylin/debug/build/ocr-rs/809728612add6dfa/out/ocr_rs-809728612add6dfa)
+
+running 114 tests
+test crop::tests::pack_uses_ceil_width_and_min_canvas ... ok
+test crop::tests::short_line_crop_leaves_normal_lines_and_blank_crops_alone ... ok
+test crop::tests::just_below_ratio_threshold_is_not_rotated ... ok
+test crop::tests::short_line_crop_keeps_dark_scan_background ... ok
+test crop::tests::short_line_crop_pads_a_dash_into_a_line_canvas ... ok
+test crop::tests::horizontal_box_keeps_dimensions_and_order ... ok
+test crop::tests::short_line_crop_height_follows_tall_ink ... ok
+test det::tests::test_axis_aligned_dims_rejects_rotated_box ... ok
+test crop::tests::extreme_aspect_ratio_is_padded_not_upscaled ... ok
+test crop::tests::vertical_box_is_rotated_clockwise ... ok
+test det::tests::test_det_options_builder ... ok
+test crop::tests::fused_pack_matches_resize_then_normalize_bit_for_bit ... ok
+test det::tests::test_det_options_chaining ... ok
+test det::tests::test_det_options_default ... ok
+test det::tests::test_det_options_fast ... ok
+test det::tests::test_det_options_presets_are_valid ... ok
+test det::tests::test_det_precision_mode_default ... ok
+test det::tests::test_det_precision_mode_equality ... ok
+test det::tests::test_find_row_cuts_keeps_single_vertical_line ... ok
+test det::tests::test_find_row_cuts_rejects_unimodal_profile ... ok
+test det::tests::test_merge_same_line_ignores_vertical_boxes ... ok
+test det::tests::test_merge_same_line_joins_fragments ... ok
+test det::tests::test_find_row_cuts_splits_stacked_lines ... ok
+test det::tests::test_merge_same_line_keeps_distant_boxes ... ok
+test det::tests::test_remap_text_box_removes_padding_and_scale ... ok
+test engine::tests::engine_result_count_mismatch_is_an_error ... ok
+test engine::tests::lpt_assigns_the_widest_row_first ... ok
+test engine::tests::lpt_balances_estimated_width_across_engines ... ok
+test engine::tests::lpt_handles_empty_single_and_asymmetric_pages ... ok
+test engine::tests::lpt_partitions_cover_every_row_exactly_once ... ok
+test engine::tests::lpt_visits_rows_in_descending_cost_for_a_single_engine ... ok
+test engine::tests::engine_results_are_restored_to_input_row_order ... ok
+test engine::tests::merge_spatial_result_keeps_only_the_highest_confidence ... ok
+test engine::tests::parallel_strategy_uses_exact_width_only_for_multi_line_pages ... ok
+test engine::tests::quarter_turns_map_boxes_back_to_original_coordinates ... ok
+test engine::tests::recognize_options_are_disabled_by_default ... ok
+test engine::tests::recognize_options_ignore_invalid_aspect_ratios ... ok
+test engine::tests::serial_batch_partition_never_splits_a_padding_group ... ok
+test engine::tests::serial_batch_partition_of_one_row_is_a_plain_cover ... ok
+test engine::tests::test_ocr_result ... ok
+test engine::tests::timed_entry_matches_untimed_when_models_are_configured ... ok
+test engine::tests::vertical_variants_turn_a_tall_box_into_horizontal_regions ... ok
+test mnn::normal_impl::tests::test_config_builder ... ok
+test mnn::normal_impl::tests::test_config_default ... ok
+test ori::tests::test_class_to_angle_mapping ... ok
+test ori::tests::test_ori_options_builder ... ok
+test ori::tests::test_ori_options_default ... ok
+test postprocess::tests::test_box_score_fast_averages_inside_polygon ... ok
+test postprocess::tests::test_compute_iou ... ok
+test postprocess::tests::test_compute_iou_partial_overlap ... ok
+test postprocess::tests::test_group_boxes_by_line ... ok
+test postprocess::tests::test_extract_scored_drops_low_score_box ... ok
+test postprocess::tests::test_merge_adjacent ... ok
+test postprocess::tests::test_merge_adjacent_empty ... ok
+test postprocess::tests::test_nms ... ok
+test postprocess::tests::test_nms_empty ... ok
+test postprocess::tests::test_nms_no_overlap ... ok
+test postprocess::tests::test_nms_single ... ok
+test postprocess::tests::test_order_points_matches_qppocr_on_rotated_quad ... ok
+test postprocess::tests::test_sort_boxes_by_reading_order ... ok
+test postprocess::tests::test_extract_boxes_returns_rotated_points ... ok
+test det::tests::test_vertical_padding_only_for_extreme_aspect_ratio ... ok
+test postprocess::tests::test_textbox_area ... ok
+test postprocess::tests::test_textbox_expand ... ok
+test postprocess::tests::test_textbox_expand_clamp ... ok
+test postprocess::tests::test_textbox_expand_keeps_rotated_points ... ok
+test postprocess::tests::test_textbox_new ... ok
+test postprocess::tests::test_textbox_with_points ... ok
+test preprocess::tests::test_create_gray_image ... ok
+test preprocess::tests::test_crop_image ... ok
+test preprocess::tests::test_normalize_params ... ok
+test preprocess::tests::test_normalize_params_paddle_rec ... ok
+test preprocess::tests::test_padded_size ... ok
+test preprocess::tests::test_preprocess_batch_for_rec_empty ... ok
+test preprocess::tests::test_preprocess_for_det_shape ... ok
+test preprocess::tests::test_qppocr_det_normalization_maps_pixels_to_unit_range ... ok
+test preprocess::tests::test_preprocess_batch_for_rec_single ... ok
+test preprocess::tests::test_preprocess_for_rec_shape ... ok
+test preprocess::tests::test_preprocess_batch_for_rec_multiple ... ok
+test preprocess::tests::test_resize_to_height ... ok
+test preprocess::tests::test_resize_to_height_no_resize ... ok
+test preprocess::tests::test_resize_for_det_lifts_small_regions_and_aligns_to_32 ... ok
+test preprocess::tests::test_resize_to_max_side_no_resize ... ok
+test preprocess::tests::test_resize_to_max_side_height_limited ... ok
+test preprocess::tests::test_rgb_to_image ... ok
+test preprocess::tests::test_split_into_blocks_small_image ... ok
+test preprocess::tests::test_threshold_mask ... ok
+test preprocess::tests::test_threshold_mask_all_above ... ok
+test preprocess::tests::test_threshold_mask_all_below ... ok
+test preprocess::tests::test_to_rgb ... ok
+test preprocess::tests::test_split_into_blocks ... ok
+test rec::tests::crop_dimensions_match_sampled_crop ... ok
+test rec::tests::plan_batches_keeps_short_rows_out_of_prose_width ... ok
+test rec::tests::plan_batches_respects_batch_size ... ok
+test preprocess::tests::test_resize_to_max_side_width_limited ... ok
+test rec::tests::plan_batches_separates_width_classes ... ok
+test rec::tests::test_is_punctuation_brackets ... ok
+test rec::tests::test_is_punctuation_chinese ... ok
+test rec::tests::test_is_punctuation_common ... ok
+test rec::tests::test_is_punctuation_false ... ok
+test rec::tests::test_rec_options_builder ... ok
+test rec::tests::test_rec_options_default ... ok
+test rec::tests::test_recognition_result_empty ... ok
+test rec::tests::test_recognition_result_is_valid ... ok
+test rec::tests::test_recognition_result_new ... ok
+test rec::tests::test_rect_points_are_not_pre_clamped ... ok
+test rec::tests::test_vertical_box_is_cropped_then_rotated_before_packing ... ok
+test tests::test_version ... ok
+test ori::tests::test_preprocess_for_ori_shape ... ok
+test preprocess::tests::test_resize_for_det_upscales_square_small_image ... ok
+test preprocess::tests::test_resize_for_det_downscales_pages_and_keeps_aspect ... ok
+test mnn::normal_impl::tests::cpu_backend_is_always_available ... ok
+test mnn::normal_impl::tests::engine_rejects_an_unavailable_backend_before_loading_the_model ... ok
+test mnn::normal_impl::tests::backend_unavailable_error_names_the_requested_backend ... ok
+
+test result: ok. 114 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 1

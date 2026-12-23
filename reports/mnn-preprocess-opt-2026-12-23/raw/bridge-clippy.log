@@ -1,0 +1,5 @@
+   Compiling ocr-rs v2.4.1 (/Users/esc/orca/workspaces/anydoc/anydoc-preprocess-opt/third_party/ocr-rs)
+warning: ocr-rs@2.4.1: Using MNN headers from MNN_INCLUDE_DIR: /Users/esc/.cargo/shared-target/kylin/debug/build/ocr-rs/6d08f8e9d2c6d6a0/out/prebuilt/mnn-dev-macos-universal/include
+warning: ocr-rs@2.4.1: Using pre-built MNN dynamic library from: /Users/esc/.cargo/shared-target/kylin/debug/build/ocr-rs/6d08f8e9d2c6d6a0/out/prebuilt/mnn-dev-macos-universal/lib
+    Checking anydoc-mnn-bridge v0.1.0 (/Users/esc/orca/workspaces/anydoc/anydoc-preprocess-opt/mnn-bridge)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.68s

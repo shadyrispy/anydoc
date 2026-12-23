@@ -1,0 +1,19 @@
+CPU Group: [ 0  1  2  3  4  5  6  7  8  9 ], 2000000 - 2000000
+The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 0
+anydoc INFO: OCR engine: mnn ocr-rs 2.4.1/tiny
+anydoc INFO: preprocess: skipped binarization on 594x1252 page (low resolution, midtone 93% of ink, chromatic 1.2%)
+PROFILE preprocess page_clone=0.00 page=594x1252
+PROFILE det input=[1, 3, 736, 352] pre=2.24 run=9.67 post=0.98
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.06 run=1.44 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.03 decode=0.09
+PROFILE rec batch=[1, 3, 48, 213] rows=1 pre=0.05 run=1.02 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.01 decode=0.09
+PROFILE rec batch=[8, 3, 48, 498] rows=8 pre=0.40 run=19.68 decode=1.70
+PROFILE rec batch=[6, 3, 48, 407] rows=6 pre=0.30 run=10.57 decode=1.07
+PROFILE rec batch=[8, 3, 48, 570] rows=8 pre=0.48 run=21.45 decode=1.96
+PROFILE rec batch=[1, 3, 48, 567] rows=1 pre=0.13 run=2.54 decode=0.24
+PROFILE preprocess plan=0.29 crop=0.39 pack=1.54 boxes=28 batches=9
+PROFILE rec_total boxes=28 buckets=9 wall=67.32 ms
+anydoc INFO: OCR timing /root/page-text.png: preprocess=2.23ms det=12.92ms rec=65.19ms post=0.00ms ocr=80.62ms total=80.62ms wall=82.97ms

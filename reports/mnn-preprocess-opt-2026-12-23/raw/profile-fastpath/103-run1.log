@@ -1,0 +1,922 @@
+CPU Group: [ 0  1  2  3  4  5  6  7  8  9 ], 2000000 - 2000000
+The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 0
+anydoc INFO: OCR engine: mnn ocr-rs 2.4.1/tiny
+anydoc INFO: PDF page 2: render (bits per component != 8)
+anydoc INFO: PDF page 3: render (bits per component != 8)
+anydoc INFO: PDF page 4: render (bits per component != 8)
+anydoc INFO: PDF page 5: render (bits per component != 8)
+anydoc INFO: PDF page 6: render (bits per component != 8)
+anydoc INFO: PDF page 7: render (bits per component != 8)
+anydoc INFO: PDF page 8: render (bits per component != 8)
+anydoc INFO: PDF page 9: render (bits per component != 8)
+anydoc INFO: PDF page 10: render (bits per component != 8)
+anydoc INFO: PDF page 11: render (bits per component != 8)
+anydoc INFO: PDF page 12: render (bits per component != 8)
+anydoc INFO: PDF page 13: render (bits per component != 8)
+anydoc INFO: PDF page 14: render (bits per component != 8)
+anydoc INFO: PDF page 15: render (bits per component != 8)
+anydoc INFO: PDF page 16: render (bits per component != 8)
+anydoc INFO: PDF page 17: render (bits per component != 8)
+anydoc INFO: PDF page 18: render (bits per component != 8)
+anydoc INFO: PDF page 19: render (bits per component != 8)
+anydoc INFO: PDF page 20: render (bits per component != 8)
+anydoc INFO: PDF page 21: render (bits per component != 8)
+anydoc INFO: PDF page 22: render (bits per component != 8)
+anydoc INFO: PDF page 23: render (bits per component != 8)
+anydoc INFO: PDF page 24: render (bits per component != 8)
+anydoc INFO: PDF page 25: render (bits per component != 8)
+anydoc INFO: PDF page 26: render (bits per component != 8)
+anydoc INFO: PDF page 27: render (bits per component != 8)
+anydoc INFO: PDF page 28: render (bits per component != 8)
+anydoc INFO: PDF page 29: render (bits per component != 8)
+anydoc INFO: PDF page 30: render (bits per component != 8)
+anydoc INFO: PDF page 31: render (bits per component != 8)
+anydoc INFO: PDF page 33: render (bits per component != 8)
+anydoc INFO: PDF page 34: render (bits per component != 8)
+anydoc INFO: PDF page 35: render (bits per component != 8)
+anydoc INFO: PDF page 36: render (bits per component != 8)
+anydoc INFO: PDF page 37: render (bits per component != 8)
+anydoc INFO: PDF page 1: direct jpeg 1653x2339 copy 0.0 ms decode 3.9 ms (200 dpi, 100% of page)
+anydoc INFO: preprocess: leptonica binarized 1653x2339 page (ink < 140, background 96% midtone 1.4% dark 2.5%)
+PROFILE preprocess page_clone=0.00 page=1653x2339
+PROFILE det input=[1, 3, 736, 544] pre=6.23 run=17.04 post=1.33
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=2.11 decode=0.10
+PROFILE rec batch=[2, 3, 48, 225] rows=2 pre=0.10 run=3.50 decode=0.19
+PROFILE rec batch=[7, 3, 48, 451] rows=7 pre=0.29 run=21.86 decode=1.35
+PROFILE rec batch=[2, 3, 48, 640] rows=2 pre=0.18 run=8.92 decode=0.56
+PROFILE preprocess plan=0.40 crop=1.82 pack=0.62 boxes=12 batches=4
+PROFILE rec_total boxes=12 buckets=4 wall=41.13 ms
+PROFILE preprocess page_clone=0.00 page=746x165
+PROFILE det input=[1, 3, 192, 736] pre=0.74 run=4.57 post=0.53
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.12 decode=0.09
+PROFILE preprocess plan=0.84 crop=0.00 pack=0.05 boxes=1 batches=1
+PROFILE rec_total boxes=1 buckets=1 wall=1.28 ms
+PROFILE preprocess page_clone=0.00 page=1304x24
+PROFILE det input=[1, 3, 192, 736] pre=0.25 run=4.19 post=0.41
+PROFILE preprocess page_clone=0.00 page=1295x25
+PROFILE det input=[1, 3, 192, 736] pre=0.24 run=4.25 post=0.41
+PROFILE preprocess page_clone=0.00 page=893x183
+PROFILE det input=[1, 3, 160, 736] pre=0.68 run=3.77 post=0.40
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 180] rows=1 pre=0.04 run=0.97 decode=0.08
+PROFILE rec batch=[1, 3, 48, 309] rows=1 pre=0.07 run=1.40 decode=0.13
+PROFILE rec batch=[1, 3, 48, 538] rows=1 pre=0.11 run=2.27 decode=0.24
+PROFILE preprocess plan=0.05 crop=0.15 pack=0.22 boxes=3 batches=3
+PROFILE rec_total boxes=3 buckets=3 wall=5.53 ms
+anydoc INFO: recovery: re-recognized 3 missed line(s) on 1653x2339
+anydoc INFO: OCR timing page 1: preprocess=2.83ms det=24.63ms rec=38.59ms post=0.00ms ocr=66.48ms total=66.48ms wall=140.53ms
+anydoc INFO: PDF page 2: render 57.545 ms
+anydoc INFO: preprocess: skipped binarization on 2476x3513 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2476x3513
+PROFILE det input=[1, 3, 736, 544] pre=11.80 run=13.10 post=2.06
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.11 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.94 decode=0.09
+PROFILE rec batch=[1, 3, 48, 245] rows=1 pre=0.06 run=1.16 decode=0.11
+PROFILE rec batch=[8, 3, 48, 1221] rows=8 pre=1.17 run=56.49 decode=4.23
+PROFILE rec batch=[8, 3, 48, 1205] rows=8 pre=0.77 run=46.07 decode=4.20
+PROFILE rec batch=[8, 3, 48, 1208] rows=8 pre=0.79 run=43.85 decode=4.20
+PROFILE rec batch=[8, 3, 48, 1193] rows=8 pre=0.99 run=45.32 decode=4.10
+PROFILE rec batch=[6, 3, 48, 1237] rows=6 pre=0.91 run=31.78 decode=3.26
+PROFILE preprocess plan=0.24 crop=16.15 pack=4.80 boxes=41 batches=8
+PROFILE rec_total boxes=41 buckets=8 wall=268.96 ms
+anydoc INFO: OCR timing page 2: preprocess=21.18ms det=26.98ms rec=246.99ms post=0.00ms ocr=298.09ms total=298.09ms wall=298.66ms
+anydoc INFO: PDF page 3: render 51.537 ms
+anydoc INFO: preprocess: skipped binarization on 2478x3523 page (clean, isolated light ink 0.02%)
+PROFILE preprocess page_clone=0.00 page=2478x3523
+PROFILE det input=[1, 3, 736, 544] pre=11.75 run=22.51 post=2.09
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.16 decode=0.10
+PROFILE rec batch=[2, 3, 48, 256] rows=2 pre=0.11 run=6.98 decode=0.25
+PROFILE rec batch=[1, 3, 48, 1013] rows=1 pre=0.24 run=7.41 decode=0.43
+PROFILE rec batch=[8, 3, 48, 1196] rows=8 pre=1.35 run=44.88 decode=4.11
+PROFILE rec batch=[8, 3, 48, 1160] rows=8 pre=1.36 run=47.30 decode=3.98
+PROFILE rec batch=[8, 3, 48, 1175] rows=8 pre=0.77 run=41.20 decode=4.04
+PROFILE rec batch=[8, 3, 48, 1146] rows=8 pre=0.74 run=40.49 decode=3.93
+PROFILE rec batch=[8, 3, 48, 1190] rows=8 pre=0.97 run=42.02 decode=4.09
+PROFILE rec batch=[2, 3, 48, 1190] rows=2 pre=0.54 run=9.76 decode=1.04
+PROFILE preprocess plan=2.81 crop=18.91 pack=6.12 boxes=46 batches=9
+PROFILE rec_total boxes=46 buckets=9 wall=288.45 ms
+anydoc INFO: OCR timing page 3: preprocess=27.84ms det=36.38ms rec=263.17ms post=0.00ms ocr=328.31ms total=328.31ms wall=328.96ms
+anydoc INFO: PDF page 4: render 53.333 ms
+anydoc INFO: preprocess: skipped binarization on 2476x3525 page (clean, isolated light ink 0.03%)
+PROFILE preprocess page_clone=0.00 page=2476x3525
+PROFILE det input=[1, 3, 736, 544] pre=11.64 run=12.82 post=1.29
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.27 decode=0.09
+PROFILE rec batch=[1, 3, 48, 249] rows=1 pre=0.05 run=1.21 decode=0.11
+PROFILE rec batch=[1, 3, 48, 700] rows=1 pre=0.15 run=2.78 decode=0.30
+PROFILE rec batch=[2, 3, 48, 1232] rows=2 pre=0.33 run=10.37 decode=1.07
+PROFILE preprocess plan=0.09 crop=2.14 pack=0.58 boxes=5 batches=4
+PROFILE rec_total boxes=5 buckets=4 wall=20.01 ms
+PROFILE preprocess page_clone=0.00 page=112x22
+PROFILE det input=[1, 3, 64, 128] pre=0.01 run=0.72 post=0.04
+PROFILE preprocess page_clone=0.00 page=93x34
+PROFILE det input=[1, 3, 64, 96] pre=0.00 run=0.57 post=0.02
+PROFILE preprocess page_clone=0.00 page=82x40
+PROFILE det input=[1, 3, 64, 96] pre=0.00 run=0.35 post=0.02
+PROFILE preprocess page_clone=0.00 page=75x22
+PROFILE det input=[1, 3, 64, 96] pre=0.00 run=0.35 post=0.02
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.10 decode=0.09
+PROFILE preprocess plan=0.01 crop=0.00 pack=0.05 boxes=1 batches=1
+PROFILE rec_total boxes=1 buckets=1 wall=1.26 ms
+PROFILE preprocess page_clone=0.00 page=77x23
+PROFILE det input=[1, 3, 64, 96] pre=0.00 run=0.36 post=0.02
+PROFILE preprocess page_clone=0.00 page=81x24
+PROFILE det input=[1, 3, 64, 96] pre=0.00 run=0.36 post=0.02
+PROFILE preprocess page_clone=0.00 page=103x41
+PROFILE det input=[1, 3, 64, 128] pre=0.00 run=0.59 post=0.02
+PROFILE preprocess page_clone=0.00 page=82x33
+PROFILE det input=[1, 3, 64, 96] pre=0.00 run=0.52 post=0.02
+PROFILE preprocess page_clone=0.00 page=77x36
+PROFILE det input=[1, 3, 64, 96] pre=0.00 run=0.35 post=0.02
+PROFILE preprocess page_clone=0.00 page=68x30
+PROFILE det input=[1, 3, 64, 96] pre=0.00 run=0.61 post=0.02
+PROFILE preprocess page_clone=0.00 page=2171x53
+PROFILE det input=[1, 3, 192, 736] pre=0.44 run=4.43 post=0.47
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.08 decode=0.09
+PROFILE preprocess plan=0.04 crop=0.00 pack=0.05 boxes=1 batches=1
+PROFILE rec_total boxes=1 buckets=1 wall=1.24 ms
+PROFILE preprocess page_clone=0.00 page=2286x59
+PROFILE det input=[1, 3, 192, 736] pre=0.44 run=4.17 post=0.45
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.96 decode=0.09
+PROFILE rec batch=[1, 3, 48, 1690] rows=1 pre=0.36 run=6.61 decode=0.72
+PROFILE preprocess plan=0.09 crop=0.38 pack=0.40 boxes=2 batches=2
+PROFILE rec_total boxes=2 buckets=2 wall=9.22 ms
+PROFILE preprocess page_clone=0.00 page=2171x38
+PROFILE det input=[1, 3, 192, 736] pre=0.37 run=4.30 post=0.43
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.17 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=0.93 decode=0.09
+PROFILE preprocess plan=0.09 crop=0.00 pack=0.09 boxes=2 batches=2
+PROFILE rec_total boxes=2 buckets=2 wall=2.41 ms
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2476x3525
+anydoc INFO: OCR timing page 4: preprocess=2.82ms det=25.77ms rec=17.20ms post=0.00ms ocr=47.45ms total=47.45ms wall=90.76ms
+anydoc INFO: PDF page 5: render 52.476 ms
+anydoc INFO: preprocess: skipped binarization on 2476x3516 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2476x3516
+PROFILE det input=[1, 3, 736, 544] pre=11.88 run=13.05 post=1.48
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.13 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.06 run=0.91 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.91 decode=0.10
+PROFILE rec batch=[1, 3, 48, 249] rows=1 pre=0.05 run=1.17 decode=0.11
+PROFILE rec batch=[6, 3, 48, 892] rows=6 pre=0.84 run=23.59 decode=2.29
+PROFILE rec batch=[8, 3, 48, 1268] rows=8 pre=1.27 run=48.38 decode=4.38
+PROFILE rec batch=[2, 3, 48, 1187] rows=2 pre=0.35 run=10.04 decode=1.03
+PROFILE preprocess plan=0.54 crop=7.44 pack=2.75 boxes=22 batches=9
+PROFILE rec_total boxes=22 buckets=9 wall=106.86 ms
+anydoc INFO: OCR timing page 5: preprocess=10.74ms det=26.43ms rec=96.23ms post=0.00ms ocr=134.58ms total=134.58ms wall=135.16ms
+anydoc INFO: PDF page 6: render 56.854 ms
+anydoc INFO: preprocess: skipped binarization on 2479x3525 page (clean, isolated light ink 0.02%)
+PROFILE preprocess page_clone=0.00 page=2479x3525
+PROFILE det input=[1, 3, 736, 544] pre=11.76 run=12.74 post=1.59
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.13 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.91 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.91 decode=0.09
+PROFILE rec batch=[6, 3, 48, 245] rows=6 pre=0.16 run=5.73 decode=0.66
+PROFILE rec batch=[8, 3, 48, 473] rows=8 pre=0.47 run=17.26 decode=1.63
+PROFILE rec batch=[5, 3, 48, 486] rows=5 pre=0.28 run=10.49 decode=1.07
+PROFILE rec batch=[8, 3, 48, 958] rows=8 pre=0.98 run=34.70 decode=3.32
+PROFILE rec batch=[8, 3, 48, 1296] rows=8 pre=1.25 run=49.47 decode=4.45
+PROFILE preprocess plan=0.38 crop=9.81 pack=3.40 boxes=41 batches=11
+PROFILE rec_total boxes=41 buckets=11 wall=148.73 ms
+anydoc INFO: OCR timing page 6: preprocess=13.60ms det=26.11ms rec=135.04ms post=0.00ms ocr=177.50ms total=177.50ms wall=178.11ms
+anydoc INFO: PDF page 7: render 52.723 ms
+anydoc INFO: preprocess: skipped binarization on 2481x3522 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2481x3522
+PROFILE det input=[1, 3, 736, 544] pre=11.89 run=12.73 post=1.63
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.13 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.02 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.62 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.72 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.64 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.64 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.64 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.63 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.77 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.72 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.72 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.71 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.63 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.63 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.63 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.63 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.64 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.64 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.35 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.91 decode=0.09
+PROFILE rec batch=[8, 3, 48, 231] rows=8 pre=0.22 run=7.23 decode=0.82
+PROFILE rec batch=[3, 3, 48, 223] rows=3 pre=0.07 run=2.88 decode=0.30
+PROFILE rec batch=[8, 3, 48, 489] rows=8 pre=0.40 run=17.29 decode=1.69
+PROFILE rec batch=[3, 3, 48, 422] rows=3 pre=0.28 run=5.06 decode=0.55
+PROFILE rec batch=[4, 3, 48, 663] rows=4 pre=0.33 run=11.08 decode=1.16
+PROFILE rec batch=[8, 3, 48, 1276] rows=8 pre=1.01 run=49.53 decode=4.40
+PROFILE preprocess plan=0.96 crop=8.55 pack=3.34 boxes=57 batches=29
+PROFILE rec_total boxes=57 buckets=29 wall=150.58 ms
+PROFILE preprocess page_clone=0.00 page=279x49
+PROFILE det input=[1, 3, 64, 288] pre=0.01 run=1.04 post=0.08
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 196] rows=1 pre=0.04 run=1.07 decode=0.08
+PROFILE preprocess plan=0.00 crop=0.07 pack=0.04 boxes=1 batches=1
+PROFILE rec_total boxes=1 buckets=1 wall=1.29 ms
+PROFILE preprocess page_clone=0.00 page=195x51
+PROFILE det input=[1, 3, 64, 224] pre=0.01 run=0.82 post=0.06
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.02 decode=0.09
+PROFILE preprocess plan=0.05 crop=0.00 pack=0.04 boxes=1 batches=1
+PROFILE rec_total boxes=1 buckets=1 wall=1.18 ms
+PROFILE preprocess page_clone=0.00 page=279x52
+PROFILE det input=[1, 3, 64, 288] pre=0.01 run=0.91 post=0.08
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 183] rows=1 pre=0.04 run=0.91 decode=0.08
+PROFILE preprocess plan=0.00 crop=0.07 pack=0.04 boxes=1 batches=1
+PROFILE rec_total boxes=1 buckets=1 wall=1.12 ms
+PROFILE preprocess page_clone=0.00 page=324x51
+PROFILE det input=[1, 3, 64, 352] pre=0.01 run=1.14 post=0.09
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 197] rows=1 pre=0.04 run=0.96 decode=0.09
+PROFILE preprocess plan=0.00 crop=0.04 pack=0.04 boxes=1 batches=1
+PROFILE rec_total boxes=1 buckets=1 wall=1.15 ms
+PROFILE preprocess page_clone=0.00 page=399x91
+PROFILE det input=[1, 3, 96, 416] pre=0.02 run=1.56 post=0.14
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.02 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE preprocess plan=0.12 crop=0.00 pack=0.09 boxes=2 batches=2
+PROFILE rec_total boxes=2 buckets=2 wall=2.35 ms
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3522
+anydoc INFO: OCR timing page 7: preprocess=12.86ms det=26.27ms rec=137.92ms post=0.00ms ocr=179.41ms total=179.41ms wall=201.96ms
+anydoc INFO: PDF page 8: render 58.078 ms
+anydoc INFO: preprocess: skipped binarization on 2475x3517 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=0.00 page=2475x3517
+PROFILE det input=[1, 3, 736, 544] pre=11.87 run=13.15 post=1.63
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.98 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.93 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.06 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.04 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.91 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.91 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.91 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.04 decode=0.11
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.02 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=0.91 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=0.95 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.00 decode=0.09
+PROFILE rec batch=[4, 3, 48, 198] rows=4 pre=0.11 run=3.20 decode=0.34
+PROFILE rec batch=[6, 3, 48, 511] rows=6 pre=0.27 run=13.51 decode=1.32
+PROFILE rec batch=[7, 3, 48, 883] rows=7 pre=0.76 run=27.46 decode=2.65
+PROFILE rec batch=[8, 3, 48, 1488] rows=8 pre=1.43 run=60.86 decode=5.15
+PROFILE rec batch=[4, 3, 48, 1315] rows=4 pre=0.66 run=22.56 decode=2.30
+PROFILE preprocess plan=0.45 crop=6.54 pack=3.92 boxes=44 batches=20
+PROFILE rec_total boxes=44 buckets=20 wall=165.95 ms
+anydoc INFO: OCR timing page 8: preprocess=10.91ms det=26.68ms rec=155.14ms post=0.00ms ocr=195.34ms total=195.34ms wall=204.64ms
+anydoc INFO: PDF page 9: render 54.575 ms
+anydoc INFO: preprocess: skipped binarization on 2479x3522 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2479x3522
+PROFILE det input=[1, 3, 736, 544] pre=11.99 run=12.66 post=1.53
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.15 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.02 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.12 decode=0.09
+PROFILE rec batch=[1, 3, 48, 249] rows=1 pre=0.05 run=1.17 decode=0.11
+PROFILE rec batch=[4, 3, 48, 447] rows=4 pre=0.24 run=7.03 decode=0.79
+PROFILE rec batch=[1, 3, 48, 855] rows=1 pre=0.19 run=3.46 decode=0.37
+PROFILE rec batch=[8, 3, 48, 1228] rows=8 pre=0.88 run=47.43 decode=4.29
+PROFILE rec batch=[6, 3, 48, 1187] rows=6 pre=0.92 run=32.84 decode=3.07
+PROFILE preprocess plan=0.21 crop=7.12 pack=2.43 boxes=23 batches=8
+PROFILE rec_total boxes=23 buckets=8 wall=114.10 ms
+anydoc INFO: OCR timing page 9: preprocess=9.76ms det=26.21ms rec=104.12ms post=0.00ms ocr=142.84ms total=142.84ms wall=143.41ms
+anydoc INFO: PDF page 10: render 54.441 ms
+anydoc INFO: preprocess: skipped binarization on 2476x3525 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2476x3525
+PROFILE det input=[1, 3, 736, 544] pre=11.73 run=12.61 post=1.58
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.14 decode=0.09
+PROFILE rec batch=[8, 3, 48, 510] rows=8 pre=0.31 run=17.30 decode=1.77
+PROFILE rec batch=[8, 3, 48, 493] rows=8 pre=0.41 run=16.89 decode=1.71
+PROFILE rec batch=[8, 3, 48, 483] rows=8 pre=0.42 run=16.53 decode=1.66
+PROFILE rec batch=[1, 3, 48, 441] rows=1 pre=0.10 run=2.02 decode=0.19
+PROFILE rec batch=[7, 3, 48, 1010] rows=7 pre=0.62 run=30.98 decode=3.03
+PROFILE rec batch=[6, 3, 48, 1273] rows=6 pre=0.81 run=32.65 decode=3.28
+PROFILE preprocess plan=0.17 crop=7.14 pack=2.72 boxes=39 batches=7
+PROFILE rec_total boxes=39 buckets=7 wall=139.30 ms
+anydoc INFO: OCR timing page 10: preprocess=10.04ms det=25.95ms rec=129.25ms post=0.00ms ocr=167.65ms total=167.65ms wall=168.22ms
+anydoc INFO: PDF page 11: render 55 ms
+anydoc INFO: preprocess: skipped binarization on 2478x3523 page (clean, isolated light ink 0.01%)
+PROFILE preprocess page_clone=0.00 page=2478x3523
+PROFILE det input=[1, 3, 736, 544] pre=11.73 run=12.89 post=1.71
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.17 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[2, 3, 48, 220] rows=2 pre=0.07 run=1.89 decode=0.19
+PROFILE rec batch=[8, 3, 48, 495] rows=8 pre=0.31 run=18.15 decode=1.76
+PROFILE rec batch=[7, 3, 48, 512] rows=7 pre=0.38 run=15.25 decode=1.55
+PROFILE rec batch=[8, 3, 48, 1008] rows=8 pre=0.71 run=42.52 decode=3.49
+PROFILE rec batch=[6, 3, 48, 1000] rows=6 pre=0.45 run=25.15 decode=2.60
+PROFILE rec batch=[8, 3, 48, 1255] rows=8 pre=1.28 run=47.21 decode=4.33
+PROFILE rec batch=[3, 3, 48, 1280] rows=3 pre=0.81 run=16.50 decode=1.66
+PROFILE preprocess plan=0.15 crop=10.36 pack=4.11 boxes=44 batches=9
+PROFILE rec_total boxes=44 buckets=9 wall=199.47 ms
+anydoc INFO: OCR timing page 11: preprocess=14.62ms det=26.35ms rec=184.53ms post=0.00ms ocr=228.32ms total=228.32ms wall=228.96ms
+anydoc INFO: PDF page 12: render 54.248 ms
+anydoc INFO: preprocess: skipped binarization on 2478x3520 page (clean, isolated light ink 0.01%)
+PROFILE preprocess page_clone=0.00 page=2478x3520
+PROFILE det input=[1, 3, 736, 544] pre=11.91 run=12.72 post=1.69
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.14 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.94 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.03 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[4, 3, 48, 235] rows=4 pre=0.12 run=3.74 decode=0.40
+PROFILE rec batch=[8, 3, 48, 504] rows=8 pre=0.38 run=17.31 decode=1.74
+PROFILE rec batch=[1, 3, 48, 425] rows=1 pre=0.09 run=2.05 decode=0.18
+PROFILE rec batch=[8, 3, 48, 941] rows=8 pre=0.64 run=33.38 decode=3.27
+PROFILE rec batch=[8, 3, 48, 939] rows=8 pre=0.61 run=37.99 decode=3.23
+PROFILE rec batch=[4, 3, 48, 824] rows=4 pre=0.41 run=13.95 decode=1.46
+PROFILE rec batch=[7, 3, 48, 1401] rows=7 pre=1.35 run=54.51 decode=4.23
+PROFILE preprocess plan=0.42 crop=8.80 pack=3.79 boxes=44 batches=11
+PROFILE rec_total boxes=44 buckets=11 wall=194.99 ms
+anydoc INFO: OCR timing page 12: preprocess=13.00ms det=26.34ms rec=181.92ms post=0.00ms ocr=223.94ms total=223.94ms wall=224.57ms
+anydoc INFO: PDF page 13: render 53.042 ms
+anydoc INFO: preprocess: skipped binarization on 2481x3525 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2481x3525
+PROFILE det input=[1, 3, 736, 544] pre=11.94 run=12.72 post=1.63
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.16 decode=0.09
+PROFILE rec batch=[5, 3, 48, 249] rows=5 pre=0.15 run=4.92 decode=0.53
+PROFILE rec batch=[8, 3, 48, 480] rows=8 pre=0.37 run=17.66 decode=1.65
+PROFILE rec batch=[8, 3, 48, 486] rows=8 pre=0.46 run=16.48 decode=1.69
+PROFILE rec batch=[3, 3, 48, 428] rows=3 pre=0.19 run=5.01 decode=0.55
+PROFILE rec batch=[8, 3, 48, 891] rows=8 pre=0.79 run=31.60 decode=3.08
+PROFILE rec batch=[7, 3, 48, 980] rows=7 pre=0.78 run=28.88 decode=2.96
+PROFILE rec batch=[3, 3, 48, 1246] rows=3 pre=0.84 run=16.17 decode=1.62
+PROFILE preprocess plan=0.18 crop=9.63 pack=3.62 boxes=43 batches=8
+PROFILE rec_total boxes=43 buckets=8 wall=147.51 ms
+anydoc INFO: OCR timing page 13: preprocess=13.43ms det=26.31ms rec=134.04ms post=0.00ms ocr=176.25ms total=176.25ms wall=176.86ms
+anydoc INFO: PDF page 14: render 54.176 ms
+anydoc INFO: preprocess: skipped binarization on 2476x3522 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2476x3522
+PROFILE det input=[1, 3, 736, 544] pre=11.95 run=12.94 post=1.59
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.15 decode=0.09
+PROFILE rec batch=[8, 3, 48, 251] rows=8 pre=0.25 run=7.85 decode=0.87
+PROFILE rec batch=[8, 3, 48, 255] rows=8 pre=0.27 run=7.92 decode=0.90
+PROFILE rec batch=[1, 3, 48, 239] rows=1 pre=0.05 run=1.20 decode=0.11
+PROFILE rec batch=[8, 3, 48, 508] rows=8 pre=0.29 run=17.66 decode=1.74
+PROFILE rec batch=[4, 3, 48, 500] rows=4 pre=0.40 run=7.69 decode=0.86
+PROFILE rec batch=[8, 3, 48, 1006] rows=8 pre=0.86 run=41.89 decode=3.49
+PROFILE rec batch=[5, 3, 48, 1424] rows=5 pre=0.95 run=30.20 decode=3.06
+PROFILE preprocess plan=0.20 crop=6.40 pack=3.12 boxes=43 batches=8
+PROFILE rec_total boxes=43 buckets=8 wall=136.40 ms
+anydoc INFO: OCR timing page 14: preprocess=9.72ms det=26.51ms rec=126.68ms post=0.00ms ocr=165.41ms total=165.41ms wall=165.97ms
+anydoc INFO: PDF page 15: render 56.572 ms
+anydoc INFO: preprocess: skipped binarization on 2479x3522 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2479x3522
+PROFILE det input=[1, 3, 736, 544] pre=11.75 run=12.93 post=1.71
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.16 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.01 decode=0.09
+PROFILE rec batch=[4, 3, 48, 245] rows=4 pre=0.11 run=3.88 decode=0.43
+PROFILE rec batch=[8, 3, 48, 508] rows=8 pre=0.48 run=18.00 decode=1.74
+PROFILE rec batch=[4, 3, 48, 477] rows=4 pre=0.25 run=7.45 decode=0.84
+PROFILE rec batch=[8, 3, 48, 1012] rows=8 pre=0.62 run=42.19 decode=3.47
+PROFILE rec batch=[6, 3, 48, 893] rows=6 pre=0.64 run=23.40 decode=2.32
+PROFILE rec batch=[8, 3, 48, 1234] rows=8 pre=1.02 run=46.52 decode=4.23
+PROFILE rec batch=[4, 3, 48, 1258] rows=4 pre=0.43 run=20.94 decode=2.17
+PROFILE preprocess plan=0.21 crop=9.02 pack=3.64 boxes=44 batches=9
+PROFILE rec_total boxes=44 buckets=9 wall=193.04 ms
+anydoc INFO: OCR timing page 15: preprocess=12.88ms det=26.42ms rec=179.93ms post=0.00ms ocr=221.97ms total=221.97ms wall=222.61ms
+anydoc INFO: PDF page 16: render 56.626 ms
+anydoc INFO: preprocess: skipped binarization on 2479x3526 page (clean, isolated light ink 0.02%)
+PROFILE preprocess page_clone=0.00 page=2479x3526
+PROFILE det input=[1, 3, 736, 544] pre=12.02 run=12.80 post=1.63
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.14 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.00 decode=0.09
+PROFILE rec batch=[8, 3, 48, 249] rows=8 pre=0.19 run=7.85 decode=0.86
+PROFILE rec batch=[2, 3, 48, 240] rows=2 pre=0.09 run=2.07 decode=0.21
+PROFILE rec batch=[8, 3, 48, 502] rows=8 pre=0.40 run=17.93 decode=1.75
+PROFILE rec batch=[3, 3, 48, 432] rows=3 pre=0.29 run=5.12 decode=0.57
+PROFILE rec batch=[8, 3, 48, 1004] rows=8 pre=0.74 run=36.43 decode=3.44
+PROFILE rec batch=[6, 3, 48, 888] rows=6 pre=0.44 run=22.69 decode=2.30
+PROFILE rec batch=[5, 3, 48, 1267] rows=5 pre=0.64 run=26.91 decode=2.72
+PROFILE preprocess plan=0.24 crop=7.95 pack=2.98 boxes=44 batches=11
+PROFILE rec_total boxes=44 buckets=11 wall=146.54 ms
+anydoc INFO: OCR timing page 16: preprocess=11.17ms det=26.47ms rec=135.36ms post=0.00ms ocr=175.58ms total=175.58ms wall=176.20ms
+anydoc INFO: PDF page 17: render 52.707 ms
+anydoc INFO: preprocess: skipped binarization on 2478x3519 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2478x3519
+PROFILE det input=[1, 3, 736, 544] pre=11.89 run=13.71 post=1.63
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.53 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.06 run=1.32 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.93 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.07 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.01 decode=0.09
+PROFILE rec batch=[3, 3, 48, 236] rows=3 pre=0.13 run=2.85 decode=0.30
+PROFILE rec batch=[8, 3, 48, 456] rows=8 pre=0.36 run=17.02 decode=1.58
+PROFILE rec batch=[7, 3, 48, 424] rows=7 pre=0.32 run=12.94 decode=1.30
+PROFILE rec batch=[8, 3, 48, 852] rows=8 pre=0.68 run=31.23 decode=2.92
+PROFILE rec batch=[8, 3, 48, 965] rows=8 pre=0.90 run=35.24 decode=3.35
+PROFILE rec batch=[1, 3, 48, 688] rows=1 pre=0.15 run=2.95 decode=0.30
+PROFILE rec batch=[4, 3, 48, 1240] rows=4 pre=0.62 run=21.30 decode=2.14
+PROFILE preprocess plan=0.26 crop=7.53 pack=3.40 boxes=44 batches=12
+PROFILE rec_total boxes=44 buckets=12 wall=152.95 ms
+anydoc INFO: OCR timing page 17: preprocess=11.20ms det=27.26ms rec=141.73ms post=0.00ms ocr=182.88ms total=182.88ms wall=183.54ms
+anydoc INFO: PDF page 18: render 54.081 ms
+anydoc INFO: preprocess: skipped binarization on 2475x3507 page (clean, isolated light ink 0.01%)
+PROFILE preprocess page_clone=0.00 page=2475x3507
+PROFILE det input=[1, 3, 736, 544] pre=11.85 run=12.85 post=1.83
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.15 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.93 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[2, 3, 48, 245] rows=2 pre=0.09 run=2.11 decode=0.21
+PROFILE rec batch=[8, 3, 48, 499] rows=8 pre=0.49 run=19.13 decode=1.71
+PROFILE rec batch=[8, 3, 48, 506] rows=8 pre=0.56 run=17.57 decode=1.74
+PROFILE rec batch=[3, 3, 48, 407] rows=3 pre=0.29 run=5.61 decode=0.54
+PROFILE rec batch=[7, 3, 48, 851] rows=7 pre=0.73 run=25.68 decode=2.57
+PROFILE rec batch=[8, 3, 48, 1351] rows=8 pre=1.56 run=51.34 decode=4.65
+PROFILE rec batch=[7, 3, 48, 1433] rows=7 pre=0.80 run=44.71 decode=4.36
+PROFILE preprocess plan=0.17 crop=10.30 pack=4.65 boxes=46 batches=10
+PROFILE rec_total boxes=46 buckets=10 wall=200.66 ms
+anydoc INFO: OCR timing page 18: preprocess=15.13ms det=26.56ms rec=185.21ms post=0.00ms ocr=229.57ms total=229.57ms wall=230.21ms
+anydoc INFO: PDF page 19: render 57.281 ms
+anydoc INFO: preprocess: skipped binarization on 2479x3523 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2479x3523
+PROFILE det input=[1, 3, 736, 544] pre=11.85 run=12.74 post=1.71
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.28 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.93 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[4, 3, 48, 249] rows=4 pre=0.14 run=3.95 decode=0.43
+PROFILE rec batch=[8, 3, 48, 508] rows=8 pre=0.44 run=17.77 decode=1.74
+PROFILE rec batch=[5, 3, 48, 508] rows=5 pre=0.29 run=9.77 decode=1.13
+PROFILE rec batch=[8, 3, 48, 933] rows=8 pre=1.26 run=38.01 decode=3.24
+PROFILE rec batch=[8, 3, 48, 826] rows=8 pre=1.07 run=28.42 decode=2.85
+PROFILE rec batch=[4, 3, 48, 906] rows=4 pre=0.44 run=15.87 decode=1.58
+PROFILE rec batch=[6, 3, 48, 1273] rows=6 pre=0.92 run=32.34 decode=3.28
+PROFILE preprocess plan=0.16 crop=12.70 pack=4.71 boxes=46 batches=10
+PROFILE rec_total boxes=46 buckets=10 wall=181.43 ms
+anydoc INFO: OCR timing page 19: preprocess=17.58ms det=26.33ms rec=163.77ms post=0.00ms ocr=210.38ms total=210.38ms wall=211.02ms
+anydoc INFO: PDF page 20: render 53.903 ms
+anydoc INFO: preprocess: skipped binarization on 2478x3525 page (clean, isolated light ink 0.02%)
+PROFILE preprocess page_clone=0.00 page=2478x3525
+PROFILE det input=[1, 3, 736, 544] pre=11.76 run=12.84 post=1.70
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.15 decode=0.09
+PROFILE rec batch=[4, 3, 48, 243] rows=4 pre=0.11 run=4.02 decode=0.41
+PROFILE rec batch=[8, 3, 48, 512] rows=8 pre=0.40 run=17.26 decode=1.77
+PROFILE rec batch=[4, 3, 48, 470] rows=4 pre=0.24 run=7.34 decode=0.84
+PROFILE rec batch=[8, 3, 48, 1022] rows=8 pre=0.62 run=36.11 decode=3.53
+PROFILE rec batch=[8, 3, 48, 1017] rows=8 pre=0.77 run=33.60 decode=3.50
+PROFILE rec batch=[4, 3, 48, 881] rows=4 pre=0.32 run=14.93 decode=1.53
+PROFILE rec batch=[8, 3, 48, 1418] rows=8 pre=1.22 run=52.93 decode=4.89
+PROFILE preprocess plan=0.11 crop=9.03 pack=3.73 boxes=45 batches=8
+PROFILE rec_total boxes=45 buckets=8 wall=197.16 ms
+anydoc INFO: OCR timing page 20: preprocess=12.88ms det=26.33ms rec=183.90ms post=0.00ms ocr=225.93ms total=225.93ms wall=226.58ms
+anydoc INFO: PDF page 21: render 56.559 ms
+anydoc INFO: preprocess: skipped binarization on 2479x3525 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2479x3525
+PROFILE det input=[1, 3, 736, 544] pre=11.72 run=13.18 post=1.77
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.18 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[2, 3, 48, 245] rows=2 pre=0.10 run=2.09 decode=0.21
+PROFILE rec batch=[8, 3, 48, 508] rows=8 pre=0.43 run=18.67 decode=1.77
+PROFILE rec batch=[2, 3, 48, 396] rows=2 pre=0.13 run=3.43 decode=0.34
+PROFILE rec batch=[8, 3, 48, 900] rows=8 pre=0.63 run=32.41 decode=3.10
+PROFILE rec batch=[8, 3, 48, 813] rows=8 pre=0.71 run=27.74 decode=2.81
+PROFILE rec batch=[3, 3, 48, 912] rows=3 pre=0.60 run=11.49 decode=1.23
+PROFILE rec batch=[8, 3, 48, 1356] rows=8 pre=0.96 run=50.41 decode=4.65
+PROFILE rec batch=[4, 3, 48, 1352] rows=4 pre=0.66 run=22.54 decode=2.33
+PROFILE preprocess plan=0.25 crop=9.03 pack=4.31 boxes=45 batches=10
+PROFILE rec_total boxes=45 buckets=10 wall=201.35 ms
+anydoc INFO: OCR timing page 21: preprocess=13.60ms det=26.69ms rec=187.49ms post=0.00ms ocr=230.57ms total=230.57ms wall=231.20ms
+anydoc INFO: PDF page 22: render 54.96 ms
+anydoc INFO: preprocess: skipped binarization on 2475x3511 page (clean, isolated light ink 0.03%)
+PROFILE preprocess page_clone=0.00 page=2475x3511
+PROFILE det input=[1, 3, 736, 544] pre=11.82 run=12.94 post=1.71
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.15 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.93 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.02 decode=0.10
+PROFILE rec batch=[3, 3, 48, 223] rows=3 pre=0.10 run=2.91 decode=0.29
+PROFILE rec batch=[8, 3, 48, 435] rows=8 pre=0.34 run=15.30 decode=1.49
+PROFILE rec batch=[4, 3, 48, 441] rows=4 pre=0.34 run=6.86 decode=0.76
+PROFILE rec batch=[8, 3, 48, 894] rows=8 pre=0.52 run=33.04 decode=3.11
+PROFILE rec batch=[8, 3, 48, 1003] rows=8 pre=0.64 run=35.07 decode=3.45
+PROFILE rec batch=[8, 3, 48, 1278] rows=8 pre=0.81 run=52.01 decode=4.42
+PROFILE rec batch=[2, 3, 48, 1217] rows=2 pre=0.32 run=10.23 decode=1.06
+PROFILE preprocess plan=0.26 crop=10.12 pack=3.33 boxes=47 batches=13
+PROFILE rec_total boxes=47 buckets=13 wall=190.38 ms
+anydoc INFO: OCR timing page 22: preprocess=13.71ms det=26.49ms rec=176.42ms post=0.00ms ocr=219.43ms total=219.43ms wall=220.09ms
+anydoc INFO: PDF page 23: render 53.658 ms
+anydoc INFO: preprocess: skipped binarization on 2481x3519 page (clean, isolated light ink 0.01%)
+PROFILE preprocess page_clone=0.00 page=2481x3519
+PROFILE det input=[1, 3, 736, 544] pre=11.71 run=13.16 post=1.73
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.15 decode=0.10
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.03 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 226] rows=1 pre=0.06 run=1.11 decode=0.10
+PROFILE rec batch=[8, 3, 48, 508] rows=8 pre=0.38 run=17.57 decode=1.74
+PROFILE rec batch=[8, 3, 48, 510] rows=8 pre=0.39 run=16.38 decode=1.77
+PROFILE rec batch=[2, 3, 48, 488] rows=2 pre=0.20 run=3.96 decode=0.42
+PROFILE rec batch=[8, 3, 48, 839] rows=8 pre=0.69 run=33.69 decode=2.89
+PROFILE rec batch=[8, 3, 48, 998] rows=8 pre=1.18 run=35.42 decode=3.46
+PROFILE rec batch=[1, 3, 48, 636] rows=1 pre=0.14 run=2.84 decode=0.27
+PROFILE rec batch=[7, 3, 48, 1242] rows=7 pre=1.81 run=37.35 decode=3.75
+PROFILE preprocess plan=0.21 crop=11.72 pack=4.99 boxes=46 batches=11
+PROFILE rec_total boxes=46 buckets=11 wall=183.06 ms
+anydoc INFO: OCR timing page 23: preprocess=16.92ms det=26.62ms rec=166.10ms post=0.00ms ocr=212.28ms total=212.28ms wall=212.92ms
+anydoc INFO: PDF page 24: render 56.332 ms
+anydoc INFO: preprocess: skipped binarization on 2479x3525 page (clean, isolated light ink 0.02%)
+PROFILE preprocess page_clone=0.00 page=2479x3525
+PROFILE det input=[1, 3, 736, 544] pre=11.94 run=12.91 post=1.73
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.15 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.02 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[8, 3, 48, 255] rows=8 pre=0.24 run=7.96 decode=0.90
+PROFILE rec batch=[8, 3, 48, 492] rows=8 pre=0.44 run=17.36 decode=1.72
+PROFILE rec batch=[1, 3, 48, 318] rows=1 pre=0.07 run=1.46 decode=0.14
+PROFILE rec batch=[8, 3, 48, 952] rows=8 pre=0.63 run=33.78 decode=3.29
+PROFILE rec batch=[8, 3, 48, 1014] rows=8 pre=0.80 run=34.35 decode=3.49
+PROFILE rec batch=[8, 3, 48, 1204] rows=8 pre=0.77 run=43.21 decode=4.16
+PROFILE rec batch=[1, 3, 48, 1197] rows=1 pre=0.26 run=4.71 decode=0.52
+PROFILE preprocess plan=0.19 crop=10.18 pack=3.35 boxes=45 batches=10
+PROFILE rec_total boxes=45 buckets=10 wall=174.16 ms
+anydoc INFO: OCR timing page 24: preprocess=13.71ms det=26.61ms rec=160.41ms post=0.00ms ocr=203.36ms total=203.36ms wall=204.02ms
+anydoc INFO: PDF page 25: render 55.742 ms
+anydoc INFO: preprocess: skipped binarization on 2476x3519 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2476x3519
+PROFILE det input=[1, 3, 736, 544] pre=11.69 run=12.88 post=1.70
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.06 run=1.19 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.02 decode=0.09
+PROFILE rec batch=[6, 3, 48, 252] rows=6 pre=0.23 run=6.05 decode=0.65
+PROFILE rec batch=[8, 3, 48, 492] rows=8 pre=0.33 run=17.62 decode=1.68
+PROFILE rec batch=[8, 3, 48, 429] rows=8 pre=0.37 run=14.88 decode=1.50
+PROFILE rec batch=[8, 3, 48, 951] rows=8 pre=0.57 run=33.53 decode=3.28
+PROFILE rec batch=[2, 3, 48, 989] rows=2 pre=0.27 run=7.67 decode=0.87
+PROFILE rec batch=[8, 3, 48, 1226] rows=8 pre=0.94 run=52.62 decode=4.22
+PROFILE rec batch=[2, 3, 48, 1257] rows=2 pre=0.34 run=10.57 decode=1.09
+PROFILE preprocess plan=0.27 crop=9.06 pack=3.14 boxes=44 batches=9
+PROFILE rec_total boxes=44 buckets=9 wall=171.28 ms
+anydoc INFO: OCR timing page 25: preprocess=12.48ms det=26.30ms rec=158.61ms post=0.00ms ocr=200.19ms total=200.19ms wall=200.81ms
+anydoc INFO: PDF page 26: render 55.982 ms
+anydoc INFO: preprocess: skipped binarization on 2476x3511 page (clean, isolated light ink 0.01%)
+PROFILE preprocess page_clone=0.00 page=2476x3511
+PROFILE det input=[1, 3, 736, 544] pre=11.69 run=12.70 post=1.64
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.15 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[8, 3, 48, 255] rows=8 pre=0.19 run=8.18 decode=0.91
+PROFILE rec batch=[8, 3, 48, 491] rows=8 pre=0.40 run=17.38 decode=1.69
+PROFILE rec batch=[8, 3, 48, 498] rows=8 pre=0.47 run=16.78 decode=1.72
+PROFILE rec batch=[1, 3, 48, 358] rows=1 pre=0.08 run=1.69 decode=0.15
+PROFILE rec batch=[8, 3, 48, 985] rows=8 pre=0.99 run=35.33 decode=3.40
+PROFILE rec batch=[5, 3, 48, 742] rows=5 pre=0.40 run=15.27 decode=1.61
+PROFILE rec batch=[5, 3, 48, 1261] rows=5 pre=0.75 run=26.88 decode=2.73
+PROFILE preprocess plan=0.14 crop=8.74 pack=3.37 boxes=45 batches=9
+PROFILE rec_total boxes=45 buckets=9 wall=148.28 ms
+anydoc INFO: OCR timing page 26: preprocess=12.25ms det=26.05ms rec=135.96ms post=0.00ms ocr=176.78ms total=176.78ms wall=177.38ms
+anydoc INFO: PDF page 27: render 51.361 ms
+anydoc INFO: preprocess: skipped binarization on 2475x3516 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2475x3516
+PROFILE det input=[1, 3, 736, 544] pre=11.83 run=12.89 post=1.59
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.15 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.02 decode=0.09
+PROFILE rec batch=[8, 3, 48, 238] rows=8 pre=0.18 run=7.47 decode=0.84
+PROFILE rec batch=[8, 3, 48, 501] rows=8 pre=0.39 run=17.45 decode=1.73
+PROFILE rec batch=[8, 3, 48, 510] rows=8 pre=0.37 run=16.47 decode=1.77
+PROFILE rec batch=[4, 3, 48, 448] rows=4 pre=0.24 run=6.96 decode=0.77
+PROFILE rec batch=[8, 3, 48, 956] rows=8 pre=0.71 run=34.54 decode=3.30
+PROFILE rec batch=[4, 3, 48, 869] rows=4 pre=0.32 run=15.05 decode=1.52
+PROFILE rec batch=[1, 3, 48, 1160] rows=1 pre=0.26 run=4.68 decode=0.51
+PROFILE preprocess plan=0.29 crop=6.47 pack=2.61 boxes=44 batches=10
+PROFILE rec_total boxes=44 buckets=10 wall=125.75 ms
+anydoc INFO: OCR timing page 27: preprocess=9.37ms det=26.35ms rec=116.42ms post=0.00ms ocr=154.74ms total=154.74ms wall=155.31ms
+anydoc INFO: PDF page 28: render 51.246 ms
+anydoc INFO: preprocess: skipped binarization on 2478x3522 page (clean, isolated light ink 0.03%)
+PROFILE preprocess page_clone=0.00 page=2478x3522
+PROFILE det input=[1, 3, 736, 544] pre=11.81 run=12.76 post=1.45
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.15 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[2, 3, 48, 249] rows=2 pre=0.07 run=2.22 decode=0.21
+PROFILE rec batch=[5, 3, 48, 485] rows=5 pre=0.22 run=10.33 decode=1.07
+PROFILE rec batch=[8, 3, 48, 1004] rows=8 pre=0.52 run=36.73 decode=3.45
+PROFILE rec batch=[2, 3, 48, 863] rows=2 pre=0.39 run=6.71 decode=0.75
+PROFILE rec batch=[4, 3, 48, 1206] rows=4 pre=0.63 run=20.32 decode=2.10
+PROFILE preprocess plan=0.18 crop=6.12 pack=1.92 boxes=23 batches=7
+PROFILE rec_total boxes=23 buckets=7 wall=94.36 ms
+anydoc INFO: OCR timing page 28: preprocess=8.22ms det=26.05ms rec=86.15ms post=0.00ms ocr=122.94ms total=122.94ms wall=123.53ms
+anydoc INFO: PDF page 29: render 54.153 ms
+anydoc INFO: preprocess: skipped binarization on 2475x3505 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2475x3505
+PROFILE det input=[1, 3, 736, 544] pre=11.61 run=13.12 post=1.66
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.14 decode=0.10
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.03 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.13 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.93 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[8, 3, 48, 250] rows=8 pre=0.22 run=7.81 decode=0.87
+PROFILE rec batch=[3, 3, 48, 241] rows=3 pre=0.15 run=3.10 decode=0.32
+PROFILE rec batch=[6, 3, 48, 482] rows=6 pre=0.36 run=12.82 decode=1.25
+PROFILE rec batch=[2, 3, 48, 831] rows=2 pre=0.37 run=6.34 decode=0.73
+PROFILE rec batch=[8, 3, 48, 1419] rows=8 pre=0.83 run=55.22 decode=4.87
+PROFILE rec batch=[8, 3, 48, 1483] rows=8 pre=1.05 run=57.40 decode=5.09
+PROFILE preprocess plan=0.55 crop=7.31 pack=3.53 boxes=47 batches=18
+PROFILE rec_total boxes=47 buckets=18 wall=180.64 ms
+anydoc INFO: OCR timing page 29: preprocess=11.39ms det=26.42ms rec=168.91ms post=0.00ms ocr=209.21ms total=209.21ms wall=218.45ms
+anydoc INFO: PDF page 30: render 60.318 ms
+anydoc INFO: preprocess: skipped binarization on 2479x3522 page (clean, isolated light ink 0.06%)
+PROFILE preprocess page_clone=0.00 page=2479x3522
+PROFILE det input=[1, 3, 736, 544] pre=11.89 run=12.81 post=1.78
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.16 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[7, 3, 48, 239] rows=7 pre=0.22 run=6.76 decode=0.74
+PROFILE rec batch=[3, 3, 48, 376] rows=3 pre=0.14 run=4.47 decode=0.48
+PROFILE rec batch=[4, 3, 48, 791] rows=4 pre=0.44 run=13.81 decode=1.38
+PROFILE rec batch=[8, 3, 48, 1296] rows=8 pre=1.06 run=49.50 decode=4.50
+PROFILE rec batch=[8, 3, 48, 1419] rows=8 pre=1.10 run=55.41 decode=4.89
+PROFILE rec batch=[8, 3, 48, 1415] rows=8 pre=0.95 run=54.70 decode=4.90
+PROFILE rec batch=[2, 3, 48, 1241] rows=2 pre=0.34 run=9.76 decode=1.09
+PROFILE preprocess plan=0.16 crop=9.66 pack=4.34 boxes=42 batches=9
+PROFILE rec_total boxes=42 buckets=9 wall=229.69 ms
+anydoc INFO: OCR timing page 30: preprocess=14.17ms det=26.51ms rec=214.65ms post=0.00ms ocr=257.95ms total=257.95ms wall=258.67ms
+anydoc INFO: PDF page 31: render 54.371 ms
+anydoc INFO: preprocess: skipped binarization on 2473x3517 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2473x3517
+PROFILE det input=[1, 3, 736, 544] pre=11.72 run=13.03 post=1.33
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.17 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.02 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.01 decode=0.10
+PROFILE rec batch=[3, 3, 48, 248] rows=3 pre=0.07 run=3.07 decode=0.34
+PROFILE rec batch=[5, 3, 48, 373] rows=5 pre=0.29 run=7.38 decode=0.82
+PROFILE rec batch=[3, 3, 48, 1006] rows=3 pre=0.56 run=13.28 decode=1.30
+PROFILE rec batch=[2, 3, 48, 1117] rows=2 pre=0.51 run=9.69 decode=0.98
+PROFILE preprocess plan=0.34 crop=4.51 pack=1.61 boxes=17 batches=8
+PROFILE rec_total boxes=17 buckets=8 wall=47.64 ms
+anydoc INFO: OCR timing page 31: preprocess=6.46ms det=26.10ms rec=41.35ms post=0.00ms ocr=75.64ms total=75.64ms wall=76.13ms
+anydoc INFO: PDF page 32: direct jpeg 1651x2341 copy 0.0 ms decode 4.2 ms (200 dpi, 100% of page)
+anydoc INFO: preprocess: leptonica binarized 1651x2341 page (ink < 140, background 91% midtone 6.6% dark 2.1%)
+PROFILE preprocess page_clone=0.00 page=1651x2341
+PROFILE det input=[1, 3, 736, 544] pre=6.28 run=12.78 post=1.54
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.15 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.02 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=0.92 decode=0.10
+PROFILE rec batch=[8, 3, 48, 252] rows=8 pre=0.19 run=7.66 decode=0.87
+PROFILE rec batch=[8, 3, 48, 243] rows=8 pre=0.20 run=7.57 decode=0.83
+PROFILE rec batch=[8, 3, 48, 484] rows=8 pre=0.38 run=16.88 decode=1.67
+PROFILE rec batch=[8, 3, 48, 1019] rows=8 pre=0.69 run=35.75 decode=3.51
+PROFILE rec batch=[2, 3, 48, 537] rows=2 pre=0.18 run=4.48 decode=0.46
+PROFILE rec batch=[5, 3, 48, 1292] rows=5 pre=0.65 run=27.72 decode=2.77
+PROFILE preprocess plan=0.21 crop=3.41 pack=2.42 boxes=42 batches=9
+PROFILE rec_total boxes=42 buckets=9 wall=119.58 ms
+anydoc INFO: OCR timing page 32: preprocess=6.04ms det=20.62ms rec=113.55ms post=0.00ms ocr=140.76ms total=140.76ms wall=182.78ms
+anydoc INFO: PDF page 33: render 53.632 ms
+anydoc INFO: preprocess: skipped binarization on 2475x3514 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2475x3514
+PROFILE det input=[1, 3, 736, 544] pre=11.70 run=13.10 post=1.59
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.18 decode=0.09
+PROFILE rec batch=[8, 3, 48, 255] rows=8 pre=0.22 run=7.85 decode=0.89
+PROFILE rec batch=[8, 3, 48, 459] rows=8 pre=0.40 run=16.35 decode=1.58
+PROFILE rec batch=[8, 3, 48, 473] rows=8 pre=0.57 run=16.16 decode=1.63
+PROFILE rec batch=[3, 3, 48, 482] rows=3 pre=0.14 run=5.64 decode=0.63
+PROFILE rec batch=[8, 3, 48, 922] rows=8 pre=0.59 run=32.86 decode=3.19
+PROFILE rec batch=[3, 3, 48, 803] rows=3 pre=0.26 run=9.65 decode=1.06
+PROFILE rec batch=[4, 3, 48, 1215] rows=4 pre=1.10 run=20.88 decode=2.11
+PROFILE preprocess plan=0.11 crop=9.67 pack=3.33 boxes=43 batches=8
+PROFILE rec_total boxes=43 buckets=8 wall=134.97 ms
+anydoc INFO: OCR timing page 33: preprocess=13.10ms det=26.41ms rec=121.74ms post=0.00ms ocr=163.75ms total=163.75ms wall=164.36ms
+anydoc INFO: PDF page 34: render 54.916 ms
+anydoc INFO: preprocess: skipped binarization on 2478x3523 page (clean, isolated light ink 0.08%)
+PROFILE preprocess page_clone=0.00 page=2478x3523
+PROFILE det input=[1, 3, 736, 544] pre=11.79 run=12.88 post=1.59
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.17 decode=0.10
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.02 decode=0.09
+PROFILE rec batch=[7, 3, 48, 245] rows=7 pre=0.22 run=6.82 decode=0.75
+PROFILE rec batch=[8, 3, 48, 466] rows=8 pre=0.32 run=16.44 decode=1.60
+PROFILE rec batch=[3, 3, 48, 343] rows=3 pre=0.17 run=4.18 decode=0.45
+PROFILE rec batch=[8, 3, 48, 1004] rows=8 pre=1.05 run=36.10 decode=3.45
+PROFILE rec batch=[8, 3, 48, 1019] rows=8 pre=1.16 run=33.87 decode=3.50
+PROFILE rec batch=[4, 3, 48, 840] rows=4 pre=0.69 run=14.16 decode=1.46
+PROFILE rec batch=[2, 3, 48, 1193] rows=2 pre=0.52 run=9.99 decode=1.04
+PROFILE preprocess plan=0.26 crop=9.18 pack=4.27 boxes=43 batches=10
+PROFILE rec_total boxes=43 buckets=10 wall=150.88 ms
+anydoc INFO: OCR timing page 34: preprocess=13.71ms det=26.28ms rec=137.20ms post=0.00ms ocr=179.76ms total=179.76ms wall=180.41ms
+anydoc INFO: PDF page 35: render 52.321 ms
+anydoc INFO: preprocess: skipped binarization on 2478x3513 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2478x3513
+PROFILE det input=[1, 3, 736, 544] pre=11.80 run=20.88 post=1.61
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.15 decode=0.09
+PROFILE rec batch=[4, 3, 48, 250] rows=4 pre=0.13 run=3.91 decode=0.43
+PROFILE rec batch=[8, 3, 48, 424] rows=8 pre=0.44 run=15.02 decode=1.47
+PROFILE rec batch=[4, 3, 48, 352] rows=4 pre=0.20 run=5.41 decode=0.61
+PROFILE rec batch=[8, 3, 48, 629] rows=8 pre=0.64 run=21.90 decode=2.21
+PROFILE rec batch=[8, 3, 48, 894] rows=8 pre=0.58 run=32.26 decode=3.10
+PROFILE rec batch=[1, 3, 48, 637] rows=1 pre=0.14 run=2.67 decode=0.29
+PROFILE rec batch=[7, 3, 48, 1281] rows=7 pre=1.43 run=39.27 decode=3.86
+PROFILE preprocess plan=0.12 crop=7.58 pack=3.61 boxes=41 batches=8
+PROFILE rec_total boxes=41 buckets=8 wall=145.58 ms
+anydoc INFO: OCR timing page 35: preprocess=11.31ms det=34.31ms rec=133.65ms post=0.00ms ocr=181.54ms total=181.54ms wall=182.15ms
+anydoc INFO: PDF page 36: render 53.379 ms
+anydoc INFO: preprocess: skipped binarization on 2478x3514 page (clean, isolated light ink 0.05%)
+PROFILE preprocess page_clone=0.00 page=2478x3514
+PROFILE det input=[1, 3, 736, 544] pre=11.69 run=12.80 post=1.64
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.15 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.03 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.11
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.91 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.95 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.91 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.91 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.99 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.94 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.06 run=1.10 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.02 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.04 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.00 decode=0.10
+PROFILE rec batch=[8, 3, 48, 254] rows=8 pre=0.22 run=7.93 decode=0.89
+PROFILE rec batch=[8, 3, 48, 202] rows=8 pre=0.24 run=6.41 decode=0.70
+PROFILE rec batch=[8, 3, 48, 205] rows=8 pre=0.22 run=6.37 decode=0.73
+PROFILE rec batch=[8, 3, 48, 245] rows=8 pre=0.23 run=7.52 decode=0.87
+PROFILE rec batch=[8, 3, 48, 242] rows=8 pre=0.21 run=7.69 decode=0.84
+PROFILE rec batch=[2, 3, 48, 195] rows=2 pre=0.11 run=1.80 decode=0.17
+PROFILE rec batch=[8, 3, 48, 507] rows=8 pre=0.53 run=17.26 decode=1.74
+PROFILE rec batch=[8, 3, 48, 379] rows=8 pre=0.37 run=12.84 decode=1.33
+PROFILE rec batch=[5, 3, 48, 365] rows=5 pre=0.24 run=7.16 decode=0.80
+PROFILE rec batch=[1, 3, 48, 542] rows=1 pre=0.12 run=2.37 decode=0.24
+PROFILE preprocess plan=1.77 crop=6.86 pack=4.78 boxes=114 batches=60
+PROFILE rec_total boxes=114 buckets=60 wall=150.71 ms
+PROFILE preprocess page_clone=0.00 page=1522x247
+PROFILE det input=[1, 3, 128, 736] pre=0.90 run=3.21 post=0.28
+PROFILE preprocess page_clone=0.00 page=2175x39
+PROFILE det input=[1, 3, 192, 736] pre=0.36 run=4.34 post=0.43
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.10 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.02 decode=0.09
+PROFILE preprocess plan=0.10 crop=0.00 pack=0.09 boxes=2 batches=2
+PROFILE rec_total boxes=2 buckets=2 wall=2.44 ms
+PROFILE preprocess page_clone=0.00 page=42x22
+PROFILE det input=[1, 3, 64, 64] pre=0.00 run=0.63 post=0.02
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.77 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.74 decode=0.09
+PROFILE preprocess plan=0.05 crop=0.00 pack=0.09 boxes=2 batches=2
+PROFILE rec_total boxes=2 buckets=2 wall=3.83 ms
+anydoc INFO: OCR timing page 36: preprocess=13.40ms det=26.16ms rec=138.08ms post=0.00ms ocr=179.32ms total=179.32ms wall=271.07ms
+anydoc INFO: PDF page 37: render 54.073 ms
+anydoc INFO: preprocess: skipped binarization on 2478x3520 page (clean, isolated light ink 0.00%)
+PROFILE preprocess page_clone=0.00 page=2478x3520
+PROFILE det input=[1, 3, 736, 544] pre=11.77 run=13.09 post=1.65
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.99 decode=0.10
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.05 run=1.07 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.94 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.10 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=0.95 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.91 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.93 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=0.94 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.96 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.91 decode=0.10
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.02 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.00 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 211] rows=1 pre=0.04 run=1.01 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=1.09 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.94 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.94 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.99 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.20 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.93 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.05 run=0.92 decode=0.10
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.64 decode=0.09
+PROFILE rec batch=[1, 3, 48, 212] rows=1 pre=0.04 run=1.64 decode=0.09
+PROFILE rec batch=[8, 3, 48, 252] rows=8 pre=0.18 run=14.55 decode=0.87
+PROFILE rec batch=[8, 3, 48, 252] rows=8 pre=0.22 run=9.64 decode=0.87
+PROFILE rec batch=[8, 3, 48, 243] rows=8 pre=0.30 run=7.51 decode=0.83
+PROFILE rec batch=[8, 3, 48, 242] rows=8 pre=0.22 run=8.24 decode=0.84
+PROFILE rec batch=[8, 3, 48, 231] rows=8 pre=0.22 run=7.91 decode=0.81
+PROFILE rec batch=[7, 3, 48, 216] rows=7 pre=0.13 run=5.90 decode=0.67
+PROFILE rec batch=[8, 3, 48, 428] rows=8 pre=0.51 run=15.90 decode=1.47
+PROFILE rec batch=[8, 3, 48, 450] rows=8 pre=0.45 run=16.38 decode=1.56
+PROFILE rec batch=[1, 3, 48, 418] rows=1 pre=0.09 run=1.92 decode=0.18
+PROFILE preprocess plan=2.21 crop=6.52 pack=4.63 boxes=115 batches=60
+PROFILE rec_total boxes=115 buckets=60 wall=163.55 ms
+anydoc INFO: OCR timing page 37: preprocess=13.36ms det=26.54ms rec=151.40ms post=0.00ms ocr=193.96ms total=193.96ms wall=270.89ms
+anydoc INFO: watermark: stripped 2 line(s)
+anydoc INFO: furniture: stripped 29 line(s) across 37 page(s)

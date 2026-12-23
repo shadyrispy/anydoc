@@ -1,0 +1,91 @@
+CPU Group: [ 0  1  2  3  4  5  6  7  8  9 ], 2000000 - 2000000
+The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 0
+anydoc INFO: OCR engine: mnn ocr-rs 2.4.1/tiny
+anydoc INFO: PDF page 1: render (low effective dpi)
+anydoc INFO: PDF page 2: render (low effective dpi)
+anydoc INFO: PDF page 3: render (low effective dpi)
+anydoc INFO: PDF page 4: render (low effective dpi)
+anydoc INFO: PDF page 5: render (low effective dpi)
+anydoc INFO: PDF page 6: render (low effective dpi)
+anydoc INFO: PDF page 7: render (low effective dpi)
+anydoc INFO: PDF page 8: render (low effective dpi)
+anydoc INFO: PDF page 1: render 41.816 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=0.00 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=11.91 run=14.58 post=1.53
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=0.52 run=30.20 decode=2.76
+PROFILE rec batch=[4, 3, 48, 741] rows=4 pre=0.34 run=11.62 decode=1.30
+PROFILE preprocess plan=0.34 crop=4.27 pack=0.87 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=51.09 ms
+anydoc INFO: OCR timing page 1: preprocess=5.48ms det=28.05ms rec=45.88ms post=0.00ms ocr=81.29ms total=81.29ms wall=82.00ms
+anydoc INFO: PDF page 2: render 40.297 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.12%)
+PROFILE preprocess page_clone=0.00 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.04 run=12.80 post=1.51
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=0.56 run=28.66 decode=2.76
+PROFILE rec batch=[4, 3, 48, 741] rows=4 pre=0.31 run=12.17 decode=1.29
+PROFILE preprocess plan=0.13 crop=5.42 pack=0.87 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=51.25 ms
+anydoc INFO: OCR timing page 2: preprocess=6.41ms det=26.37ms rec=44.88ms post=0.00ms ocr=79.87ms total=79.87ms wall=80.58ms
+anydoc INFO: PDF page 3: render 40.087 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=0.00 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.09 run=12.71 post=1.51
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=0.51 run=28.26 decode=2.76
+PROFILE rec batch=[4, 3, 48, 810] rows=4 pre=0.46 run=13.49 decode=1.41
+PROFILE preprocess plan=0.14 crop=4.54 pack=0.97 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=51.53 ms
+anydoc INFO: OCR timing page 3: preprocess=5.65ms det=26.33ms rec=45.92ms post=0.00ms ocr=80.15ms total=80.15ms wall=80.83ms
+anydoc INFO: PDF page 4: render 40.11 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=0.00 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.01 run=12.70 post=1.50
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[8, 3, 48, 722] rows=8 pre=0.49 run=27.62 decode=2.48
+PROFILE rec batch=[4, 3, 48, 810] rows=4 pre=0.34 run=13.38 decode=1.40
+PROFILE preprocess plan=0.08 crop=5.23 pack=0.83 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=51.04 ms
+anydoc INFO: OCR timing page 4: preprocess=6.14ms det=26.24ms rec=44.89ms post=0.00ms ocr=79.53ms total=79.53ms wall=80.18ms
+anydoc INFO: PDF page 5: render 40.018 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=0.00 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=11.99 run=12.87 post=1.49
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=0.51 run=28.19 decode=2.74
+PROFILE rec batch=[4, 3, 48, 741] rows=4 pre=0.49 run=12.24 decode=1.29
+PROFILE preprocess plan=0.09 crop=4.97 pack=1.01 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=50.53 ms
+anydoc INFO: OCR timing page 5: preprocess=6.07ms det=26.38ms rec=44.46ms post=0.00ms ocr=79.11ms total=79.11ms wall=79.77ms
+anydoc INFO: PDF page 6: render 40.157 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=0.00 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.16 run=12.85 post=1.52
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=0.52 run=28.67 decode=2.72
+PROFILE rec batch=[4, 3, 48, 810] rows=4 pre=0.53 run=13.50 decode=1.41
+PROFILE preprocess plan=0.08 crop=4.65 pack=1.04 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=52.09 ms
+anydoc INFO: OCR timing page 6: preprocess=5.78ms det=26.55ms rec=46.30ms post=0.00ms ocr=80.90ms total=80.90ms wall=81.58ms
+anydoc INFO: PDF page 7: render 40.018 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=0.00 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.03 run=12.70 post=1.51
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=0.90 run=28.42 decode=2.73
+PROFILE rec batch=[4, 3, 48, 741] rows=4 pre=0.45 run=12.31 decode=1.31
+PROFILE preprocess plan=0.08 crop=5.88 pack=1.35 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=52.09 ms
+anydoc INFO: OCR timing page 7: preprocess=7.31ms det=26.27ms rec=44.77ms post=0.00ms ocr=80.59ms total=80.59ms wall=81.27ms
+anydoc INFO: PDF page 8: render 40.084 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+PROFILE preprocess page_clone=0.00 page=2500x3536
+PROFILE det input=[1, 3, 736, 544] pre=12.40 run=12.82 post=1.50
+PROFILE preprocess page_rgb_copy=0.00
+PROFILE rec batch=[8, 3, 48, 790] rows=8 pre=0.52 run=28.70 decode=2.72
+PROFILE rec batch=[4, 3, 48, 810] rows=4 pre=0.54 run=13.48 decode=1.41
+PROFILE preprocess plan=0.09 crop=5.52 pack=1.06 boxes=12 batches=2
+PROFILE rec_total boxes=12 buckets=2 wall=52.98 ms
+anydoc INFO: OCR timing page 8: preprocess=6.67ms det=26.75ms rec=46.31ms post=0.00ms ocr=81.99ms total=81.99ms wall=82.65ms

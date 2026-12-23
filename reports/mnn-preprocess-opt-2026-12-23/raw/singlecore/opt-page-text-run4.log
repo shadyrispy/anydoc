@@ -1,0 +1,5 @@
+CPU Group: [ 0  1  2  3  4  5  6  7  8  9 ], 2000000 - 2000000
+The device supports: i8sdot:1, fp16:1, i8mm: 1, sve2: 0, sme2: 0
+anydoc INFO: OCR engine: mnn ocr-rs 2.4.1/tiny
+anydoc INFO: preprocess: skipped binarization on 594x1252 page (low resolution, midtone 93% of ink, chromatic 1.2%)
+anydoc INFO: OCR timing /root/page-text.png: preprocess=3.67ms det=29.59ms rec=193.28ms post=0.00ms ocr=226.63ms total=226.63ms wall=228.96ms

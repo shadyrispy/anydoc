@@ -1,0 +1,16 @@
+base-005-multipage-run1 rc=0 wall_ms=2149
+base-005-multipage-run2 rc=0 wall_ms=2128
+base-005-multipage-run3 rc=0 wall_ms=2120
+base-005-multipage-run4 rc=0 wall_ms=2096
+base-page-text-run1 rc=0 wall_ms=232
+base-page-text-run2 rc=0 wall_ms=231
+base-page-text-run3 rc=0 wall_ms=232
+base-page-text-run4 rc=0 wall_ms=228
+opt-005-multipage-run1 rc=0 wall_ms=2039
+opt-005-multipage-run2 rc=0 wall_ms=2051
+opt-005-multipage-run3 rc=0 wall_ms=2043
+opt-005-multipage-run4 rc=0 wall_ms=2034
+opt-page-text-run1 rc=0 wall_ms=233
+opt-page-text-run2 rc=0 wall_ms=225
+opt-page-text-run3 rc=0 wall_ms=234
+opt-page-text-run4 rc=0 wall_ms=233

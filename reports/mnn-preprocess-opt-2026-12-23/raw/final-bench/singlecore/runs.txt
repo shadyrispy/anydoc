@@ -1,0 +1,8 @@
+opt-005-multipage-run1 wall_ms=2053
+opt-005-multipage-run2 wall_ms=2029
+opt-005-multipage-run3 wall_ms=2049
+opt-005-multipage-run4 wall_ms=2029
+opt-page-text-run1 wall_ms=228
+opt-page-text-run2 wall_ms=238
+opt-page-text-run3 wall_ms=230
+opt-page-text-run4 wall_ms=228

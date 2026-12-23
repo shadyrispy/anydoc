@@ -1,0 +1,14 @@
+Linux 53aaae205c67 7.2.12-orbstack-00394-gbecdd6130068 #1 SMP PREEMPT Thu Oct 22 22:17:17 UTC 2026 aarch64 aarch64 aarch64 GNU/Linux
+10
+rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo 1.100.1 (3acc79c0c 2026-11-05)
+source_commit=a34163b
+build_time_utc=2026-12-23T08:42:54Z
+build_id=0.2.15-preprocess-opt
+arch=arm64
+linking=glibc-dynamic (buster 2.28 sysroot, gcc wrapper)
+max_glibc=2.28
+pdfium_sha256=707a08db629c8e05a2ef675813b7058a34451cd157dde45cd5bd4ccf69020d0a
+ff58882ce21e82cdef6dc178894eb8121341cf160317ecf8846b12b811bc682f  /root/engines/engine-0.2.15-preprocess-opt/bin/anydoc
+015f875422bbb30290ca0eb244207d2dd1f44de57b4678eb7b1c3ee6721cd7a7  /root/engines/engine-0.2.15-preprocess-opt/lib/libanydoc_mnn.so
+0466413368764ce65460c60ebb92a5a12da5b931e5d74d773455c4f194bbe32f  /root/engines/engine-0.2.15-preprocess-opt/lib/libMNN.so

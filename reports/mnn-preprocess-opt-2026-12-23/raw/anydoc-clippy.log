@@ -1,0 +1,141 @@
+    Blocking waiting for file lock on build directory
+warning: variable `start` is assigned to, but never used
+  --> src/ocr/table.rs:79:29
+   |
+79 |     let (mut best, mut run, mut start) = (0u32, 0u32, 0usize);
+   |                             ^^^^^^^^^
+   |
+   = note: consider using `_start` instead
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `start` is never read
+  --> src/ocr/table.rs:84:17
+   |
+84 |                 start = x;
+   |                 ^^^^^^^^^
+   |
+   = help: maybe it is overwritten before being read?
+   = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: this function has too many arguments (8/7)
+  --> src/layout/furniture.rs:32:1
+   |
+32 | / pub(crate) fn in_edge_band(
+33 | |     top: f32,
+34 | |     bottom: f32,
+35 | |     text: &str,
+...  |
+40 | |     isolated: bool,
+41 | | ) -> bool {
+   | |_________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#too_many_arguments
+   = note: `#[warn(clippy::too_many_arguments)]` on by default
+
+warning: this function has too many arguments (9/7)
+   --> src/ocr/pdf.rs:571:1
+    |
+571 | / fn recognize_scanned_pages(
+572 | |     engine: &dyn LocalOcr,
+573 | |     document: &PdfDocument,
+574 | |     config: &RenderConfig,
+...   |
+580 | |     options: &OcrOptions,
+581 | | ) -> Result<(), OcrError> {
+    | |_________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#too_many_arguments
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/ocr/pdf.rs:1217:71
+     |
+1217 |                 page.get(b"Resources").ok().and_then(|o| resolve_dict(&document, o))
+     |                                                                       ^^^^^^^^^ help: change this to: `document`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_borrow
+     = note: `#[warn(clippy::needless_borrow)]` on by default
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/ocr/pdf.rs:1219:78
+     |
+1219 |                 current = page.get(b"Parent").ok().and_then(|o| resolve_dict(&document, o));
+     |                                                                              ^^^^^^^^^ help: change this to: `document`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_borrow
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/ocr/pdf.rs:1223:76
+     |
+1223 |                 resources.get(b"ExtGState").ok().and_then(|o| resolve_dict(&document, o))
+     |                                                                            ^^^^^^^^^ help: change this to: `document`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_borrow
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/ocr/pdf.rs:1228:48
+     |
+1228 |                 let Some(state) = resolve_dict(&document, value) else {
+     |                                                ^^^^^^^^^ help: change this to: `document`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_borrow
+
+warning: called `.iter().cloned().collect()` on a slice to create a `Vec`
+   --> src/ocr/table.rs:402:18
+    |
+402 |             cells.iter().cloned().collect::<Vec<_>>().join(&crate::ocr::TABLE_CELL_SEP.to_string());
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#iter_cloned_collect
+    = note: `#[warn(clippy::iter_cloned_collect)]` on by default
+help: calling `.to_vec()` is both faster and more readable
+    |
+402 -             cells.iter().cloned().collect::<Vec<_>>().join(&crate::ocr::TABLE_CELL_SEP.to_string());
+402 +             cells.to_vec().join(&crate::ocr::TABLE_CELL_SEP.to_string());
+    |
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> src/ocr/mod.rs:155:6
+    |
+155 | ) -> Result<(u32, u32, Vec<u8>, Vec<OcrLine>, assemble::PageTurn), OcrError> {
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#type_complexity
+    = note: `#[warn(clippy::type_complexity)]` on by default
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> src/ocr/mod.rs:293:6
+    |
+293 | ) -> Result<(u32, u32, Vec<u8>, Vec<OcrLine>, StageTimings, assemble::PageTurn), OcrError> {
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#type_complexity
+
+warning: the loop variable `x` is used to index `ink_columns`
+   --> src/ocr/mod.rs:448:22
+    |
+448 |             for x in x0..=x1 {
+    |                      ^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_range_loop
+    = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator and enumerate()
+    |
+448 -             for x in x0..=x1 {
+448 +             for (x, <item>) in ink_columns.iter_mut().enumerate().take(x1 + 1).skip(x0) {
+    |
+
+warning: the loop variable `x` is used to index `ink_columns`
+   --> src/ocr/mod.rs:459:18
+    |
+459 |         for x in x0..=x1 {
+    |                  ^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/master/index.html#needless_range_loop
+help: consider using an iterator and enumerate()
+    |
+459 -         for x in x0..=x1 {
+459 +         for (x, <item>) in ink_columns.iter().enumerate().take(x1 + 1).skip(x0) {
+    |
+
+warning: `anydoc` (lib) generated 13 warnings (run `cargo clippy --fix --lib -p anydoc -- ` to apply 5 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.64s

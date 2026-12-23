@@ -1,0 +1,7 @@
+source_commit=a34163b
+build_time_utc=2026-12-23T08:42:54Z
+build_id=0.2.15-preprocess-opt
+arch=arm64
+linking=glibc-dynamic (buster 2.28 sysroot, gcc wrapper)
+max_glibc=2.28
+pdfium_sha256=707a08db629c8e05a2ef675813b7058a34451cd157dde45cd5bd4ccf69020d0a
