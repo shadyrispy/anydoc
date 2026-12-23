@@ -626,7 +626,7 @@ fn recognize_scanned_pages(
                     // Rotated pages are re-rendered and recognized upright:
                     // the streaming pass saw sideways glyphs.
                     let (width, height, lines) = if assemble::page_turn(&lines).is_some() {
-                        let (w, h, rgb) = page_pixels(
+                        let (w, h, rgb, _) = page_pixels(
                             document,
                             config,
                             *number,
@@ -661,11 +661,14 @@ fn recognize_scanned_pages(
         }
     }
     for &number in flagged {
-        let (width, height, rgb) =
+        let (width, height, rgb, embedded) =
             page_pixels(document, config, number, direct, plans.get(&number), options.timing)?;
         let page_started = std::time::Instant::now();
-        let (width, height, mut lines) =
-            crate::ocr::recognize_page_upright(engine, width, height, &rgb)?;
+        let (width, height, mut lines) = if embedded {
+            crate::ocr::recognize_page_upright(engine, width, height, &rgb)?
+        } else {
+            crate::ocr::recognize_page_upright_rendered(engine, width, height, &rgb)?
+        };
         lines.retain(|line| line.confidence >= options.min_confidence);
         if options.timing {
             log::info!("OCR timing page {number}: {} ms", millis(page_started.elapsed()));
@@ -700,12 +703,12 @@ fn page_pixels(
     direct: Option<&DirectDocument>,
     plan: Option<&DirectPlan>,
     timing: bool,
-) -> Result<(u32, u32, Vec<u8>), OcrError> {
+) -> Result<(u32, u32, Vec<u8>, bool), OcrError> {
     if let (Some(direct), Some(plan)) = (direct, plan) {
         // On failure `pixels` already logged the reason; the render below is
         // the correct fallback, not an error the caller should see.
         if let Ok(pixels) = direct.pixels(plan, number, timing) {
-            return Ok((pixels.width, pixels.height, pixels.rgb));
+            return Ok((pixels.width, pixels.height, pixels.rgb, true));
         }
     }
     let started = std::time::Instant::now();
@@ -713,7 +716,7 @@ fn page_pixels(
     if timing {
         log::info!("PDF page {number}: render {} ms", millis(started.elapsed()));
     }
-    Ok(page)
+    Ok((page.0, page.1, page.2, false))
 }
 
 /// Renders one PDF page to tightly packed RGB.
@@ -765,7 +768,7 @@ impl PageSource for PdfPageSource<'_> {
         let number = *self.numbers.get(index).ok_or_else(|| {
             OcrError::Engine(format!("cross-page OCR asked for unknown page #{index}"))
         })?;
-        let (width, height, rgb) = page_pixels(
+        let (width, height, rgb, embedded) = page_pixels(
             self.document,
             self.config,
             number,
@@ -778,7 +781,11 @@ impl PageSource for PdfPageSource<'_> {
         // the engine directly, so clean here too: without it the streaming
         // pass recognizes the low-contrast watermark and merges/splits lines
         // differently from every other frontend.
-        let cleaned = crate::ocr::preprocess::clean_for_ocr(width, height, &rgb);
+        let cleaned = if embedded {
+            crate::ocr::preprocess::clean_for_ocr_force(width, height, &rgb)
+        } else {
+            crate::ocr::preprocess::clean_for_ocr(width, height, &rgb)
+        };
         let rgb = cleaned.unwrap_or(rgb);
         self.sizes[index] = Some((width, height));
         Ok(PagePixels { width, height, rgb })

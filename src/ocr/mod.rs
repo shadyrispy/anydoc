@@ -33,6 +33,9 @@ use std::path::PathBuf;
 /// so no document text can contain it and whitespace normalization keeps it.
 pub(crate) const TABLE_CELL_SEP: char = '\u{E000}';
 
+/// Sampled dark-ink coverage above which row recovery is skipped.
+const MIN_DETECTED_COVERAGE: f32 = 0.90;
+
 /// One recognized text line, with its quad in source-image pixels.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OcrLine {
@@ -69,8 +72,36 @@ pub fn recognize_page_upright(
     height: u32,
     rgb: &[u8],
 ) -> Result<(u32, u32, Vec<OcrLine>), OcrError> {
+    recognize_page_upright_mode(engine, width, height, rgb, false)
+}
+
+/// [`recognize_page_upright`] for pixels produced by a renderer.
+///
+/// Rendered pages come from a vector or bitonal source at the requested DPI;
+/// a clean render can skip the scan cleanup. Embedded-image pages keep the
+/// original scan pixels and always go through the cleanup path.
+pub(crate) fn recognize_page_upright_rendered(
+    engine: &dyn crate::ocr::engine::LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+) -> Result<(u32, u32, Vec<OcrLine>), OcrError> {
+    recognize_page_upright_mode(engine, width, height, rgb, true)
+}
+
+fn recognize_page_upright_mode(
+    engine: &dyn crate::ocr::engine::LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    allow_clean_skip: bool,
+) -> Result<(u32, u32, Vec<OcrLine>), OcrError> {
     let source = rgb;
-    let cleaned = preprocess::clean_for_ocr(width, height, rgb);
+    let cleaned = if allow_clean_skip {
+        preprocess::clean_for_ocr(width, height, rgb)
+    } else {
+        preprocess::clean_for_ocr_force(width, height, rgb)
+    };
     let rgb = cleaned.as_deref().unwrap_or(rgb);
     let mut lines = engine.recognize_rgb(width, height, rgb)?;
     let Some(turn) = assemble::page_turn(&lines) else {
@@ -82,6 +113,11 @@ pub fn recognize_page_upright(
         }
         return Ok((width, height, lines));
     };
+    if allow_clean_skip && cleaned.is_none() {
+        // A rotated page is about to be recognized a second time. Redo the
+        // pass with forced preprocessing so both attempts see the same frame.
+        return recognize_page_upright_mode(engine, width, height, source, false);
+    }
     log::info!("orientation: page turn {turn:?}");
     let (turned_width, turned_height, turned, mut lines, chosen) =
         recognize_turned(engine, width, height, rgb, turn)?;
@@ -264,6 +300,14 @@ fn recover_uncovered_rows(
     rgb: &[u8],
     lines: &mut Vec<OcrLine>,
 ) -> Result<(), OcrError> {
+    // Recovery re-OCRs page bands the detector did not cover. When nearly all
+    // dark ink already sits inside recognized line boxes there is nothing to
+    // recover, and the row scan plus crop recognitions are pure cost. Sample
+    // the ink instead of scanning every pixel.
+    if detection_coverage(lines, width, height, rgb) >= MIN_DETECTED_COVERAGE {
+        log::debug!("recovery: skipped on covered {width}x{height} page");
+        return Ok(());
+    }
     const DARK: u32 = 90;
     const MIN_COVERAGE: f32 = 0.85;
     const MAX_BANDS: usize = 40;
@@ -463,6 +507,54 @@ fn recover_uncovered_rows(
         log::info!("recovery: re-recognized {recovered} missed line(s) on {width}x{height}");
     }
     Ok(())
+}
+
+/// Share of sampled dark ink that already lies inside a recognized line box.
+///
+/// Line boxes are rasterized onto a coarse grid (4 px cells); each sampled
+/// dark pixel then costs one lookup. This is the cheap pre-check for recovery,
+/// not a precise coverage measurement: a missing paragraph or an uncovered
+/// watermark drops the share well below the cut-off.
+fn detection_coverage(lines: &[OcrLine], width: u32, height: u32, rgb: &[u8]) -> f32 {
+    const CELL: usize = 4;
+    const DARK: u32 = 90;
+    const MIN_DARK: u32 = 110;
+    let (w, h) = (width as usize, height as usize);
+    let gw = w.div_ceil(CELL);
+    let gh = h.div_ceil(CELL);
+    let mut covered = vec![false; gw * gh];
+    for line in lines {
+        let (x0, y0, x1, y1) = quad_bbox(&line.quad);
+        let x0 = (x0.max(0.0) as usize / CELL).min(gw - 1);
+        let y0 = (y0.max(0.0) as usize / CELL).min(gh - 1);
+        let x1 = (x1.max(0.0) as usize / CELL).min(gw - 1);
+        let y1 = (y1.max(0.0) as usize / CELL).min(gh - 1);
+        for gy in y0..=y1 {
+            for gx in x0..=x1 {
+                covered[gy * gw + gx] = true;
+            }
+        }
+    }
+    let stride = w * 3;
+    let mut dark = 0u32;
+    let mut inside = 0u32;
+    for y in (0..h).step_by(CELL * 4) {
+        let row = &rgb[y * stride..(y + 1) * stride];
+        for x in (0..w).step_by(CELL * 4) {
+            let i = x * 3;
+            let luminance = (row[i] as u32 + row[i + 1] as u32 + row[i + 2] as u32) / 3;
+            if luminance < DARK {
+                dark += 1;
+                if covered[(y / CELL) * gw + x / CELL] {
+                    inside += 1;
+                }
+            }
+        }
+    }
+    if dark < MIN_DARK {
+        return 1.0;
+    }
+    inside as f32 / dark as f32
 }
 
 /// Drops single glyphs the crop recognizer tacked onto a numeric cell.

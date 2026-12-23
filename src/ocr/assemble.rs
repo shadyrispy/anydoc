@@ -1956,7 +1956,7 @@ pub(crate) fn group_runs(lines: &[OcrLine]) -> Vec<Vec<usize>> {
 /// each holding two or more separate cells, and cell lines making up at least
 /// half of the page's recognition lines. A prose page has one run per line
 /// and is left alone.
-fn table_like_page(lines: &[OcrLine]) -> bool {
+pub(crate) fn table_like_page(lines: &[OcrLine]) -> bool {
     let ocr: Vec<usize> = lines
         .iter()
         .enumerate()

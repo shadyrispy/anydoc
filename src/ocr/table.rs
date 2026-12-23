@@ -286,7 +286,7 @@ pub fn recover_table_rows(
     rgb: &[u8],
     lines: &[OcrLine],
 ) -> Option<Vec<OcrLine>> {
-    recover_table_rows_with_rules(engine, width, height, rgb, rgb, lines)
+    recover_table_rows_impl(engine, width, height, rgb, rgb, lines, false)
 }
 
 /// Like [`recover_table_rows`], but detects the ruling grid on `rule_rgb` and
@@ -304,6 +304,24 @@ pub fn recover_table_rows_with_rules(
     rule_rgb: &[u8],
     lines: &[OcrLine],
 ) -> Option<Vec<OcrLine>> {
+    recover_table_rows_impl(engine, width, height, rgb, rule_rgb, lines, true)
+}
+
+fn recover_table_rows_impl(
+    engine: &dyn LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    rule_rgb: &[u8],
+    lines: &[OcrLine],
+    require_table_like: bool,
+) -> Option<Vec<OcrLine>> {
+    // Detection scans every row and column of the page. Prose pages cannot
+    // yield a grid, and their OCR lines already show that: skip the scan
+    // unless the lines carry table geometry.
+    if require_table_like && !crate::ocr::assemble::table_like_page(lines) {
+        return None;
+    }
     let grid = detect_grid(rule_rgb, width, height)?;
     let (x0, x1) = (grid.xs[0], *grid.xs.last()?);
     let inside: Vec<&OcrLine> = lines
