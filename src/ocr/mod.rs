@@ -23,6 +23,9 @@ pub use models::{ModelError, ModelPaths, Tier};
 pub use timing::StageTimings;
 
 use std::path::PathBuf;
+use std::time::Instant;
+
+use timing::{SegmentTimings, millis};
 
 /// Separates table cells inside one recognized row line.
 ///
@@ -250,13 +253,13 @@ fn recognize_page_upright_mode_timed(
     let rgb = cleaned.as_deref().unwrap_or(rgb);
     let (mut lines, first_timings) = engine.recognize_rgb_timed(width, height, rgb)?;
     let Some(turn) = assemble::page_turn(&lines) else {
-        recover_uncovered_rows(engine, width, height, rgb, &mut lines)?;
-        if let Some(rebuilt) =
-            table::recover_table_rows_with_rules(engine, width, height, rgb, source, &lines)
-        {
+        let recover = recover_uncovered_rows_timed(engine, width, height, rgb, &mut lines)?;
+        let (rebuilt, table) =
+            table::recover_table_rows_with_rules_timed(engine, width, height, rgb, source, &lines);
+        if let Some(rebuilt) = rebuilt {
             lines = rebuilt;
         }
-        return Ok((width, height, lines, first_timings));
+        return Ok((width, height, lines, first_timings.with_segments(table, recover)));
     };
     if allow_clean_skip && cleaned.is_none() {
         let (width, height, lines, retried) =
@@ -269,19 +272,26 @@ fn recognize_page_upright_mode_timed(
     log::info!(
         "orientation: recognized {width}x{height} page upright as {turned_width}x{turned_height}"
     );
-    recover_uncovered_rows(engine, turned_width, turned_height, &turned, &mut lines)?;
+    let recover =
+        recover_uncovered_rows_timed(engine, turned_width, turned_height, &turned, &mut lines)?;
     let (_, _, rules) = turn_rgb(width, height, source, chosen);
-    if let Some(rebuilt) = table::recover_table_rows_with_rules(
+    let (rebuilt, table) = table::recover_table_rows_with_rules_timed(
         engine,
         turned_width,
         turned_height,
         &turned,
         &rules,
         &lines,
-    ) {
+    );
+    if let Some(rebuilt) = rebuilt {
         lines = rebuilt;
     }
-    Ok((turned_width, turned_height, lines, StageTimings::merged(first_timings, timings)))
+    Ok((
+        turned_width,
+        turned_height,
+        lines,
+        StageTimings::merged(first_timings, timings).with_segments(table, recover),
+    ))
 }
 
 fn recognize_turned_timed(
@@ -328,6 +338,33 @@ fn recover_uncovered_rows(
     height: u32,
     rgb: &[u8],
     lines: &mut Vec<OcrLine>,
+) -> Result<(), OcrError> {
+    let mut timing = SegmentTimings::default();
+    recover_uncovered_rows_impl(engine, width, height, rgb, lines, &mut timing)
+}
+
+/// [`recover_uncovered_rows`] plus the segment's wall and engine time.
+fn recover_uncovered_rows_timed(
+    engine: &dyn crate::ocr::engine::LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    lines: &mut Vec<OcrLine>,
+) -> Result<SegmentTimings, OcrError> {
+    let started = Instant::now();
+    let mut timing = SegmentTimings::default();
+    recover_uncovered_rows_impl(engine, width, height, rgb, lines, &mut timing)?;
+    timing.total_ms = millis(started.elapsed());
+    Ok(timing)
+}
+
+fn recover_uncovered_rows_impl(
+    engine: &dyn crate::ocr::engine::LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    lines: &mut Vec<OcrLine>,
+    timing: &mut SegmentTimings,
 ) -> Result<(), OcrError> {
     // Recovery re-OCRs page bands the detector did not cover. When nearly all
     // dark ink already sits inside recognized line boxes there is nothing to
@@ -479,7 +516,10 @@ fn recover_uncovered_rows(
             crop[target..target + cw as usize * 3]
                 .copy_from_slice(&rgb[source..source + cw as usize * 3]);
         }
-        let found = engine.recognize_rgb(cw, ch, &crop)?;
+        let call = Instant::now();
+        let found = engine.recognize_rgb(cw, ch, &crop);
+        timing.ocr_ms += millis(call.elapsed());
+        let found = found?;
         for mut line in found {
             line.text = strip_trailing_watermark_glyphs(&line.text, &watermark_chars);
             if line.confidence < 0.5 {

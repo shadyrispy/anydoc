@@ -9,8 +9,11 @@
 //! Only pages with a real grid (at least 2×2 cells bounded by long dark
 //! horizontal and vertical runs) are touched; prose pages have no such runs.
 
+use std::time::Instant;
+
 use crate::ocr::OcrLine;
 use crate::ocr::engine::LocalOcr;
+use crate::ocr::timing::{SegmentTimings, millis};
 
 /// A horizontal ruling line must cover this share of the page width.
 const MIN_HORIZONTAL: f32 = 0.25;
@@ -22,6 +25,48 @@ const MIN_CELL: u32 = 16;
 const TRUST_CONFIDENCE: f32 = 0.85;
 /// Never issue more than this many cell crops on one page.
 const MAX_CELL_CROPS: usize = 48;
+/// No tested threshold preserved byte-identical output, so the skip ships off.
+const DEFAULT_CELL_INSET_SKIP_CONF: Option<f32> = None;
+/// Overrides [`DEFAULT_CELL_INSET_SKIP_CONF`]; `off` also restores two insets.
+const CELL_INSET_SKIP_ENV: &str = "ANYDOC_TABLE_CELL_INSET_CONF";
+
+fn cell_inset_skip_conf() -> Option<f32> {
+    let raw = std::env::var(CELL_INSET_SKIP_ENV).ok();
+    let parsed = parse_cell_inset_skip_conf(raw.as_deref());
+    if let Some(raw) = raw.as_deref()
+        && parsed.is_none()
+        && !matches!(raw.trim().to_ascii_lowercase().as_str(), "off" | "false" | "no" | "0")
+    {
+        log::warn!("table: ignoring invalid {CELL_INSET_SKIP_ENV}={raw:?}");
+    }
+    parsed
+}
+
+/// Parses the second-inset skip threshold: `off`/`0` disables the skip,
+/// a number in `0..=1` sets the confidence floor, and empty/invalid values
+/// keep the built-in default.
+fn parse_cell_inset_skip_conf(value: Option<&str>) -> Option<f32> {
+    let Some(raw) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return DEFAULT_CELL_INSET_SKIP_CONF;
+    };
+    match raw.to_ascii_lowercase().as_str() {
+        "off" | "false" | "no" | "0" => None,
+        _ => raw
+            .parse::<f32>()
+            .ok()
+            .filter(|confidence| (0.0..=1.0).contains(confidence))
+            .or(DEFAULT_CELL_INSET_SKIP_CONF),
+    }
+}
+
+fn skip_second_inset(
+    index: usize,
+    found_text: bool,
+    confidence: f32,
+    skip_conf: Option<f32>,
+) -> bool {
+    index == 0 && found_text && skip_conf.is_some_and(|minimum| confidence >= minimum)
+}
 
 /// Ruling-line positions of a detected table: vertical lines (xs) and
 /// horizontal lines (ys), both ascending in top-left pixel coordinates.
@@ -286,7 +331,9 @@ pub fn recover_table_rows(
     rgb: &[u8],
     lines: &[OcrLine],
 ) -> Option<Vec<OcrLine>> {
-    recover_table_rows_impl(engine, width, height, rgb, rgb, lines, false)
+    let mut timing = SegmentTimings::default();
+    let page = TablePage { width, height, rgb, rule_rgb: rgb };
+    recover_table_rows_impl(engine, page, lines, false, &mut timing)
 }
 
 /// Like [`recover_table_rows`], but detects the ruling grid on `rule_rgb` and
@@ -304,18 +351,42 @@ pub fn recover_table_rows_with_rules(
     rule_rgb: &[u8],
     lines: &[OcrLine],
 ) -> Option<Vec<OcrLine>> {
-    recover_table_rows_impl(engine, width, height, rgb, rule_rgb, lines, true)
+    let mut timing = SegmentTimings::default();
+    let page = TablePage { width, height, rgb, rule_rgb };
+    recover_table_rows_impl(engine, page, lines, true, &mut timing)
 }
 
-fn recover_table_rows_impl(
+/// [`recover_table_rows_with_rules`] plus the segment's wall and engine time.
+pub(crate) fn recover_table_rows_with_rules_timed(
     engine: &dyn LocalOcr,
     width: u32,
     height: u32,
     rgb: &[u8],
     rule_rgb: &[u8],
     lines: &[OcrLine],
+) -> (Option<Vec<OcrLine>>, SegmentTimings) {
+    let started = Instant::now();
+    let mut timing = SegmentTimings::default();
+    let page = TablePage { width, height, rgb, rule_rgb };
+    let rebuilt = recover_table_rows_impl(engine, page, lines, true, &mut timing);
+    (rebuilt, SegmentTimings { total_ms: millis(started.elapsed()), ocr_ms: timing.ocr_ms })
+}
+
+struct TablePage<'a> {
+    width: u32,
+    height: u32,
+    rgb: &'a [u8],
+    rule_rgb: &'a [u8],
+}
+
+fn recover_table_rows_impl(
+    engine: &dyn LocalOcr,
+    page: TablePage<'_>,
+    lines: &[OcrLine],
     require_table_like: bool,
+    timing: &mut SegmentTimings,
 ) -> Option<Vec<OcrLine>> {
+    let TablePage { width, height, rgb, rule_rgb } = page;
     // Detection scans every row and column of the page. Prose pages cannot
     // yield a grid, and their OCR lines already show that: skip the scan
     // unless the lines carry table geometry.
@@ -337,6 +408,7 @@ fn recover_table_rows_impl(
     }
 
     let mut crops = 0usize;
+    let skip_conf = cell_inset_skip_conf();
     let mut rows: Vec<(u32, OcrLine)> = Vec::new();
     for band in grid.ys.windows(2) {
         let (ry0, ry1) = (band[0], band[1]);
@@ -357,9 +429,12 @@ fn recover_table_rows_impl(
             if !existing_ok && crops < MAX_CELL_CROPS {
                 // A tight crop can clip the top stroke of a glyph: `含` read
                 // as `合` at a 3 px inset on the 300 dpi table. Try a tight
-                // and a looser inset and keep the more confident read.
+                // and a looser inset and keep the more confident read. A
+                // confident tight read already found the cell, so the second
+                // full det+rec call is pure cost; the env switch can force
+                // both insets while validating a corpus.
                 let mut best: Option<(String, f32)> = None;
-                for inset in [2u32, 5] {
+                for (index, inset) in [2u32, 5].into_iter().enumerate() {
                     if crops >= MAX_CELL_CROPS {
                         break;
                     }
@@ -369,7 +444,10 @@ fn recover_table_rows_impl(
                         continue;
                     };
                     crops += 1;
-                    let Ok(recognized) = engine.recognize_rgb(cw, ch, &pixels) else {
+                    let call = Instant::now();
+                    let recognized = engine.recognize_rgb(cw, ch, &pixels);
+                    timing.ocr_ms += millis(call.elapsed());
+                    let Ok(recognized) = recognized else {
                         continue;
                     };
                     let candidate = recognized
@@ -380,10 +458,14 @@ fn recover_table_rows_impl(
                         .join(" ");
                     let confidence =
                         recognized.iter().map(|line| line.confidence).fold(0.0f32, f32::max);
-                    if !candidate.is_empty()
+                    let found_text = !candidate.is_empty();
+                    if found_text
                         && best.as_ref().is_none_or(|(_, best_conf)| confidence > *best_conf)
                     {
                         best = Some((candidate, confidence));
+                    }
+                    if skip_second_inset(index, found_text, confidence, skip_conf) {
+                        break;
                     }
                 }
                 if let Some((candidate, confidence)) = best
@@ -542,5 +624,28 @@ mod tests {
             hline(&mut rgb, w, y, 40, 120); // short text-like runs
         }
         assert!(detect_grid(&rgb, w as u32, h as u32).is_none());
+    }
+
+    #[test]
+    fn inset_skip_threshold_parses_and_disables() {
+        assert_eq!(parse_cell_inset_skip_conf(None), None);
+        assert_eq!(parse_cell_inset_skip_conf(Some("")), None);
+        assert_eq!(parse_cell_inset_skip_conf(Some("0.90")), Some(0.90));
+        assert_eq!(parse_cell_inset_skip_conf(Some("0.98")), Some(0.98));
+        assert_eq!(parse_cell_inset_skip_conf(Some("off")), None);
+        assert_eq!(parse_cell_inset_skip_conf(Some("OFF")), None);
+        assert_eq!(parse_cell_inset_skip_conf(Some("0")), None);
+        assert_eq!(parse_cell_inset_skip_conf(Some("bogus")), None);
+        assert_eq!(parse_cell_inset_skip_conf(Some("1.5")), None);
+    }
+
+    #[test]
+    fn second_inset_is_skipped_only_for_a_confident_first_read() {
+        assert!(skip_second_inset(0, true, 0.96, Some(0.95)));
+        assert!(skip_second_inset(0, true, 0.95, Some(0.95)));
+        assert!(!skip_second_inset(0, true, 0.94, Some(0.95)));
+        assert!(!skip_second_inset(0, false, 0.99, Some(0.95)));
+        assert!(!skip_second_inset(1, true, 0.99, Some(0.95)));
+        assert!(!skip_second_inset(0, true, 0.99, None));
     }
 }
