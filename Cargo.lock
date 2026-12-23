@@ -112,6 +112,7 @@ dependencies = [
  "encoding_rs",
  "firecrawl-pdfium",
  "flate2",
+ "image",
  "insta",
  "leptonica",
  "libc",

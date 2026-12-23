@@ -5,9 +5,14 @@ mod common;
 
 use common::{PNG_4X4, TempDir};
 
+use std::path::Path;
+use std::sync::Mutex;
+
 use anydoc::ocr::engine::FakeOcr;
+use anydoc::ocr::engine::LocalOcr;
 use anydoc::ocr::image::to_markdown_with;
-use anydoc::ocr::{OcrLine, OcrOptions};
+use anydoc::ocr::pdf::to_markdown_bytes_with;
+use anydoc::ocr::{OcrError, OcrLine, OcrOptions};
 
 /// A quad from its bounding box, corners TL/TR/BR/BL.
 fn line(text: &str, confidence: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> OcrLine {
@@ -19,6 +24,100 @@ fn line(text: &str, confidence: f32, x0: f32, y0: f32, x1: f32, y1: f32) -> OcrL
         source: anydoc::layout::TextSource::Ocr,
         fill_color: None,
         alpha: None,
+    }
+}
+
+/// Records the pixel frame the PDF frontend hands to recognition. A direct
+/// page keeps the embedded stream's pixel size; a rendered page is
+/// `ceil(points * dpi / 72)`, so the two are distinguishable.
+struct ProbeOcr {
+    frames: Mutex<Vec<(u32, u32)>>,
+}
+
+impl ProbeOcr {
+    fn new() -> Self {
+        Self { frames: Mutex::new(Vec::new()) }
+    }
+
+    fn first_frame(&self) -> Option<(u32, u32)> {
+        self.frames.lock().unwrap().first().copied()
+    }
+
+    fn body(width: u32, height: u32) -> OcrLine {
+        let (width, height) = (width as f32, height as f32);
+        line("direct fixture body", 0.99, width * 0.1, height * 0.40, width * 0.9, height * 0.45)
+    }
+}
+
+impl LocalOcr for ProbeOcr {
+    fn model(&self) -> &str {
+        "probe"
+    }
+
+    fn recognize(&self, _image_bytes: &[u8]) -> Result<Vec<OcrLine>, OcrError> {
+        Ok(vec![Self::body(1000, 1000)])
+    }
+
+    fn recognize_rgb(
+        &self,
+        width: u32,
+        height: u32,
+        _rgb: &[u8],
+    ) -> Result<Vec<OcrLine>, OcrError> {
+        self.frames.lock().unwrap().push((width, height));
+        Ok(vec![Self::body(width, height)])
+    }
+}
+
+fn direct_fixture(name: &str) -> Vec<u8> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("direct-fixtures");
+    std::fs::read(root.join(name)).unwrap_or_else(|error| panic!("{name}: {error}"))
+}
+
+#[derive(Debug, Clone, Copy)]
+enum ExpectedPath {
+    /// The embedded stream's native pixel size.
+    Direct(u32, u32),
+    /// Rendered page size in points; pdfium rounds to whole pixels.
+    Render(f32, f32),
+}
+
+/// The direct frontend must either take an embedded stream at its native
+/// resolution or fall back to a pdfium render at 150 dpi. Every fixture also
+/// has to produce text without panicking.
+#[test]
+fn direct_fixtures_take_the_expected_path() {
+    let cases = [
+        ("jpeg-exif6.pdf", ExpectedPath::Direct(220, 264)),
+        ("jpx.pdf", ExpectedPath::Render(72.0, 72.0)),
+        ("jpx-corrupt.pdf", ExpectedPath::Render(72.0, 72.0)),
+        ("gray-flate.pdf", ExpectedPath::Direct(220, 264)),
+        ("gray-decode.pdf", ExpectedPath::Render(72.0, 72.0)),
+        ("icc-gray.pdf", ExpectedPath::Render(72.0, 72.0)),
+        ("half-page-text.pdf", ExpectedPath::Render(200.0, 200.0)),
+        ("multi-image.pdf", ExpectedPath::Render(200.0, 200.0)),
+        ("low-dpi.pdf", ExpectedPath::Render(595.0, 842.0)),
+    ];
+
+    for (name, expected) in cases {
+        let engine = ProbeOcr::new();
+        let markdown =
+            to_markdown_bytes_with(&engine, &direct_fixture(name), &OcrOptions::default())
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+        assert!(!markdown.trim().is_empty(), "{name} produced no markdown");
+        let frame = engine.first_frame().unwrap_or_else(|| panic!("{name}: OCR never ran"));
+        match expected {
+            ExpectedPath::Direct(width, height) => {
+                assert_eq!(frame, (width, height), "{name} did not take the direct stream");
+            }
+            ExpectedPath::Render(width, height) => {
+                let (width, height) = (width * 150.0 / 72.0, height * 150.0 / 72.0);
+                assert!(
+                    (frame.0 as f32 - width).abs() <= 1.0 && (frame.1 as f32 - height).abs() <= 1.0,
+                    "{name} did not render: frame {frame:?}, expected about ({width}, {height})"
+                );
+            }
+        }
     }
 }
 

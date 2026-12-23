@@ -238,11 +238,17 @@ impl DirectDocument {
         if dict.get(b"ImageMask").ok().and_then(|o| o.as_bool().ok()) == Some(true) {
             return Err("stencil mask");
         }
-        let components = dict
+        let (space, components) = dict
             .get(b"ColorSpace")
             .ok()
-            .and_then(|o| color_components(&self.document, o))
+            .and_then(|o| color_space(&self.document, o))
             .ok_or("colour space")?;
+        // An ICC profile may describe a transfer curve that is not the
+        // identity. Copying the encoded samples as `r=g=b` would then shift
+        // the whole page's brightness; let pdfium colour-manage it instead.
+        if space == ColorSpace::IccGray {
+            return Err("icc gray colour space");
+        }
         if !decode_is_identity(&self.document, dict, components) {
             return Err("non-identity /Decode");
         }
@@ -287,18 +293,38 @@ impl DirectDocument {
 
         let started = Instant::now();
         let (rgb, width, height, copy_ms, decode_ms) = match plan.kind {
-            DirectKind::Jpeg | DirectKind::Jpx => {
+            DirectKind::Jpeg => {
                 let encoded = stream.content.clone();
                 let copy_ms = millis(started.elapsed());
                 let decode_started = Instant::now();
-                let image = qppocr::decode_bytes(&encoded)
-                    .map_err(|error| format!("{} decode: {error}", plan.kind.label()))?;
+                // `qppocr::decode_bytes` applies EXIF orientation. PDF
+                // decoders do not: the image is placed by the page matrix, so
+                // auto-rotating here would swap width/height (or mirror the
+                // page) behind every coordinate consumer. Decode the JPEG
+                // sample array as-is.
+                let decoded =
+                    image::load_from_memory_with_format(&encoded, image::ImageFormat::Jpeg)
+                        .map_err(|error| format!("jpeg decode: {error}"))?;
+                let decoded = decoded.to_rgb8();
+                let (width, height) = decoded.dimensions();
                 let decode_ms = millis(decode_started.elapsed());
-                let (width, height) = (image.w as u32, image.h as u32);
                 if width != plan.width || height != plan.height {
                     return Err("decoded size does not match /Width /Height".to_string());
                 }
-                (image.data, width, height, copy_ms, decode_ms)
+                (decoded.into_raw(), width, height, copy_ms, decode_ms)
+            }
+            DirectKind::Jpx => {
+                let encoded = stream.content.clone();
+                let copy_ms = millis(started.elapsed());
+                let decode_started = Instant::now();
+                let decoded = qppocr::decode_bytes(&encoded)
+                    .map_err(|error| format!("{} decode: {error}", plan.kind.label()))?;
+                let decode_ms = millis(decode_started.elapsed());
+                let (width, height) = (decoded.w as u32, decoded.h as u32);
+                if width != plan.width || height != plan.height {
+                    return Err("decoded size does not match /Width /Height".to_string());
+                }
+                (decoded.data, width, height, copy_ms, decode_ms)
             }
             DirectKind::Flate | DirectKind::Raw => {
                 let samples = match plan.kind {
@@ -426,12 +452,24 @@ fn direct_kind(stream: &lopdf::Stream) -> Option<DirectKind> {
     }
 }
 
-fn color_components(document: &Document, object: &Object) -> Option<u8> {
+/// How the direct path has to turn one sample into RGB.
+///
+/// `IccGray` is kept separate because a one-channel ICC profile is not
+/// necessarily DeviceGray: copying the sample is only safe for an explicit
+/// gray colour space with an identity decode.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ColorSpace {
+    Gray,
+    Rgb,
+    IccGray,
+}
+
+fn color_space(document: &Document, object: &Object) -> Option<(ColorSpace, u8)> {
     let object = resolve(document, object);
     match object {
         Object::Name(name) => match name.as_slice() {
-            b"DeviceRGB" | b"CalRGB" => Some(3),
-            b"DeviceGray" | b"CalGray" => Some(1),
+            b"DeviceRGB" | b"CalRGB" => Some((ColorSpace::Rgb, 3)),
+            b"DeviceGray" | b"CalGray" => Some((ColorSpace::Gray, 1)),
             _ => None,
         },
         Object::Array(items) => {
@@ -445,8 +483,8 @@ fn color_components(document: &Document, object: &Object) -> Option<u8> {
                 .and_then(|object| object.as_stream().ok())?;
             let count = stream.dict.get(b"N").ok()?.as_i64().ok()?;
             match count {
-                1 => Some(1),
-                3 => Some(3),
+                1 => Some((ColorSpace::IccGray, 1)),
+                3 => Some((ColorSpace::Rgb, 3)),
                 _ => None,
             }
         }
@@ -596,11 +634,23 @@ mod tests {
     /// Builds a one-page PDF whose content paints `image` over `rect`.
     fn pdf(
         page_rect: [f32; 4],
-        mut image: lopdf::Stream,
+        image: lopdf::Stream,
         image_extra: Dictionary,
         content: &str,
         page_extra: Dictionary,
     ) -> Document {
+        pdf_with_image(page_rect, image, image_extra, content, page_extra).0
+    }
+
+    /// Like [`pdf`], but also returns the image object id so a test can add
+    /// an indirect object (an ICC profile stream) after the document exists.
+    fn pdf_with_image(
+        page_rect: [f32; 4],
+        mut image: lopdf::Stream,
+        image_extra: Dictionary,
+        content: &str,
+        page_extra: Dictionary,
+    ) -> (Document, lopdf::ObjectId) {
         let mut document = Document::with_version("1.4");
         let pages_id = document.new_object_id();
         let page_id = document.new_object_id();
@@ -639,7 +689,7 @@ mod tests {
             "Pages" => Object::Reference(pages_id),
         });
         document.trailer.set("Root", Object::Reference(catalog_id));
-        document
+        (document, image_id)
     }
 
     fn rgb_stream(width: u32, height: u32, value: u8) -> lopdf::Stream {
@@ -656,6 +706,62 @@ mod tests {
         );
         stream.compress().unwrap();
         stream
+    }
+
+    fn gray_stream(width: u32, height: u32, value: u8) -> lopdf::Stream {
+        let mut stream = lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Width" => i64::from(width),
+                "Height" => i64::from(height),
+                "BitsPerComponent" => 8,
+                "ColorSpace" => "DeviceGray",
+            },
+            vec![value; width as usize * height as usize],
+        );
+        stream.compress().unwrap();
+        stream
+    }
+
+    /// A two-tone JPEG carrying an EXIF orientation tag. Left is red, right
+    /// blue, so a 90° auto-rotation would move blue into the first row.
+    fn jpeg_with_exif_orientation(width: u32, height: u32, orientation: u16) -> Vec<u8> {
+        let mut raw = Vec::with_capacity(width as usize * height as usize * 3);
+        for _y in 0..height {
+            for x in 0..width {
+                if x < width / 2 {
+                    raw.extend_from_slice(&[220, 20, 20]);
+                } else {
+                    raw.extend_from_slice(&[20, 20, 220]);
+                }
+            }
+        }
+        let rgb = image::RgbImage::from_raw(width, height, raw).unwrap();
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 95)
+            .encode_image(&rgb)
+            .unwrap();
+
+        // Minimal big-endian TIFF header + one IFD entry (0x0112).
+        let mut app1 = Vec::new();
+        app1.extend_from_slice(b"Exif\0\0");
+        app1.extend_from_slice(b"MM\0\x2a\0\0\0\x08");
+        app1.extend_from_slice(&1u16.to_be_bytes());
+        app1.extend_from_slice(&0x0112u16.to_be_bytes());
+        app1.extend_from_slice(&3u16.to_be_bytes());
+        app1.extend_from_slice(&1u32.to_be_bytes());
+        app1.extend_from_slice(&orientation.to_be_bytes());
+        app1.extend_from_slice(&[0, 0]);
+        app1.extend_from_slice(&0u32.to_be_bytes());
+
+        let mut out = Vec::with_capacity(jpeg.len() + app1.len() + 4);
+        out.extend_from_slice(&jpeg[..2]);
+        out.extend_from_slice(&[0xFF, 0xE1]);
+        out.extend_from_slice(&u16::try_from(app1.len() + 2).unwrap().to_be_bytes());
+        out.extend_from_slice(&app1);
+        out.extend_from_slice(&jpeg[2..]);
+        out
     }
 
     fn full_page_pdf(width: u32, height: u32) -> Document {
@@ -875,5 +981,157 @@ mod tests {
         );
         let plan = DirectDocument::new(document).plan(1).unwrap();
         assert_eq!(plan.kind, DirectKind::Jpeg);
+    }
+
+    #[test]
+    fn exif_oriented_jpeg_keeps_the_placed_pixel_grid() {
+        let jpeg = jpeg_with_exif_orientation(220, 264, 6);
+        // The fixture really is orientation 6: qppocr's decoder rotates it.
+        let auto = qppocr::decode_bytes(&jpeg).unwrap();
+        assert_eq!((auto.w, auto.h), (264, 220));
+
+        let stream = lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Width" => 220,
+                "Height" => 264,
+                "BitsPerComponent" => 8,
+                "ColorSpace" => "DeviceRGB",
+                "Filter" => "DCTDecode",
+            },
+            jpeg,
+        );
+        let document = pdf(
+            [0.0, 0.0, 72.0, 72.0],
+            stream,
+            dictionary! {},
+            "q 72 0 0 72 0 0 cm /Im0 Do Q",
+            dictionary! {},
+        );
+        let document = DirectDocument::new(document);
+        let plan = document.plan(1).unwrap();
+        assert_eq!(plan.kind, DirectKind::Jpeg);
+        assert_eq!((plan.width, plan.height), (220, 264));
+        let pixels = document.extract(&plan).expect("EXIF must not make the JPEG undecodable");
+        assert_eq!((pixels.width, pixels.height), (220, 264));
+        let first = &pixels.rgb[..3];
+        let last = &pixels.rgb[pixels.rgb.len() - 3..];
+        assert!(first[0] > 150 && first[2] < 100, "top-left is not red: {first:?}");
+        assert!(last[2] > 150 && last[0] < 100, "bottom-right is not blue: {last:?}");
+    }
+
+    #[test]
+    fn icc_based_gray_falls_back() {
+        let (mut document, image_id) = pdf_with_image(
+            [0.0, 0.0, 72.0, 72.0],
+            gray_stream(220, 264, 128),
+            dictionary! {},
+            "q 72 0 0 72 0 0 cm /Im0 Do Q",
+            dictionary! {},
+        );
+        let profile = document.add_object(lopdf::Stream::new(
+            dictionary! { "N" => 1, "Alternate" => "DeviceGray" },
+            vec![0u8; 128],
+        ));
+        document.get_object_mut(image_id).unwrap().as_stream_mut().unwrap().dict.set(
+            "ColorSpace",
+            vec![Object::Name(b"ICCBased".to_vec()), Object::Reference(profile)],
+        );
+        assert_eq!(DirectDocument::new(document).plan(1), Err("icc gray colour space"));
+    }
+
+    #[test]
+    fn icc_based_gray_with_non_identity_decode_falls_back() {
+        let (mut document, image_id) = pdf_with_image(
+            [0.0, 0.0, 72.0, 72.0],
+            gray_stream(220, 264, 128),
+            dictionary! { "Decode" => vec![1.into(), 0.into()] },
+            "q 72 0 0 72 0 0 cm /Im0 Do Q",
+            dictionary! {},
+        );
+        let profile = document.add_object(lopdf::Stream::new(
+            dictionary! { "N" => 1, "Alternate" => "DeviceGray" },
+            vec![0u8; 128],
+        ));
+        document.get_object_mut(image_id).unwrap().as_stream_mut().unwrap().dict.set(
+            "ColorSpace",
+            vec![Object::Name(b"ICCBased".to_vec()), Object::Reference(profile)],
+        );
+        assert_eq!(DirectDocument::new(document).plan(1), Err("icc gray colour space"));
+    }
+
+    #[test]
+    fn jpx_page_is_classified_but_an_undecodable_stream_falls_back() {
+        // JP2 signature box; qppocr's decoder has no JPEG2000 codec.
+        let jp2 =
+            b"\x00\x00\x00\x0cjP  \r\n\x87\n\x00\x00\x00\x14ftypjp2 \x00\x00\x00\x00jp2 ".to_vec();
+        let stream = lopdf::Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Width" => 220,
+                "Height" => 264,
+                "BitsPerComponent" => 8,
+                "ColorSpace" => "DeviceRGB",
+                "Filter" => "JPXDecode",
+            },
+            jp2,
+        );
+        let document = pdf(
+            [0.0, 0.0, 72.0, 72.0],
+            stream,
+            dictionary! {},
+            "q 72 0 0 72 0 0 cm /Im0 Do Q",
+            dictionary! {},
+        );
+        let document = DirectDocument::new(document);
+        let plan = document.plan(1).expect("JPX should classify");
+        assert_eq!(plan.kind, DirectKind::Jpx);
+        let error = match document.extract(&plan) {
+            Ok(_) => panic!("JPX must fall back when the decoder is unavailable"),
+            Err(error) => error,
+        };
+        assert!(error.contains("jpx decode"), "unexpected error: {error}");
+    }
+
+    #[test]
+    fn half_page_image_with_a_text_layer_falls_back() {
+        let document = pdf(
+            [0.0, 0.0, 200.0, 200.0],
+            rgb_stream(600, 300, 0),
+            dictionary! {},
+            "q 200 0 0 100 0 100 cm /Im0 Do Q \
+             BT /F1 8 Tf 3 Tr 3 3 Td (hidden) Tj ET",
+            dictionary! {},
+        );
+        assert_eq!(DirectDocument::new(document).plan(1), Err("text painting"));
+    }
+
+    #[test]
+    fn direct_fixtures_classify_with_the_expected_reason() {
+        fn kind(name: &str) -> Result<DirectKind, Skip> {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests")
+                .join("direct-fixtures")
+                .join(name);
+            let document = Document::load(path).unwrap();
+            DirectDocument::new(document).plan(1).map(|plan| plan.kind)
+        }
+
+        let cases = [
+            ("jpeg-exif6.pdf", Ok(DirectKind::Jpeg)),
+            ("jpx.pdf", Ok(DirectKind::Jpx)),
+            ("jpx-corrupt.pdf", Ok(DirectKind::Jpx)),
+            ("gray-flate.pdf", Ok(DirectKind::Flate)),
+            ("gray-decode.pdf", Err("non-identity /Decode")),
+            ("icc-gray.pdf", Err("icc gray colour space")),
+            ("half-page-text.pdf", Err("text painting")),
+            ("multi-image.pdf", Err("multiple images")),
+            ("low-dpi.pdf", Err("low effective dpi")),
+        ];
+        for (name, expected) in cases {
+            assert_eq!(kind(name), expected, "{name}");
+        }
     }
 }
