@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::Path;
+use std::sync::mpsc;
 
 use firecrawl_pdfium::{PdfDocument, Pdfium, PixelFormat, RenderConfig};
 use pdf_inspector::extract_pages_markdown_mem;
@@ -660,35 +661,124 @@ fn recognize_scanned_pages(
             }
         }
     }
+    let render_ahead = !options.timing
+        && flagged.len() > 1
+        && std::thread::available_parallelism().map(|cores| cores.get()).unwrap_or(1) > 1;
+    if render_ahead {
+        struct RenderJob {
+            number: u32,
+            width: u32,
+            height: u32,
+            rgb: Vec<u8>,
+            embedded: bool,
+        }
+        struct PageDone {
+            number: u32,
+            width: u32,
+            height: u32,
+            lines: Vec<crate::ocr::OcrLine>,
+        }
+
+        let (job_tx, job_rx) = mpsc::sync_channel::<RenderJob>(1);
+        let (done_tx, done_rx) = mpsc::channel::<(u32, Result<PageDone, OcrError>)>();
+        let mut results = Vec::with_capacity(flagged.len());
+        std::thread::scope(|scope| -> Result<(), OcrError> {
+            scope.spawn(move || {
+                while let Ok(job) = job_rx.recv() {
+                    let outcome = if job.embedded {
+                        crate::ocr::recognize_page_upright(engine, job.width, job.height, &job.rgb)
+                    } else {
+                        crate::ocr::recognize_page_upright_rendered(
+                            engine, job.width, job.height, &job.rgb,
+                        )
+                    };
+                    let outcome = outcome.map(|(width, height, lines)| PageDone {
+                        number: job.number,
+                        width,
+                        height,
+                        lines,
+                    });
+                    if done_tx.send((job.number, outcome)).is_err() {
+                        break;
+                    }
+                }
+            });
+
+            for &number in flagged {
+                let (width, height, rgb, embedded) =
+                    page_pixels(document, config, number, direct, plans.get(&number), false)?;
+                if job_tx.send(RenderJob { number, width, height, rgb, embedded }).is_err() {
+                    return Err(OcrError::Engine("render-ahead OCR worker stopped early".into()));
+                }
+                while let Ok((_, outcome)) = done_rx.try_recv() {
+                    results.push(outcome?);
+                }
+            }
+            drop(job_tx);
+            for _ in 0..flagged.len() {
+                match done_rx.recv() {
+                    Ok((_, outcome)) => results.push(outcome?),
+                    Err(_) => break,
+                }
+            }
+            Ok(())
+        })?;
+        if results.len() != flagged.len() {
+            return Err(OcrError::Engine(format!(
+                "render-ahead OCR returned {} pages for {}",
+                results.len(),
+                flagged.len()
+            )));
+        }
+        results.sort_by_key(|page| page.number);
+        for page in results {
+            store_recognized_page(
+                pages,
+                boxes,
+                page.number,
+                page.width,
+                page.height,
+                page.lines,
+                options.min_confidence,
+            );
+        }
+        return Ok(());
+    }
     for &number in flagged {
         let (width, height, rgb, embedded) =
             page_pixels(document, config, number, direct, plans.get(&number), options.timing)?;
         let page_started = std::time::Instant::now();
-        let (width, height, mut lines) = if embedded {
+        let (width, height, lines) = if embedded {
             crate::ocr::recognize_page_upright(engine, width, height, &rgb)?
         } else {
             crate::ocr::recognize_page_upright_rendered(engine, width, height, &rgb)?
         };
-        lines.retain(|line| line.confidence >= options.min_confidence);
         if options.timing {
             log::info!("OCR timing page {number}: {} ms", millis(page_started.elapsed()));
         }
-        // Recognized pixels and the extractor's native lines now share the
-        // reading frame (both were turned upright), so their scales line up.
-        let native = pages.get(&number).map(|page| page.lines.as_slice()).unwrap_or(&[]);
-        let merged =
-            merge_native_into_ocr(native, lines, (width, height), boxes.get(&number).copied());
-        pages.insert(
-            number,
-            assemble::PageLines {
-                number,
-                width: width as f32,
-                height: height as f32,
-                lines: merged,
-            },
-        );
+        store_recognized_page(pages, boxes, number, width, height, lines, options.min_confidence);
     }
     Ok(())
+}
+
+/// Store one recognized page, retaining confident lines and merging the
+/// extractor's native lines into the same reading frame.
+fn store_recognized_page(
+    pages: &mut BTreeMap<u32, assemble::PageLines>,
+    boxes: &BTreeMap<u32, (f32, f32)>,
+    number: u32,
+    width: u32,
+    height: u32,
+    mut lines: Vec<crate::ocr::OcrLine>,
+    min_confidence: f32,
+) {
+    lines.retain(|line| line.confidence >= min_confidence);
+    let native = pages.get(&number).map(|page| page.lines.as_slice()).unwrap_or(&[]);
+    let merged = merge_native_into_ocr(native, lines, (width, height), boxes.get(&number).copied());
+    pages.insert(
+        number,
+        assemble::PageLines { number, width: width as f32, height: height as f32, lines: merged },
+    );
 }
 
 /// Pixels for one page: the embedded image when it passed classification,

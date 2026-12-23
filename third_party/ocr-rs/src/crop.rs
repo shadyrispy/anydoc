@@ -59,12 +59,7 @@ const MAX_SHORT_LINE_INK_SHARE: f32 = 0.85;
 /// edges; strips with `ch / cw >= 1.5` come back rotated clockwise
 /// (`ch × cw`) so the recognition model reads them horizontally.
 pub fn crop_text_box(source: &RgbImage, pts: &[[f32; 2]; 4]) -> RgbImage {
-    let w1 = (pts[0][0] - pts[1][0]).hypot(pts[0][1] - pts[1][1]);
-    let w2 = (pts[2][0] - pts[3][0]).hypot(pts[2][1] - pts[3][1]);
-    let h1 = (pts[0][0] - pts[3][0]).hypot(pts[0][1] - pts[3][1]);
-    let h2 = (pts[1][0] - pts[2][0]).hypot(pts[1][1] - pts[2][1]);
-    let cw = 1.max(w1.max(w2) as i32);
-    let ch = 1.max(h1.max(h2) as i32);
+    let (cw, ch) = crop_text_box_raw_dimensions(pts);
 
     let mut a = [[0f64; 9]; 8];
     for i in 0..4 {
@@ -174,6 +169,30 @@ pub fn crop_text_box(source: &RgbImage, pts: &[[f32; 2]; 4]) -> RgbImage {
         return rot;
     }
     dst
+}
+
+/// Dimensions of [`crop_text_box`]'s output without sampling any pixels.
+///
+/// Recognition planning only needs a crop's width/height ratio. Computing the
+/// geometry first lets long prose rows skip a full perspective crop when they
+/// are checked for short-line normalization.
+pub(crate) fn crop_text_box_dimensions(pts: &[[f32; 2]; 4]) -> (i32, i32) {
+    let (cw, ch) = crop_text_box_raw_dimensions(pts);
+    if ch as f32 / cw as f32 >= VERTICAL_ROTATE_RATIO {
+        (ch, cw)
+    } else {
+        (cw, ch)
+    }
+}
+
+fn crop_text_box_raw_dimensions(pts: &[[f32; 2]; 4]) -> (i32, i32) {
+    let w1 = (pts[0][0] - pts[1][0]).hypot(pts[0][1] - pts[1][1]);
+    let w2 = (pts[2][0] - pts[3][0]).hypot(pts[2][1] - pts[3][1]);
+    let h1 = (pts[0][0] - pts[3][0]).hypot(pts[0][1] - pts[3][1]);
+    let h2 = (pts[1][0] - pts[2][0]).hypot(pts[1][1] - pts[2][1]);
+    let cw = 1.max(w1.max(w2) as i32);
+    let ch = 1.max(h1.max(h2) as i32);
+    (cw, ch)
 }
 
 /// Normalizes a short-line crop into a line-like canvas, or returns `None` when

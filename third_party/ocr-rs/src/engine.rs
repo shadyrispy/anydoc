@@ -849,46 +849,30 @@ impl OcrEngine {
         let source = image.to_rgb8();
         // The serial recognizer groups rows into width buckets and pads each
         // batch to its widest row, and that padding can change the decoded
-        // text. Record the width every row would see in its serial batch, then
-        // run rows one per forward with the same width. Results match the
-        // serial path exactly while the engines still work in parallel.
-        let pad_widths = if let Some(model) = self.parallel_rec_models.first() {
-            model.recognition_pad_widths(&source, boxes)?
-        } else {
-            vec![0usize; boxes.len()]
-        };
+        // text. Plan those buckets once, then run rows one per forward with
+        // the same width. Results match the serial path exactly while the
+        // engines still work in parallel.
+        let model = self
+            .parallel_rec_models
+            .first()
+            .ok_or_else(|| {
+                OcrError::RecognitionError("parallel recognition engines are not loaded".into())
+            })?;
+        let plan = model.recognition_plan(&source, boxes)?;
         // Balance independent engines by estimated recognition cost instead of
         // round-robin: pages are dense, so `index % engines` can leave one
         // engine with every long row. The original row index travels with each
         // chunk so results are restored to input order below.
         let assignments = partition_rows_lpt(boxes, engines);
-        let chunks: Vec<Vec<(TextBox, usize)>> = assignments
-            .iter()
-            .map(|indices| {
-                indices
-                    .iter()
-                    .map(|&index| (boxes[index].clone(), pad_widths[index]))
-                    .collect()
-            })
-            .collect();
         let outcomes = std::thread::scope(|scope| {
             let mut handles = Vec::with_capacity(engines);
-            for (engine_index, chunk) in chunks.into_iter().enumerate() {
+            for (engine_index, chunk) in assignments.iter().enumerate() {
                 let model = &self.parallel_rec_models[engine_index];
                 let source = &source;
+                let rows = &plan.rows;
                 handles.push((
                     engine_index,
-                    scope.spawn(move || {
-                        let mut results = Vec::with_capacity(chunk.len());
-                        for (text_box, width) in &chunk {
-                            results.extend(model.recognize_regions_rgb_padded(
-                                source,
-                                std::slice::from_ref(text_box),
-                                Some(*width),
-                            )?);
-                        }
-                        Ok(results)
-                    }),
+                    scope.spawn(move || model.recognize_plan_rows(source, boxes, rows, chunk)),
                 ));
             }
             handles

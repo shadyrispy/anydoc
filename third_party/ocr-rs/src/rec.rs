@@ -8,7 +8,8 @@ use rayon::prelude::*;
 use std::{borrow::Cow, path::Path};
 
 use crate::crop::{
-    batch_ratio, crop_pads, crop_text_box, normalize_short_line_crop, pack_crop, REC_MIN_WIDTH,
+    batch_ratio, crop_pads, crop_text_box, crop_text_box_dimensions, normalize_short_line_crop,
+    pack_crop, REC_MIN_WIDTH, SHORT_LINE_MAX_RATIO,
 };
 use crate::error::{OcrError, OcrResult};
 use crate::mnn::{InferenceConfig, InferenceEngine};
@@ -50,6 +51,23 @@ pub(crate) struct RecognitionBatch {
     pub indices: Vec<usize>,
     /// Shared recognition canvas width in pixels.
     pub max_width: usize,
+}
+
+/// One row of a recognition plan: its crop (when planning had to materialize
+/// it) and the canvas width its serial batch uses.
+pub(crate) struct RecognitionRow {
+    /// Normalized crop for short rows. Long rows keep `None` so the worker
+    /// that recognizes them performs the single perspective crop itself.
+    pub crop: Option<RgbImage>,
+    pub narrow: bool,
+    pub ratio: f32,
+    pub max_width: usize,
+}
+
+/// A page's rows and the recognition batches they form.
+pub(crate) struct RecognitionPlan {
+    pub rows: Vec<RecognitionRow>,
+    pub batches: Vec<RecognitionBatch>,
 }
 
 /// Groups rows into recognition forwards. `rows[i]` is the row's width/height
@@ -399,74 +417,7 @@ impl RecModel {
         source: &RgbImage,
         boxes: &[TextBox],
     ) -> OcrResult<Vec<RecognitionResult>> {
-        self.recognize_regions_rgb_padded(source, boxes, None)
-    }
-
-    /// Recognize rows from one shared RGB page.
-    ///
-    /// `fixed_max_width` overrides the padding width normally derived from the
-    /// rows. Row-parallel engines pass the width their serial batch would have
-    /// used, so a one-row forward produces the same tensor as that row inside
-    /// that batch.
-    pub(crate) fn recognize_regions_rgb_padded(
-        &self,
-        source: &RgbImage,
-        boxes: &[TextBox],
-        fixed_max_width: Option<usize>,
-    ) -> OcrResult<Vec<RecognitionResult>> {
-        if boxes.is_empty() {
-            return Ok(Vec::new());
-        }
-        let Some(fixed_max_width) = fixed_max_width else {
-            return self.recognize_regions_rgb_bucketed(source, boxes);
-        };
-
-        let mut results = Vec::with_capacity(boxes.len());
-        let batch_size = self.options.batch_size.max(1);
-
-        let _prof = std::env::var("OCR_RS_PROFILE").is_ok();
-        let _tp = std::time::Instant::now();
-        for chunk in boxes.chunks(batch_size) {
-            let _t0 = std::time::Instant::now();
-            let batch_input = self.preprocess_regions_batch_padded(
-                source,
-                chunk,
-                Some(fixed_max_width),
-            )?;
-            let _pre = _t0.elapsed().as_secs_f64() * 1000.0;
-            let _t1 = std::time::Instant::now();
-            let batch_output = self.engine.run_dynamic(batch_input.view().into_dyn())?;
-            let _run = _t1.elapsed().as_secs_f64() * 1000.0;
-            let _t2 = std::time::Instant::now();
-
-            let shape = batch_output.shape();
-            if shape.len() != 3 {
-                return Err(OcrError::PostprocessError(format!(
-                    "Region batch inference output shape error: {:?}",
-                    shape
-                )));
-            }
-
-            for i in 0..shape[0] {
-                let sample_output = batch_output.index_axis(Axis(0), i).into_dyn();
-                results.push(self.decode_output_view(sample_output)?);
-            }
-            if _prof {
-                eprintln!(
-                    "PROFILE rec batch={:?} pre={:.2} run={:.2} decode={:.2}",
-                    batch_input.shape(), _pre, _run, _t2.elapsed().as_secs_f64() * 1000.0
-                );
-            }
-        }
-        if _prof {
-            eprintln!(
-                "PROFILE rec_total boxes={} batches={} wall={:.2} ms",
-                boxes.len(), boxes.len().div_ceil(batch_size),
-                _tp.elapsed().as_secs_f64() * 1000.0
-            );
-        }
-
-        Ok(results)
+        self.recognize_regions_rgb_bucketed(source, boxes)
     }
 
     /// Serial recognition with width-bucketed batches.
@@ -480,24 +431,20 @@ impl RecModel {
         source: &RgbImage,
         boxes: &[TextBox],
     ) -> OcrResult<Vec<RecognitionResult>> {
-        let batches = self.recognition_batches(source, boxes)?;
-        let batch_count = batches.len();
+        let plan = self.recognition_plan(source, boxes)?;
+        let batch_count = plan.batches.len();
         let mut results: Vec<Option<RecognitionResult>> =
             (0..boxes.len()).map(|_| None).collect();
         let _prof = std::env::var("OCR_RS_PROFILE").is_ok();
         let _tp = std::time::Instant::now();
-        for batch in batches {
-            let batch_boxes: Vec<TextBox> = batch
-                .indices
-                .iter()
-                .map(|&index| boxes[index].clone())
-                .collect();
+        for batch in plan.batches {
+            let mut crops = Vec::with_capacity(batch.indices.len());
+            for &index in &batch.indices {
+                crops.push(self.plan_row_crop(source, &boxes[index], &plan.rows[index])?);
+            }
+            let crops: Vec<&RgbImage> = crops.iter().map(Cow::as_ref).collect();
             let _t0 = std::time::Instant::now();
-            let batch_input = self.preprocess_regions_batch_padded(
-                source,
-                &batch_boxes,
-                Some(batch.max_width),
-            )?;
+            let batch_input = self.pack_crops_batch(&crops, Some(batch.max_width))?;
             let _pre = _t0.elapsed().as_secs_f64() * 1000.0;
             let _t1 = std::time::Instant::now();
             let batch_output = self.engine.run_dynamic(batch_input.view().into_dyn())?;
@@ -587,23 +534,24 @@ impl RecModel {
         Ok((crop, narrow))
     }
 
-    /// Rows the serial recognizer can share one canvas with, and the width that
-    /// canvas uses.
+    /// Crop and bucket a page once.
     ///
-    /// Recognition output depends on the tensor width: a table's `—` cell reads
-    /// correctly alone but becomes empty or `二` when padded to a full-width
-    /// prose row. Rows are therefore grouped by width class (power-of-two of
-    /// the resized width, so a batch never spans more than 2×) instead of being
-    /// chunked in reading order. Short lines normalized by
-    /// [`normalize_short_line_crop`] are extremely width-sensitive, so each one
-    /// runs on its own natural width.
-    pub(crate) fn recognition_batches(
+    /// Long rows are classified from the crop's geometry alone: the short-line
+    /// normalizer cannot change a row whose width/height ratio is already at
+    /// least [`SHORT_LINE_MAX_RATIO`]. Their crop is therefore left to the
+    /// recognition worker, which needs the pixels anyway. Short rows are
+    /// materialized here so the same normalized crop is packed instead of
+    /// being rebuilt by every pass.
+    pub(crate) fn recognition_plan(
         &self,
         source: &RgbImage,
         boxes: &[TextBox],
-    ) -> OcrResult<Vec<RecognitionBatch>> {
+    ) -> OcrResult<RecognitionPlan> {
         if boxes.is_empty() {
-            return Ok(Vec::new());
+            return Ok(RecognitionPlan {
+                rows: Vec::new(),
+                batches: Vec::new(),
+            });
         }
         let target_height = self.options.target_height;
         if target_height == 0 {
@@ -614,30 +562,111 @@ impl RecModel {
         let pad_min_h = crate::crop::REC_PAD_MIN_H;
         let batch_size = self.options.batch_size.max(1);
 
-        let mut rows = Vec::with_capacity(boxes.len());
-        for text_box in boxes {
-            let (crop, narrow) = self.rec_crop(source, text_box)?;
-            rows.push((batch_ratio(&crop, target_height, pad_min_h), narrow));
-        }
+        let mut rows: Vec<RecognitionRow> = boxes
+            .par_iter()
+            .map(|text_box| self.plan_row(source, text_box, target_height, pad_min_h))
+            .collect::<OcrResult<_>>()?;
 
-        Ok(plan_recognition_batches(&rows, target_height, batch_size))
+        let row_shapes: Vec<(f32, bool)> = rows.iter().map(|row| (row.ratio, row.narrow)).collect();
+        let batches = plan_recognition_batches(&row_shapes, target_height, batch_size);
+        for batch in &batches {
+            for &index in &batch.indices {
+                rows[index].max_width = batch.max_width;
+            }
+        }
+        Ok(RecognitionPlan { rows, batches })
     }
 
-    /// Padding width every row would see in its serial [`Self::recognition_batches`]
-    /// batch. Row-parallel engines run one row per forward at this width and
-    /// therefore match the serial path byte for byte.
-    pub(crate) fn recognition_pad_widths(
+    fn plan_row(
+        &self,
+        source: &RgbImage,
+        text_box: &TextBox,
+        target_height: u32,
+        pad_min_h: f32,
+    ) -> OcrResult<RecognitionRow> {
+        let points = source_points_for_text_box(text_box, source.width(), source.height())
+            .ok_or_else(|| {
+                OcrError::PreprocessError(format!(
+                    "Failed to render recognition region: {:?}",
+                    text_box.rect
+                ))
+            })?;
+        let (width, height) = crop_text_box_dimensions(&points);
+        let raw_ratio = width as f32 / height.max(1) as f32;
+        if raw_ratio >= SHORT_LINE_MAX_RATIO {
+            return Ok(RecognitionRow {
+                crop: None,
+                narrow: false,
+                ratio: raw_ratio,
+                max_width: 0,
+            });
+        }
+
+        let crop = crop_text_box(source, &points);
+        let normalized = normalize_short_line_crop(&crop, target_height);
+        let narrow = normalized.is_some();
+        let crop = normalized.unwrap_or(crop);
+        Ok(RecognitionRow {
+            ratio: batch_ratio(&crop, target_height, pad_min_h),
+            crop: Some(crop),
+            narrow,
+            max_width: 0,
+        })
+    }
+
+    fn plan_row_crop<'a>(
+        &self,
+        source: &RgbImage,
+        text_box: &TextBox,
+        row: &'a RecognitionRow,
+    ) -> OcrResult<Cow<'a, RgbImage>> {
+        match &row.crop {
+            Some(crop) => Ok(Cow::Borrowed(crop)),
+            None => Ok(Cow::Owned(self.rec_crop(source, text_box)?.0)),
+        }
+    }
+
+    /// Recognize a subset of planned rows, one forward per row at the width
+    /// its serial batch uses. Used by the row-parallel engines, which borrow
+    /// the shared plan instead of re-cropping every line.
+    pub(crate) fn recognize_plan_rows(
         &self,
         source: &RgbImage,
         boxes: &[TextBox],
-    ) -> OcrResult<Vec<usize>> {
-        let mut widths = vec![1usize; boxes.len()];
-        for batch in self.recognition_batches(source, boxes)? {
-            for &index in &batch.indices {
-                widths[index] = batch.max_width;
+        rows: &[RecognitionRow],
+        indices: &[usize],
+    ) -> OcrResult<Vec<RecognitionResult>> {
+        let mut results = Vec::with_capacity(indices.len());
+        let _prof = std::env::var("OCR_RS_PROFILE").is_ok();
+        for &index in indices {
+            let crop = self.plan_row_crop(source, &boxes[index], &rows[index])?;
+            let _t0 = std::time::Instant::now();
+            let input = self.pack_crops_batch(&[crop.as_ref()], Some(rows[index].max_width))?;
+            let _pre = _t0.elapsed().as_secs_f64() * 1000.0;
+            let _t1 = std::time::Instant::now();
+            let output = self.engine.run_dynamic(input.view().into_dyn())?;
+            let _run = _t1.elapsed().as_secs_f64() * 1000.0;
+            let shape = output.shape();
+            if shape.len() != 3 || shape[0] != 1 {
+                return Err(OcrError::PostprocessError(format!(
+                    "Region batch inference output shape error: {:?}",
+                    shape
+                )));
+            }
+            let _t2 = std::time::Instant::now();
+            let sample_output = output.index_axis(Axis(0), 0).into_dyn();
+            results.push(self.decode_output_view(sample_output)?);
+            if _prof {
+                eprintln!(
+                    "PROFILE rec batch={:?} pre={:.2} run={:.2} decode={:.2}",
+                    input.shape(),
+                    _pre,
+                    _run,
+                    _t2.elapsed().as_secs_f64() * 1000.0
+                );
             }
         }
-        Ok(widths)
+        Ok(results)
     }
 
     fn preprocess_regions_batch(
@@ -663,14 +692,6 @@ impl RecModel {
             )));
         }
 
-        if self.options.target_height == 0 {
-            return Err(OcrError::InvalidParameter(
-                "Recognition target height must be greater than 0".into(),
-            ));
-        }
-
-        let target_height = self.options.target_height;
-
         // Crop every box at native resolution first, exactly like qppocr's
         // pipeline: perspective crop (with the vertical-strip rotation), then
         // resize each crop into the shared batch canvas. Short lines are
@@ -679,7 +700,31 @@ impl RecModel {
         for text_box in boxes {
             crops.push(self.rec_crop(source, text_box)?.0);
         }
+        let crops: Vec<&RgbImage> = crops.iter().collect();
+        self.pack_crops_batch(&crops, fixed_max_width)
+    }
 
+    /// Pack already-cropped rows into one recognition canvas.
+    fn pack_crops_batch(
+        &self,
+        crops: &[&RgbImage],
+        fixed_max_width: Option<usize>,
+    ) -> OcrResult<Array4<f32>> {
+        if self.options.target_height == 0 {
+            return Err(OcrError::InvalidParameter(
+                "Recognition target height must be greater than 0".into(),
+            ));
+        }
+        if crops.is_empty() {
+            return Ok(Array4::<f32>::zeros((
+                0,
+                3,
+                self.options.target_height as usize,
+                0,
+            )));
+        }
+
+        let target_height = self.options.target_height;
         let pad_min_h = crate::crop::REC_PAD_MIN_H;
         let max_width = match fixed_max_width {
             Some(width) => width.max(1),
@@ -693,7 +738,7 @@ impl RecModel {
                     .max(1) as usize
             }
         };
-        let batch_size = boxes.len();
+        let batch_size = crops.len();
         let target_height_usize = target_height as usize;
         let sample_size = 3 * target_height_usize * max_width;
 
@@ -736,11 +781,11 @@ impl RecModel {
         for (i, crop) in crops.iter().enumerate() {
             let sample_offset = i * sample_size;
             pack_crop(
-                crop,
+                *crop,
                 target_height,
                 max_width as u32,
                 &mut data[sample_offset..sample_offset + sample_size],
-                crop_pads(crop, target_height, pad_min_h),
+                crop_pads(*crop, target_height, pad_min_h),
                 &scales,
                 &offsets,
             );
@@ -1054,6 +1099,19 @@ mod tests {
         let crop = crop_text_box(&source, &points);
         // 10x120 vertical strip -> clockwise rotation to 120x10.
         assert_eq!((crop.width(), crop.height()), (120, 10));
+    }
+
+    #[test]
+    fn crop_dimensions_match_sampled_crop() {
+        let source = RgbImage::from_pixel(200, 200, image::Rgb([255, 255, 255]));
+        for points in [
+            [[50.0, 20.0], [150.0, 20.0], [150.0, 40.0], [50.0, 40.0]],
+            [[50.0, 20.0], [60.0, 20.0], [60.0, 140.0], [50.0, 140.0]],
+        ] {
+            let crop = crop_text_box(&source, &points);
+            let (width, height) = crop_text_box_dimensions(&points);
+            assert_eq!((width as u32, height as u32), crop.dimensions());
+        }
     }
 
     #[test]
