@@ -292,7 +292,7 @@ fn build_mnn(options: &OcrOptions, home: &Path) -> Result<Arc<dyn LocalOcr>, Ocr
         Ok(Arc::new(crate::ocr::mnn::MnnOcrEngine::new(
             options.tier,
             &paths,
-            options.threads,
+            options.mnn_threads(),
             options.mnn_engines(),
         )?))
     }

@@ -850,6 +850,36 @@ impl OcrOptions {
             _ => cores.min(8),
         }
     }
+
+    /// Threads per MNN engine. An explicit `--threads`/`ANYDOC_THREADS` wins.
+    /// Several engines run one thread each on two cores or fewer and under
+    /// proot: there the bridge's process-wide lock and syscall interception
+    /// make multi-threaded engines much slower, while one thread per engine
+    /// still runs in parallel and skips the lock. Elsewhere a single engine,
+    /// and the fallback for several engines, uses up to four threads.
+    pub fn mnn_threads(&self) -> usize {
+        let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(1).max(1);
+        mnn_effective_threads(self.threads, self.mnn_engines(), cores, in_proot())
+    }
+}
+
+/// Thread count for each MNN engine. Pure so the policy is testable without
+/// depending on the host's core count.
+pub fn mnn_effective_threads(threads: usize, engines: usize, cores: usize, proot: bool) -> usize {
+    if threads > 0 {
+        return threads;
+    }
+    if engines > 1 && (cores <= 2 || proot) {
+        return 1;
+    }
+    cores.max(1).min(4)
+}
+
+/// True inside Termux `proot-distro` (or another proot launcher), where MNN's
+/// worker threads pay heavy syscall interception costs.
+fn in_proot() -> bool {
+    std::env::vars_os().any(|(key, _)| key.to_string_lossy().starts_with("PROOT_"))
+        || std::env::var_os("container").is_some_and(|value| value == "proot-distro")
 }
 
 /// Local OCR is on unless `ANYDOC_OCR` is `off` or `0`.
@@ -990,6 +1020,22 @@ mod tests {
         assert_eq!(EngineChoice::parse("qppocr"), Some(EngineChoice::Qppocr));
         assert_eq!(EngineChoice::parse("qpp"), Some(EngineChoice::Qppocr));
         assert_eq!(EngineChoice::parse("onnx"), None);
+    }
+
+    #[test]
+    fn mnn_threads_follow_engine_count_unless_explicit() {
+        // Several engines on a normal host keep the existing per-engine threads.
+        assert_eq!(mnn_effective_threads(0, 8, 10, false), 4);
+        // Low-core or proot hosts: one thread each, so inference is truly parallel.
+        assert_eq!(mnn_effective_threads(0, 2, 2, false), 1);
+        assert_eq!(mnn_effective_threads(0, 8, 10, true), 1);
+        // Single engine: up to four threads, never more than the cores.
+        assert_eq!(mnn_effective_threads(0, 1, 1, true), 1);
+        assert_eq!(mnn_effective_threads(0, 1, 2, true), 2);
+        assert_eq!(mnn_effective_threads(0, 1, 10, true), 4);
+        // Explicit user choice is kept verbatim.
+        assert_eq!(mnn_effective_threads(4, 8, 10, true), 4);
+        assert_eq!(mnn_effective_threads(4, 1, 10, false), 4);
     }
 
     #[test]
