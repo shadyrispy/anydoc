@@ -1,0 +1,221 @@
+    Checking bitflags v2.13.1
+    Checking png v0.18.1
+    Checking lopdf v0.45.0
+    Checking image v0.25.10
+    Checking leptonica v0.5.0
+    Checking qppocr v0.5.0
+    Checking pdf-inspector v1.27.2
+    Checking anydoc v0.2.14 (/root/threadfix-src)
+warning: variable `start` is assigned to, but never used
+  --> src/ocr/table.rs:79:29
+   |
+79 |     let (mut best, mut run, mut start) = (0u32, 0u32, 0usize);
+   |                             ^^^^^^^^^
+   |
+   = note: consider using `_start` instead
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `start` is never read
+  --> src/ocr/table.rs:84:17
+   |
+84 |                 start = x;
+   |                 ^^^^^^^^^
+   |
+   = help: maybe it is overwritten before being read?
+   = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `parallel_engines` is never read
+  --> src/ocr/mnn.rs:84:5
+   |
+71 | pub struct MnnOcrEngine {
+   |            ------------ field in this struct
+...
+84 |     parallel_engines: usize,
+   |     ^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: this `if` guard returns a bool literal and is followed by another
+   --> src/layout/flow.rs:897:5
+    |
+897 | /     if ('\u{2460}'..='\u{2473}').contains(&first) {
+898 | |         return true;
+899 | |     }
+900 | |     false
+    | |_________^ help: you can reduce it to: `('\u{2460}'..='\u{2473}').contains(&first)`
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_bool
+    = note: `#[warn(clippy::needless_bool)]` on by default
+
+warning: this function has too many arguments (8/7)
+  --> src/layout/furniture.rs:32:1
+   |
+32 | / pub(crate) fn in_edge_band(
+33 | |     top: f32,
+34 | |     bottom: f32,
+35 | |     text: &str,
+...  |
+40 | |     isolated: bool,
+41 | | ) -> bool {
+   | |_________^
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#too_many_arguments
+   = note: `#[warn(clippy::too_many_arguments)]` on by default
+
+warning: this function has too many arguments (9/7)
+   --> src/ocr/pdf.rs:571:1
+    |
+571 | / fn recognize_scanned_pages(
+572 | |     engine: &dyn LocalOcr,
+573 | |     document: &PdfDocument,
+574 | |     config: &RenderConfig,
+...   |
+580 | |     options: &OcrOptions,
+581 | | ) -> Result<(), OcrError> {
+    | |_________________________^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#too_many_arguments
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/ocr/pdf.rs:1217:71
+     |
+1217 |                 page.get(b"Resources").ok().and_then(|o| resolve_dict(&document, o))
+     |                                                                       ^^^^^^^^^ help: change this to: `document`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+     = note: `#[warn(clippy::needless_borrow)]` on by default
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/ocr/pdf.rs:1219:78
+     |
+1219 |                 current = page.get(b"Parent").ok().and_then(|o| resolve_dict(&document, o));
+     |                                                                              ^^^^^^^^^ help: change this to: `document`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/ocr/pdf.rs:1223:76
+     |
+1223 |                 resources.get(b"ExtGState").ok().and_then(|o| resolve_dict(&document, o))
+     |                                                                            ^^^^^^^^^ help: change this to: `document`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+warning: this expression creates a reference which is immediately dereferenced by the compiler
+    --> src/ocr/pdf.rs:1228:48
+     |
+1228 |                 let Some(state) = resolve_dict(&document, value) else {
+     |                                                ^^^^^^^^^ help: change this to: `document`
+     |
+     = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_borrow
+
+warning: called `.iter().cloned().collect()` on a slice to create a `Vec`
+   --> src/ocr/table.rs:402:18
+    |
+402 |             cells.iter().cloned().collect::<Vec<_>>().join(&crate::ocr::TABLE_CELL_SEP.to_string());
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#iter_cloned_collect
+    = note: `#[warn(clippy::iter_cloned_collect)]` on by default
+help: calling `.to_vec()` is both faster and more readable
+    |
+402 -             cells.iter().cloned().collect::<Vec<_>>().join(&crate::ocr::TABLE_CELL_SEP.to_string());
+402 +             cells.to_vec().join(&crate::ocr::TABLE_CELL_SEP.to_string());
+    |
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> src/ocr/mod.rs:155:6
+    |
+155 | ) -> Result<(u32, u32, Vec<u8>, Vec<OcrLine>, assemble::PageTurn), OcrError> {
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#type_complexity
+    = note: `#[warn(clippy::type_complexity)]` on by default
+
+warning: very complex type used. Consider factoring parts into `type` definitions
+   --> src/ocr/mod.rs:293:6
+    |
+293 | ) -> Result<(u32, u32, Vec<u8>, Vec<OcrLine>, StageTimings, assemble::PageTurn), OcrError> {
+    |      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#type_complexity
+
+warning: the loop variable `x` is used to index `ink_columns`
+   --> src/ocr/mod.rs:448:22
+    |
+448 |             for x in x0..=x1 {
+    |                      ^^^^^^^
+    |
+note: for this index operation
+   --> src/ocr/mod.rs:453:21
+    |
+453 |                     ink_columns[x] = true;
+    |                     ^^^^^^^^^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop
+    = note: `#[warn(clippy::needless_range_loop)]` on by default
+help: consider using an iterator and `.enumerate()`
+    |
+448 -             for x in x0..=x1 {
+448 +             for (x, <item>) in ink_columns.iter_mut().enumerate().take(x1 + 1).skip(x0) {
+    |
+
+warning: the loop variable `x` is used to index `ink_columns`
+   --> src/ocr/mod.rs:459:18
+    |
+459 |         for x in x0..=x1 {
+    |                  ^^^^^^^
+    |
+note: for this index operation
+   --> src/ocr/mod.rs:460:17
+    |
+460 |             if !ink_columns[x] {
+    |                 ^^^^^^^^^^^^^^
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#needless_range_loop
+help: consider using an iterator and `.enumerate()`
+    |
+459 -         for x in x0..=x1 {
+459 +         for (x, <item>) in ink_columns.iter().enumerate().take(x1 + 1).skip(x0) {
+    |
+
+warning: clamp-like pattern without using clamp function
+   --> src/ocr/mod.rs:875:5
+    |
+875 |     cores.max(1).min(4)
+    |     ^^^^^^^^^^^^^^^^^^^ help: replace with clamp: `cores.clamp(1, 4)`
+    |
+    = note: clamp will panic if max < min
+    = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#manual_clamp
+    = note: `#[warn(clippy::manual_clamp)]` on by default
+
+warning: `anydoc` (lib) generated 16 warnings (run `cargo clippy --fix --lib -p anydoc -- ` to apply 6 suggestions)
+warning: value assigned to `width` is never read
+    --> src/bin/serve.rs:993:10
+     |
+ 993 |     let (mut width, mut height) = (request.width, request.height);
+     |          ^^^^^^^^^ this value is reassigned later and never used
+...
+1026 |         width = w;
+     |         --------- `width` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `height` is never read
+    --> src/bin/serve.rs:993:21
+     |
+ 993 |     let (mut width, mut height) = (request.width, request.height);
+     |                     ^^^^^^^^^^ this value is reassigned later and never used
+...
+1027 |         height = h;
+     |         ---------- `height` is overwritten here before the previous value is read
+
+warning: useless use of `format!`
+  --> src/bin/anydoc.rs:91:13
+   |
+91 |         Err(format!("DPI must be between 50 and 1200"))
+   |             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: consider using `.to_string()`: `"DPI must be between 50 and 1200".to_string()`
+   |
+   = help: for further information visit https://rust-lang.github.io/rust-clippy/rust-1.100.0/index.html#useless_format
+   = note: `#[warn(clippy::useless_format)]` on by default
+
+warning: `anydoc` (bin "anydoc") generated 3 warnings (run `cargo clippy --fix --bin "anydoc" -p anydoc -- ` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.84s

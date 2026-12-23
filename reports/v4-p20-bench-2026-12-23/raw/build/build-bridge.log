@@ -1,0 +1,14 @@
+   Compiling imageproc v0.25.1
+   Compiling fast_image_resize v5.5.0
+   Compiling ocr-rs v2.4.1 (/root/v4p20-20261223/src/third_party/ocr-rs)
+   Compiling serde v1.0.230
+warning: ocr-rs@2.4.1: Using MNN headers from MNN_INCLUDE_DIR: /root/bench-mnn/include
+warning: ocr-rs@2.4.1: Using pre-built MNN dynamic library from: /root/anydoc-v4-p20-build/old/lib
+warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /usr/lib/gcc/aarch64-linux-gnu/9/include
+warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /tmp/sysroot223/usr/include/aarch64-linux-gnu
+warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /tmp/sysroot223/usr/include
+warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /usr/local/include
+warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /usr/include/aarch64-linux-gnu
+warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /usr/include
+   Compiling anydoc-mnn-bridge v0.1.0 (/root/v4p20-20261223/src/mnn-bridge)
+    Finished `release` profile [optimized] target(s) in 7.08s

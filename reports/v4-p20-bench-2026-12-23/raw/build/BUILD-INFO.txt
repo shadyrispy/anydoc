@@ -1,0 +1,11 @@
+source_commit=960395a5a34622b355e68f246940f5d55706add9
+branch=feat/mnn-reccopy-0215
+build_id=0.2.15-reccopy-v4-p20
+main_max_glibc=2.18
+bridge_max_glibc=2.18
+bridge_max_glibcxx=3.4.21
+mnn_lib_source=0.2.14-badfcb4-aarch64-glibc223
+mnn_lib_sha256=0466413368764ce65460c60ebb92a5a12da5b931e5d74d773455c4f194bbe32f
+mnn_header_version=3.6.2
+bridge_runpath=$ORIGIN
+features=mnn

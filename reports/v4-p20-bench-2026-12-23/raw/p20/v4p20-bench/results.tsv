@@ -1,0 +1,5 @@
+engine	file	run	kind	wall_s	bb_elapsed	cpu_pct	rss_kb	rc	out_sha256	out_bytes
+mnn	005-multipage.pdf	1	cold	61.977	1m 1.94s	96%	1601424	0	bb4a6ff90c067bbcbeb9847aa30ba5c875302e7eaa089b54a3fda081cb2d6638	5608
+mnn	005-multipage.pdf	2	hot	49.734	0m 49.69s	113%	1640080	0	bb4a6ff90c067bbcbeb9847aa30ba5c875302e7eaa089b54a3fda081cb2d6638	5608
+mnn	005-multipage.pdf	3	hot	61.732	1m 1.70s	94%	1662048	0	bb4a6ff90c067bbcbeb9847aa30ba5c875302e7eaa089b54a3fda081cb2d6638	5608
+mnn	103-nuaa_tupian.pdf	1	cold	396.356	6m 36.32s	109%	2360880	15	NA	NA

@@ -1,0 +1,53 @@
+   Compiling anydoc v0.2.14 (/root/threadfix-src)
+warning: variable `start` is assigned to, but never used
+  --> src/ocr/table.rs:79:29
+   |
+79 |     let (mut best, mut run, mut start) = (0u32, 0u32, 0usize);
+   |                             ^^^^^^^^^
+   |
+   = note: consider using `_start` instead
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `start` is never read
+  --> src/ocr/table.rs:84:17
+   |
+84 |                 start = x;
+   |                 ^^^^^^^^^
+   |
+   = help: maybe it is overwritten before being read?
+   = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: field `parallel_engines` is never read
+  --> src/ocr/mnn.rs:84:5
+   |
+71 | pub struct MnnOcrEngine {
+   |            ------------ field in this struct
+...
+84 |     parallel_engines: usize,
+   |     ^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `anydoc` (lib) generated 3 warnings
+warning: value assigned to `width` is never read
+    --> src/bin/serve.rs:993:10
+     |
+ 993 |     let (mut width, mut height) = (request.width, request.height);
+     |          ^^^^^^^^^ this value is reassigned later and never used
+...
+1026 |         width = w;
+     |         --------- `width` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `height` is never read
+    --> src/bin/serve.rs:993:21
+     |
+ 993 |     let (mut width, mut height) = (request.width, request.height);
+     |                     ^^^^^^^^^^ this value is reassigned later and never used
+...
+1027 |         height = h;
+     |         ---------- `height` is overwritten here before the previous value is read
+
+warning: `anydoc` (bin "anydoc") generated 2 warnings
+    Finished `release` profile [optimized] target(s) in 17.15s

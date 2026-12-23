@@ -1,0 +1,27 @@
+=== host environment (Android shell) ===
+Wed Dec 23 11:33:07 UTC 2026
+EML-AL00
+arm64-v8a
+Linux localhost 4.14.116 #1 SMP PREEMPT Fri Apr 14 19:43:07 CST 2023 aarch64
+ 19:33:07 up 8 days,  5:20,  0 users,  load average: 47.41, 47.98, 48.29
+47.41 47.98 48.29 1/5942 14913
+		total        used        free      shared     buffers
+Mem:             5661        5018         642           4          10
+-/+ buffers/cache:           5008         653
+=== cpu ===
+Hardware	: vendor Kirin970
+Processor	: AArch64 Processor rev 2 (aarch64)
+=== top idle snapshot ===
+Tasks: 3579 total,   1 running, 3578 sleeping,   0 stopped,   0 zombie
+  Mem:      5.5G total,      4.9G used,      632M free,       10M buffers
+ Swap:      2.7G total,      600M used,      2.1G free,      1.3G cached
+800%cpu  27%user   2%nice  88%sys 678%idle   0%iow   3%irq   2%sirq   0%host
+  PID USER         PR  NI VIRT  RES  SHR S[%CPU] %MEM     TIME+ ARGS
+14918 shell        20   0  32M 4.8M 1.7M R 61.0   0.0   0:00.21 top -b -n 1 -m 8
+  651 root         20   0 5.2G  65M  40M S  6.7   1.1  33:59.35 zygote64
+ 1704 system       18  -2  11G 240M 136M S  5.0   4.2 224:17.93 system_server
+13224 root         20   0    0    0    0 I  1.6   0.0   0:00.49 [kworker/u16:2]
+  831 root         RT   0 171M 3.5M 2.8M S  1.6   0.0   0:44.90 aptouch_daemon
+   84 root         20   0    0    0    0 S  1.6   0.0  34:21.97 [khungtaskd]
+14919 shell        20   0  30M 2.2M 1.6M S  0.0   0.0   0:00.02 head -16
+14905 shell        20   0  27M 1.8M 1.3M S  0.0   0.0   0:00.03 sh -c echo "=== host environment (Android shell) ==="; date -u; getprop ro.product.model; getprop ro.product.cpu.abi; uname -a; uptime; cat /proc/loadavg; free -m | head -3; echo "=== cpu ==="; grep -m1 Hardware /proc/cpuinfo; grep -m1 Processor /proc/cpuinfo; echo "=== top idle snapshot ==="; top -b -n 1 -m 8 | head -16

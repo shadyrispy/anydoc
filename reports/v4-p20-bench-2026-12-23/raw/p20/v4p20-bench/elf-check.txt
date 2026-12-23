@@ -1,0 +1,48 @@
+--- /root/engines/engine-0.2.15-reccopy-glibc223/bin/anydoc
+GLIBC=GLIBC_2.18
+GLIBCXX=
+ 0x0000000000000001 (NEEDED)             Shared library: [libdl.so.2]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libpthread.so.0]
+ 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+--- /root/engines/engine-0.2.15-reccopy-glibc223/lib/libanydoc_mnn.so
+GLIBC=GLIBC_2.18
+GLIBCXX=GLIBCXX_3.4.21
+ 0x0000000000000001 (NEEDED)             Shared library: [libMNN.so]
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libpthread.so.0]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libdl.so.2]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [ld-linux-aarch64.so.1]
+ 0x000000000000001d (RUNPATH)            Library runpath: [$ORIGIN]
+--- /root/engines/engine-0.2.15-reccopy-glibc223/lib/libMNN.so
+GLIBC=GLIBC_2.17
+GLIBCXX=GLIBCXX_3.4.21
+ 0x0000000000000001 (NEEDED)             Shared library: [libpthread.so.0]
+ 0x0000000000000001 (NEEDED)             Shared library: [libstdc++.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [ld-linux-aarch64.so.1]
+ 0x000000000000000e (SONAME)             Library soname: [libMNN.so]
+--- /root/engines/engine-0.2.15-reccopy-glibc223/lib/libpdfium.so
+GLIBC=GLIBC_2.17
+GLIBCXX=
+ 0x0000000000000001 (NEEDED)             Shared library: [libpthread.so.0]
+ 0x0000000000000001 (NEEDED)             Shared library: [libm.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [libgcc_s.so.1]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x0000000000000001 (NEEDED)             Shared library: [ld-linux-aarch64.so.1]
+ 0x000000000000000e (SONAME)             Library soname: [libpdfium.so]
+--- bridge ldd
+	libMNN.so => /root/engines/engine-0.2.15-reccopy-glibc223/lib/libMNN.so (0x000000772516a000)
+	libstdc++.so.6 => /usr/lib/aarch64-linux-gnu/libstdc++.so.6 (0x0000007724fbf000)
+	libm.so.6 => /lib/aarch64-linux-gnu/libm.so.6 (0x0000007724f12000)
+	libpthread.so.0 => /lib/aarch64-linux-gnu/libpthread.so.0 (0x0000007724ee6000)
+	libgcc_s.so.1 => /lib/aarch64-linux-gnu/libgcc_s.so.1 (0x0000007724ec4000)
+	libdl.so.2 => /lib/aarch64-linux-gnu/libdl.so.2 (0x0000007724eb1000)
+	libc.so.6 => /lib/aarch64-linux-gnu/libc.so.6 (0x0000007724d6a000)
+	/lib/ld-linux-aarch64.so.1 (0x0000005500000000)

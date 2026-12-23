@@ -1,0 +1,4 @@
+CORPUS tag=old rep=1 total=45.716
+CORPUS tag=new rep=1 total=57.736
+CORPUS tag=old rep=2 total=45.174
+CORPUS tag=new rep=2 total=56.762

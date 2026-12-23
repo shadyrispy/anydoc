@@ -1,0 +1,148 @@
+{
+  "generated_at_utc": "2026-12-23T11:45:00Z",
+  "source": {
+    "branch": "feat/mnn-reccopy-0215",
+    "commit": "960395a5a34622b355e68f246940f5d55706add9",
+    "worktree": "/Users/esc/orca/workspaces/anydoc/anydoc-reccopy"
+  },
+  "build": {
+    "engine_dir": "/root/engines/engine-0.2.15-reccopy-glibc223",
+    "build_id": "0.2.15-reccopy-v4-p20",
+    "main_features": ["mnn"],
+    "main_max_glibc": "2.18",
+    "bridge_max_glibc": "2.18",
+    "bridge_max_glibcxx": "3.4.21",
+    "mnn_header_version": "3.6.2",
+    "mnn_library": "0.2.14-badfcb4-aarch64-glibc223/lib/libMNN.so",
+    "mnn_library_sha256": "0466413368764ce65460c60ebb92a5a12da5b931e5d74d773455c4f194bbe32f",
+    "pdfium_sha256": "707a08db629c8e05a2ef675813b7058a34451cd157dde45cd5bd4ccf69020d0a",
+    "package": "/tmp/anydoc-v4p20-20261223-v2.tar.gz",
+    "package_bytes": 76188141,
+    "package_sha256": "cf9aba3d0ab0a916dfbb8df31ef8d52db8de47c4bd2b7dabc68872ffe69a03ce"
+  },
+  "environment": {
+    "device": "Huawei P20 / EML-AL00",
+    "soc": "Kirin 970 (4xA73 + 4xA53)",
+    "container": "Kylin 4.0.2 SP4, glibc 2.23, aarch64",
+    "runtime": "Termux proot-distro kylin4",
+    "logical_cpus_in_container": 8,
+    "memory_mb": 5661,
+    "available_mb_at_start": 1775,
+    "container_loadavg_at_start": "0.12 0.07 0.02",
+    "android_host_loadavg_snapshot": "47.41 47.98 48.29",
+    "android_host_cpu_idle_snapshot": "678% of 800%",
+    "notes": "Container shows a synthetic low loadavg; Android host loadavg is high from background tasks but CPU was mostly idle at the start. Memory became tight during MNN 103 (about 98 MB free at peak)."
+  },
+  "method": {
+    "command": "anydoc <input> --engine <mnn|qppocr> --ocr-tier tiny --ocr-dpi 300",
+    "env": {
+      "LD_LIBRARY_PATH": "<engine>/lib",
+      "ANYDOC_MODELS": "<engine>/models",
+      "ANYDOC_MNN_LIB": "<engine>/lib/libanydoc_mnn.so",
+      "PDFIUM_LIB_PATH": "<engine>/lib/libpdfium.so"
+    },
+    "cold": "First process run of each case; input plus engine libraries/models were evicted with dd iflag=nocache before timing.",
+    "hot": "Immediately following process runs without eviction.",
+    "timing": "date +%s%N around busybox time -v; peak RSS from Maximum resident set size.",
+    "runs": {
+      "005-multipage.pdf": "cold 1 + hot 2",
+      "103-nuaa_tupian.pdf": "MNN cold 1 + hot 1; qppocr cold 1 + hot 2",
+      "page-text.png": "cold 1 + hot 3"
+    }
+  },
+  "results": {
+    "mnn": {
+      "005-multipage.pdf": {
+        "cold_s": 61.977,
+        "hot_s": [49.734, 61.732],
+        "hot_median_s": 55.733,
+        "peak_rss_kb": 1662048,
+        "sha256": "bb4a6ff90c067bbcbeb9847aa30ba5c875302e7eaa089b54a3fda081cb2d6638"
+      },
+      "103-nuaa_tupian.pdf": {
+        "cold_s": 358.958,
+        "hot_s": [473.881],
+        "hot_median_s": 473.881,
+        "peak_rss_kb": 2441120,
+        "sha256": "62c8a661607cd292e1d0ee78397650482f3b83d84ce40269da93dbc7de912aed"
+      },
+      "page-text.png": {
+        "cold_s": 12.855,
+        "hot_s": [19.031, 28.175, 26.674],
+        "hot_median_s": 26.674,
+        "peak_rss_kb": 625264,
+        "sha256": "9e32e2de0d84538b6ba63cf6065f67f27ff5ff9e9dab9da50bfe53e42de0b3de"
+      }
+    },
+    "qppocr": {
+      "005-multipage.pdf": {
+        "cold_s": 9.498,
+        "hot_s": [8.983, 8.954],
+        "hot_median_s": 8.969,
+        "peak_rss_kb": 1436128,
+        "sha256": "2ef432114df5f43ffac506a784f69bf4bda223b482fd1d9456eda349558d3b39"
+      },
+      "103-nuaa_tupian.pdf": {
+        "cold_s": 98.583,
+        "hot_s": [116.299, 115.473],
+        "hot_median_s": 115.886,
+        "peak_rss_kb": 2095184,
+        "sha256": [
+          "08455c6ee3da30b0345e71335a3bb3eca75b0c601ada0f68a8fc593b352f6b3c",
+          "8bf5b860099e31a192252198b1d3faf8d7630bc4e67d1eac15f877f614fff12f"
+        ]
+      },
+      "page-text.png": {
+        "cold_s": 1.849,
+        "hot_s": [1.847, 1.765, 1.699],
+        "hot_median_s": 1.765,
+        "peak_rss_kb": 392160,
+        "sha256": "5b59caf04e30d60d7ec3b38622e15f0f32109e7e1825d22c4070226cf41022b8"
+      }
+    }
+  },
+  "ratios_mnn_over_qppocr": {
+    "005-multipage.pdf": {"cold": 6.525, "hot_median": 6.214},
+    "103-nuaa_tupian.pdf": {"cold": 3.641, "hot_median": 4.089},
+    "page-text.png": {"cold": 6.952, "hot_median": 15.108}
+  },
+  "output_comparison": {
+    "mnn": "Matches the V10 MNN baselines: 005 bb4a6ff9..., page-text 9e32e2de..., 103 62c8a661... (allowed).",
+    "qppocr": "Matches a current V10 qppocr run exactly for 005 and page-text; 103 is 8bf5b860... on V10 and 08455c6e.../8bf5b860... on V4, both allowed variants.",
+    "qppocr_vs_mnn": "qppocr output hashes differ from MNN by design; qppocr is not expected to produce the MNN hashes.",
+    "old_v4_reference": {
+      "mnn_005_sha256": "21b24bae089e4e7ab7a3633959a56094b9f8996d06cf7518a185a8b7c3d194fa",
+      "mnn_page_text_sha256": "1a231ae572153b1f1c67e6e3489a888fbc5364ce0de73c78191ec4a34fb4e959",
+      "qppocr_005_sha256": "1c896ff36137234c601df49f6da230ceb54747e2797757584cef4da235726693",
+      "qppocr_page_text_sha256": "c8f2718ebfa99e274fe2e6ed338ba28f436a3fd243c6f0594dc960cbbd66683c"
+    }
+  },
+  "diagnostics": {
+    "old_v4_mnn_005": {
+      "wall_s": 96.76,
+      "peak_rss_kb": 1323696,
+      "voluntary_context_switches": 5293342,
+      "sha256": "21b24bae089e4e7ab7a3633959a56094b9f8996d06cf7518a185a8b7c3d194fa"
+    },
+    "new_mnn_005_threads_1": {
+      "wall_s": 15.58,
+      "cpu_percent": 217,
+      "peak_rss_kb": 1621296,
+      "voluntary_context_switches": 20419,
+      "sha256": "bb4a6ff90c067bbcbeb9847aa30ba5c875302e7eaa089b54a3fda081cb2d6638"
+    },
+    "new_mnn_005_default": {
+      "wall_s": [61.977, 49.734, 61.732],
+      "cpu_percent": [96, 113, 94],
+      "voluntary_context_switches": [3128168, 2339714, 3123985]
+    },
+    "interpretation": "Default MNN is CPU-starved under this proot setup. Forcing one thread per runtime cuts 005 from 50-62 s to 15.58 s and cuts voluntary context switches by about two orders of magnitude. This was a diagnostic only; the matrix above keeps default parallel settings."
+  },
+  "limitations": [
+    "This is a single Kirin 970 phone and does not represent FT-2000.",
+    "The MNN second hot run for 103 was stopped after 7m53s per the coordinator's instruction; cold plus one hot run are reported.",
+    "Host thermal state varied; MNN page-text hot runs degraded from 19.0 s to 28.2 s, and the host had only about 98 MB free during the 103 MNN peak.",
+    "Container loadavg is synthetic and misleading; host CPU utilization and process context-switch counts are more useful.",
+    "qppocr runs used the first 960395a build before the feature-only --features mnn rebuild; qppocr code and outputs were unchanged, while all MNN measurements used the final feature-enabled binary."
+  ]
+}

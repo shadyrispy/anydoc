@@ -1,0 +1,29 @@
+CPU Group: [ 0  1  2  3 ], 509000 - 1844000
+CPU Group: [ 4  5  6  7 ], 682000 - 2362000
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0
+anydoc INFO: OCR engine: mnn ocr-rs 2.4.1/tiny/8eng
+anydoc INFO: preprocess: skipped binarization on 594x1252 page (low resolution, midtone 93% of ink)
+anydoc INFO: furniture: stripped 5 line(s) across 1 page(s)
+	Command being timed: "env LD_LIBRARY_PATH=/root/engines/engine-0.2.14-glibc223/lib ANYDOC_MODELS=/root/engines/engine-0.2.14-glibc223/models ANYDOC_MNN_LIB=/root/engines/engine-0.2.14-glibc223/lib/libanydoc_mnn.so PDFIUM_LIB_PATH=/root/engines/engine-0.2.14-glibc223/lib/libpdfium.so /root/engines/engine-0.2.14-glibc223/bin/anydoc /root/page-text.png --output /root/v4p20-bench/old014-page-text.md --engine mnn --ocr-tier tiny --ocr-dpi 300"
+	User time (seconds): 5.90
+	System time (seconds): 7.35
+	Percent of CPU this job got: 72%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0m 18.22s
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 815616
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 86
+	Minor (reclaiming a frame) page faults: 52565
+	Voluntary context switches: 1064031
+	Involuntary context switches: 808
+	Swaps: 0
+	File system inputs: 37928
+	File system outputs: 16
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

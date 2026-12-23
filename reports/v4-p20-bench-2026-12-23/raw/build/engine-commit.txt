@@ -1,0 +1,9 @@
+source_commit=960395a5a34622b355e68f246940f5d55706add9
+build_time_utc=2026-12-23T10:34:20Z
+build_id=0.2.15-reccopy-v4-p20
+target=aarch64-unknown-linux-gnu
+max_glibc=2.18
+rustc=rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo=cargo 1.100.1 (3acc79c0c 2026-11-05)
+glibc_sysroot=2.23-0ubuntu11.3
+pdfium_sha256=707a08db629c8e05a2ef675813b7058a34451cd157dde45cd5bd4ccf69020d0a

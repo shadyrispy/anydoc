@@ -1,0 +1,5 @@
+utc	case	loadavg	uptime
+2026-12-23T10:57:47Z	mnn/005-multipage.pdf-run1	0.12 0.07 0.02 2/165 765	 10:57:48 up 2 min,  1 user,  load average: 0.12, 0.07, 0.02
+2026-12-23T10:58:50Z	mnn/005-multipage.pdf-run2	0.12 0.07 0.02 2/165 765	 10:58:50 up 2 min,  1 user,  load average: 0.12, 0.07, 0.02
+2026-12-23T10:59:40Z	mnn/005-multipage.pdf-run3	0.12 0.07 0.02 2/165 765	 10:59:40 up 2 min,  1 user,  load average: 0.12, 0.07, 0.02
+2026-12-23T11:01:37Z	mnn/103-nuaa_tupian.pdf-run1	0.12 0.07 0.02 2/165 765	 11:01:37 up 2 min,  1 user,  load average: 0.12, 0.07, 0.02

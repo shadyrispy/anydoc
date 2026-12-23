@@ -1,0 +1,182 @@
+==> 下载 libc6_2.23-0ubuntu11.3_arm64.deb
+==> 下载 libc6-dev_2.23-0ubuntu11.3_arm64.deb
+==> 展开 libc6_2.23-0ubuntu11.3_arm64.deb
+==> 展开 libc6-dev_2.23-0ubuntu11.3_arm64.deb
+==> 构建 anydoc（commit 960395a5a34622b355e68f246940f5d55706add9, build id 0.2.15-reccopy-v4-p20）
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.24
+   Compiling cfg-if v1.0.4
+   Compiling memchr v2.8.3
+   Compiling typenum v1.20.1
+   Compiling crc32fast v1.5.0
+   Compiling simd-adler32 v0.3.10
+   Compiling libc v0.2.189
+   Compiling adler2 v2.0.1
+   Compiling zlib-rs v0.6.6
+   Compiling miniz_oxide v0.8.9
+   Compiling autocfg v1.5.1
+   Compiling rand_core v0.10.1
+   Compiling crossbeam-utils v0.8.22
+   Compiling getrandom v0.4.3
+   Compiling log v0.4.33
+   Compiling crossbeam-epoch v0.9.20
+   Compiling num-traits v0.2.19
+   Compiling serde_core v1.0.229
+   Compiling hybrid-array v0.4.14
+   Compiling rustversion v1.0.23
+   Compiling bitflags v2.13.1
+   Compiling thiserror v2.0.21
+   Compiling utf8parse v0.2.2
+   Compiling crossbeam-deque v0.8.7
+   Compiling syn v3.0.3
+   Compiling crypto-common v0.2.2
+   Compiling block-padding v0.4.2
+   Compiling block-buffer v0.12.1
+   Compiling inout v0.2.6
+   Compiling anstyle-parse v1.0.0
+   Compiling aho-corasick v1.1.5
+   Compiling colorchoice v1.0.5
+   Compiling rayon-core v1.13.0
+   Compiling is_terminal_polyfill v1.70.2
+   Compiling const-oid v0.10.2
+   Compiling anstyle v1.0.14
+   Compiling tinyvec_macros v0.1.1
+   Compiling equivalent v1.0.2
+   Compiling regex-syntax v0.8.11
+   Compiling cipher v0.5.2
+   Compiling anstyle-query v1.1.5
+   Compiling hashbrown v0.17.1
+   Compiling anstream v1.0.0
+   Compiling digest v0.11.3
+   Compiling constant_time_eq v0.6.1
+   Compiling tinyvec v1.12.0
+   Compiling flate2 v1.1.9
+   Compiling indexmap v2.14.0
+   Compiling cpufeatures v0.3.0
+   Compiling syn v2.0.119
+   Compiling chacha20 v0.10.1
+   Compiling fdeflate v0.3.7
+   Compiling serde v1.0.229
+   Compiling alloc-no-stdlib v2.0.4
+   Compiling itoa v1.0.18
+   Compiling alloc-stdlib v0.2.4
+   Compiling png v0.18.1
+   Compiling rand v0.10.2
+   Compiling unicode-normalization v0.1.25
+   Compiling pxfm v0.1.30
+   Compiling regex-automata v0.4.16
+   Compiling jiff-core v0.1.0
+   Compiling thiserror-impl v2.0.21
+   Compiling serde_derive v1.0.229
+   Compiling unicode-bidi v0.3.18
+   Compiling unicode-properties v0.1.4
+   Compiling bumpalo v3.20.3
+   Compiling zune-core v0.5.3
+   Compiling cpubits v0.1.1
+   Compiling iana-time-zone v0.1.65
+   Compiling either v1.17.0
+   Compiling zmij v1.0.23
+   Compiling rayon v1.12.0
+   Compiling chrono v0.4.45
+   Compiling aes v0.9.4
+   Compiling regex v1.13.1
+   Compiling zune-jpeg v0.5.15
+   Compiling zeroize_derive v1.5.0
+   Compiling env_filter v2.0.0
+   Compiling zeroize v1.9.1
+   Compiling moxcms v0.8.1
+   Compiling zopfli v0.8.3
+   Compiling stringprep v0.1.5
+   Compiling jiff v0.2.35
+   Compiling brotli-decompressor v5.0.3
+   Compiling sha2 v0.11.0
+   Compiling md-5 v0.11.0
+   Compiling cbc v0.2.1
+   Compiling ecb v0.2.1
+   Compiling include_dir_macros v0.7.4
+   Compiling nom v8.0.0
+   Compiling encoding_rs v0.8.35
+   Compiling weezl v0.2.1
+   Compiling serde_json v1.0.154
+   Compiling byteorder-lite v0.1.0
+   Compiling bytemuck v1.25.2
+   Compiling rangemap v1.7.1
+   Compiling clap_lex v1.1.2
+   Compiling strsim v0.11.1
+   Compiling typed-path v0.13.0
+   Compiling qppocr-kernels v0.5.0
+   Compiling heck v0.5.0
+   Compiling clap_derive v4.6.7
+   Compiling lopdf v0.45.0
+   Compiling zip v9.9.0
+   Compiling qppocr-core v0.5.0
+   Compiling image v0.25.10
+   Compiling clap_builder v4.6.7
+   Compiling env_logger v0.11.11
+   Compiling include_dir v0.7.4
+   Compiling quick-xml v0.41.0
+   Compiling csv-core v0.1.13
+   Compiling libloading v0.8.9
+   Compiling web-time v1.1.0
+   Compiling fnv v1.0.7
+   Compiling once_cell v1.21.4
+   Compiling uuid v1.24.0
+   Compiling ryu v1.0.23
+   Compiling ttf-parser v0.25.1
+   Compiling cfb v0.14.0
+   Compiling csv v1.4.0
+   Compiling ofdsdk v0.3.0
+   Compiling clap v4.6.7
+   Compiling firecrawl-pdfium v0.1.0
+   Compiling qppocr v0.5.0
+   Compiling leptonica v0.5.0
+   Compiling pdf-inspector v1.27.2
+   Compiling anydoc v0.2.14 (/root/v4p20-20261223/src)
+warning: variable `start` is assigned to, but never used
+  --> src/ocr/table.rs:79:29
+   |
+79 |     let (mut best, mut run, mut start) = (0u32, 0u32, 0usize);
+   |                             ^^^^^^^^^
+   |
+   = note: consider using `_start` instead
+   = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `start` is never read
+  --> src/ocr/table.rs:84:17
+   |
+84 |                 start = x;
+   |                 ^^^^^^^^^
+   |
+   = help: maybe it is overwritten before being read?
+   = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: `anydoc` (lib) generated 2 warnings
+warning: value assigned to `width` is never read
+    --> src/bin/serve.rs:993:10
+     |
+ 993 |     let (mut width, mut height) = (request.width, request.height);
+     |          ^^^^^^^^^ this value is reassigned later and never used
+...
+1026 |         width = w;
+     |         --------- `width` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `height` is never read
+    --> src/bin/serve.rs:993:21
+     |
+ 993 |     let (mut width, mut height) = (request.width, request.height);
+     |                     ^^^^^^^^^^ this value is reassigned later and never used
+...
+1027 |         height = h;
+     |         ---------- `height` is overwritten here before the previous value is read
+
+warning: `anydoc` (bin "anydoc") generated 2 warnings
+    Finished `release` profile [optimized] target(s) in 48.79s
+==> 最高 GLIBC 符号版本: 2.18
+==> 完成
+  二进制: /root/engines/engine-0.2.15-reccopy-glibc223/bin/anydoc
+  pdfium: /root/engines/engine-0.2.15-reccopy-glibc223/lib/libpdfium.so
+  元数据: /root/engines/engine-0.2.15-reccopy-glibc223/engine-commit.txt
+  自检:   max GLIBC = 2.18

@@ -1,0 +1,21 @@
+engine	file	run	kind	wall_s	bb_elapsed	cpu_pct	rss_kb	rc	out_sha256	out_bytes
+mnn	005-multipage.pdf	1	cold	0.387	0m 0.35s	76%	23472	1	NA	NA
+mnn	005-multipage.pdf	2	hot	0.304	0m 0.27s	83%	24496	1	NA	NA
+mnn	005-multipage.pdf	3	hot	0.384	0m 0.35s	76%	24496	1	NA	NA
+mnn	103-nuaa_tupian.pdf	1	cold	0.460	0m 0.43s	93%	47888	1	NA	NA
+mnn	103-nuaa_tupian.pdf	2	hot	0.455	0m 0.41s	89%	46832	1	NA	NA
+mnn	103-nuaa_tupian.pdf	3	hot	0.479	0m 0.44s	100%	47104	1	NA	NA
+mnn	page-text.png	1	cold	0.143	0m 0.09s	38%	8352	1	NA	NA
+mnn	page-text.png	2	hot	0.077	0m 0.04s	39%	8352	1	NA	NA
+mnn	page-text.png	3	hot	0.078	0m 0.04s	39%	8352	1	NA	NA
+mnn	page-text.png	4	hot	0.071	0m 0.04s	39%	8352	1	NA	NA
+qppocr	005-multipage.pdf	1	cold	9.498	0m 9.45s	492%	1379168	0	2ef432114df5f43ffac506a784f69bf4bda223b482fd1d9456eda349558d3b39	5678
+qppocr	005-multipage.pdf	2	hot	8.983	0m 8.94s	500%	1436128	0	2ef432114df5f43ffac506a784f69bf4bda223b482fd1d9456eda349558d3b39	5678
+qppocr	005-multipage.pdf	3	hot	8.954	0m 8.92s	500%	1417744	0	2ef432114df5f43ffac506a784f69bf4bda223b482fd1d9456eda349558d3b39	5678
+qppocr	103-nuaa_tupian.pdf	1	cold	98.583	1m 38.54s	593%	2033024	0	08455c6ee3da30b0345e71335a3bb3eca75b0c601ada0f68a8fc593b352f6b3c	83780
+qppocr	103-nuaa_tupian.pdf	2	hot	116.299	1m 56.25s	605%	2095184	0	08455c6ee3da30b0345e71335a3bb3eca75b0c601ada0f68a8fc593b352f6b3c	83780
+qppocr	103-nuaa_tupian.pdf	3	hot	115.473	1m 55.44s	608%	2078928	0	8bf5b860099e31a192252198b1d3faf8d7630bc4e67d1eac15f877f614fff12f	83778
+qppocr	page-text.png	1	cold	1.849	0m 1.80s	481%	375824	0	5b59caf04e30d60d7ec3b38622e15f0f32109e7e1825d22c4070226cf41022b8	801
+qppocr	page-text.png	2	hot	1.847	0m 1.82s	474%	383728	0	5b59caf04e30d60d7ec3b38622e15f0f32109e7e1825d22c4070226cf41022b8	801
+qppocr	page-text.png	3	hot	1.765	0m 1.72s	489%	392160	0	5b59caf04e30d60d7ec3b38622e15f0f32109e7e1825d22c4070226cf41022b8	801
+qppocr	page-text.png	4	hot	1.699	0m 1.65s	511%	374848	0	5b59caf04e30d60d7ec3b38622e15f0f32109e7e1825d22c4070226cf41022b8	801

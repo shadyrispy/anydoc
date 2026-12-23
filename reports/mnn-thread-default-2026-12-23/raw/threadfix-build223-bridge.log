@@ -1,0 +1,9 @@
+warning: ocr-rs@2.4.1: Using MNN headers from MNN_INCLUDE_DIR: /root/bench-mnn/include
+warning: ocr-rs@2.4.1: Using pre-built MNN dynamic library from: /root/anydoc-v4-p20-build/old/lib
+warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /usr/lib/gcc/aarch64-linux-gnu/9/include
+warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /tmp/sysroot223/usr/include/aarch64-linux-gnu
+warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /tmp/sysroot223/usr/include
+warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /usr/local/include
+warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /usr/include/aarch64-linux-gnu
+warning: ocr-rs@2.4.1: Adding Linux system include for bindgen: /usr/include
+    Finished `release` profile [optimized] target(s) in 0.14s

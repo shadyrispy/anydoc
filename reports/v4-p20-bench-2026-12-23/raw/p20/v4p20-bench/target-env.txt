@@ -1,0 +1,31 @@
+Wed Dec 23 10:52:15 UTC 2026
+Linux localhost 6.17.0-PRoot-Distro #1 SMP PREEMPT_DYNAMIC Fri, 10 Oct 2025 00:00:00 +0000 aarch64 aarch64 aarch64 GNU/Linux
+NAME="Kylin"
+VERSION="4.0.2 (juniper)"
+ID=kylin
+ID_LIKE=debian
+PRETTY_NAME="Kylin 4.0.2"
+VERSION_ID="4.0.2"
+HOME_URL="http://www.kylinos.cn/"
+SUPPORT_URL="http://www.kylinos.cn/service.aspx"
+BUG_REPORT_URL="http://www.kylinos.cn/"
+UBUNTU_CODENAME=juniper
+ldd (Ubuntu GLIBC 2.23-0kord11k20.5) 2.23
+8
+Hardware	: vendor Kirin970
+Processor	: AArch64 Processor rev 4 (aarch64)
+Architecture:          aarch64
+Byte Order:            Little Endian
+CPU(s):                8
+On-line CPU(s) list:   0-7
+Thread(s) per core:    1
+Core(s) per socket:    4
+Socket(s):             2
+CPU max MHz:           1844.0000
+CPU min MHz:           509.0000
+              total        used        free      shared  buff/cache   available
+Mem:           5661        3398         556           4        1705        1775
+Swap:          2799         514        2285
+ 18:52:15 up 2 min,  1 user,  load average: 0.12, 0.07, 0.02
+0.12 0.07 0.02 2/165 765
+container lock: present
