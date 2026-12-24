@@ -1,0 +1,11 @@
+source_commit=a7a7a0d
+build_time_utc=2026-12-24T04:49:10Z
+build_id=0.2.15-zd-integrated-v4
+target=aarch64-unknown-linux-gnu
+max_glibc=2.18
+max_glibc_bridge=2.18
+rustc=rustc 1.100.1 (20ddd0171 2026-11-25)
+cargo=cargo 1.100.1 (3acc79c0c 2026-11-05)
+glibc_sysroot=2.23-0ubuntu11.3
+features=mnn
+bridge=engine-baseline-v4
