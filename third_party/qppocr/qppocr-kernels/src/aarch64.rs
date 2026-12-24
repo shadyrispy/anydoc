@@ -905,22 +905,12 @@ pub unsafe fn depthwise_plane_padded_neon(
     sh: usize,
     sw: usize,
     bias: f32,
+    dw_mode: u8,
 ) {
     let vbias = vdupq_n_f32(bias);
     let vec_ok = (sw == 1 || sw == 2) && ow >= 4;
     // ZD DET_DW2（默认关）：每发 8/16 列、多个独立累加链，隐藏 FMA 延迟。
     // 每个输出元素的 tap 顺序与 4 列内核完全相同，逐位一致。
-    let dw_mode = std::env::var("ANYDOC_ZD_DET_DW2")
-        .ok()
-        .map(|v| {
-            let v = v.trim().to_ascii_lowercase();
-            match v.as_str() {
-                "" | "0" | "off" | "false" | "no" => 0,
-                "8" => 1,
-                _ => 2,
-            }
-        })
-        .unwrap_or(0);
     let dual = ow >= 8 && dw_mode >= 1;
     let quad = ow >= 16 && dw_mode >= 2;
     for oy in 0..oh {

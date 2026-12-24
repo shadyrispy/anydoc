@@ -1003,6 +1003,7 @@ pub unsafe fn depthwise_plane_padded_avx2(
     sh: usize,
     sw: usize,
     bias: f32,
+    _dw_mode: u8,
 ) {
     let vbias = _mm256_set1_ps(bias);
     let vec_ok = (sw == 1 || sw == 2) && ow >= 8;

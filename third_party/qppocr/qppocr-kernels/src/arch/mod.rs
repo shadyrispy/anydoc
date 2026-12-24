@@ -219,16 +219,19 @@ pub unsafe fn depthwise_plane_padded(
     sh: usize,
     sw: usize,
     bias: f32,
+    dw_mode: u8,
 ) {
     #[cfg(target_arch = "x86_64")]
     if avx2() {
-        crate::x86::depthwise_plane_padded_avx2(yc, xp, wc, oh, ow, pwidth, kh, kw, sh, sw, bias);
+        crate::x86::depthwise_plane_padded_avx2(
+            yc, xp, wc, oh, ow, pwidth, kh, kw, sh, sw, bias, dw_mode,
+        );
         return;
     }
     #[cfg(target_arch = "aarch64")]
     if neon() {
         crate::aarch64::depthwise_plane_padded_neon(
-            yc, xp, wc, oh, ow, pwidth, kh, kw, sh, sw, bias,
+            yc, xp, wc, oh, ow, pwidth, kh, kw, sh, sw, bias, dw_mode,
         );
         return;
     }

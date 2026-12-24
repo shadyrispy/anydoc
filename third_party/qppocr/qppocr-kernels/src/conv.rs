@@ -18,6 +18,22 @@ use crate::buf::F32Buf;
 use crate::gemm::sgemm;
 use crate::gemm::sgemm_bptrs_serial;
 use crate::gemm::{im2col, sgemm_serial_res};
+
+/// `ANYDOC_ZD_DET_DW2`：depthwise NEON 列宽实验开关（默认关）。
+///
+/// `1`（或 true/on/yes 等）→ 16 列内核；`8` → 8 列；未设 / `0` → 原 4 列。
+/// 每个 conv 节点读一次，不放进逐通道平面循环。
+fn depthwise_dw_mode() -> u8 {
+    let Ok(raw) = std::env::var("ANYDOC_ZD_DET_DW2") else {
+        return 0;
+    };
+    let v = raw.trim().to_ascii_lowercase();
+    match v.as_str() {
+        "" | "0" | "off" | "false" | "no" => 0,
+        "8" => 1,
+        _ => 2,
+    }
+}
 use crate::par;
 
 thread_local! {
@@ -468,6 +484,7 @@ pub fn conv2d_res_into(
         let pheight = p.ph + h + p.peh;
         // 行距要够向量读：sw=2 时一发读 16 宽，最右一发在 ox=ow-8。
         let pwidth = (p.pw + wdim + p.pew).max(ow * p.sw + kw + 8);
+        let dw_mode = depthwise_dw_mode();
         let chan_body = |ub: usize, ue: usize| {
             let mut pad = F32Buf::new();
             for u in ub..ue {
@@ -493,6 +510,7 @@ pub fn conv2d_res_into(
                         p.sh,
                         p.sw,
                         bv,
+                        dw_mode,
                     )
                 };
             }
