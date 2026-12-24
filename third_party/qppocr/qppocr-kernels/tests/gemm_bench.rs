@@ -47,6 +47,58 @@ fn gemm_hot_shapes() {
     bench("det 256->64", 2280, 64, 256, 10);
 }
 
+/// rec tiny（v6 tiny，单行 48×660，W=48/96/160 三档特征图）实测形状：
+///   1×1 命中 M=out C，N=H·W 空间位，K=in C；输出头 M=T=82，N=6906，K=80。
+/// 用来判断 rec 1×1 距平台峰值的余量（QPPOCR_PROF 的 per-op 时间对照）。
+#[test]
+#[ignore]
+fn rec_tiny_shapes() {
+    bench("rec tiny 160->320", 320, 495, 160, 40);
+    bench("rec tiny 320->160", 160, 495, 320, 40);
+    bench("rec tiny 96->192", 192, 990, 96, 40);
+    bench("rec tiny 192->96", 96, 990, 192, 40);
+    bench("rec tiny 48->96", 96, 1980, 48, 40);
+    bench("rec tiny 96->48", 48, 1980, 96, 40);
+    bench("rec tiny head", 82, 6906, 80, 40);
+}
+
+/// rec tiny 输出头 fused softmax+argmax 的后半段（82 行 × 6906）。
+///
+/// `ANYDOC_ZD_R4=0/1` 各跑一次比较时延；打印 `pairs` 位型校验和，
+/// 两次必须相同（lib 内 `zd_r4_argmax_matches_scalar_scan` 已逐位对拍）。
+#[test]
+#[ignore]
+fn rec_head_softmax_r4() {
+    use qppocr_kernels::activation::softmax_bias_argmax_pairs;
+    let rows = 82usize;
+    let inner = 6906usize;
+    let mut seed = 0x9e37_79b9u32;
+    let mut rnd = || {
+        seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        (seed >> 8) as f32 / (1u32 << 24) as f32
+    };
+    let logits: Vec<f32> = (0..rows * inner).map(|_| rnd() * 8.0 - 4.0).collect();
+    let bias: Vec<f32> = (0..inner).map(|_| rnd() * 0.2 - 0.1).collect();
+    let mut pairs = vec![0f32; rows * 2];
+    let mut best = f64::INFINITY;
+    for _ in 0..7 {
+        let mut lg = logits.clone();
+        let t = std::time::Instant::now();
+        softmax_bias_argmax_pairs(&mut lg, &bias, inner, &mut pairs);
+        best = best.min(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    for v in &pairs {
+        hash ^= v.to_bits() as u64;
+        hash = hash.wrapping_mul(0x100_0000_01b3);
+    }
+    println!(
+        "rec head softmax 82x6906: R4={} {:.3} ms  pairs_hash={hash:016x}",
+        if qppocr_kernels::par::zd_r4_on() { 1 } else { 0 },
+        best
+    );
+}
+
 /// rec 1x1 热点的两种形态对决（2026-11-04，预打包立项判决）：
 ///   A 现行：C[M=1536, N=30] = W[1536,768] × X[768,30] —— np=1 窄面板
 ///   B 转置：C[R=510, N=1536] = Xᵀ[510,768] × Wᵀ[768,1536] —— np=48 宽面板
