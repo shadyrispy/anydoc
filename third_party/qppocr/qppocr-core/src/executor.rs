@@ -1578,6 +1578,79 @@ impl Session {
                             },
                         );
                     }
+                    "FusedClassifier" => {
+                        let a = get!(&arena, &n.inputs[0]).ok_or_else(|| {
+                            Error::Graph(format!("{op}: missing input {}", n.inputs[0]))
+                        })?;
+                        let w = get!(&arena, &n.inputs[1]).ok_or_else(|| {
+                            Error::Graph(format!("{op}: missing input {}", n.inputs[1]))
+                        })?;
+                        let bias = get!(&arena, &n.inputs[2]).ok_or_else(|| {
+                            Error::Graph(format!("{op}: missing input {}", n.inputs[2]))
+                        })?;
+                        if a.shape.len() != 3 || w.shape.len() != 2 {
+                            return Err(Error::Graph(format!(
+                                "FusedClassifier: A 必须 rank3、W 必须 rank2（{} / {}）",
+                                a.rank(),
+                                w.rank()
+                            )));
+                        }
+                        let c = w.shape[1] as usize;
+                        if c == 0 || a.shape[2] != w.shape[0] {
+                            return Err(Error::Graph(format!(
+                                "FusedClassifier: K 不匹配（A {:?} × W {:?}）",
+                                a.shape,
+                                w.shape
+                            )));
+                        }
+                        let bn = bias.numel() as usize;
+                        if bias.f32.len() != bn {
+                            return Err(Error::Graph(format!(
+                                "FusedClassifier: bias 元数 {} 与数据长度 {} 不一致",
+                                bn,
+                                bias.f32.len()
+                            )));
+                        }
+                        if bn != 1 && bn != c {
+                            return Err(Error::Graph(format!(
+                                "FusedClassifier: bias 长度 {} 不是 1 或 C={}",
+                                bn,
+                                c
+                            )));
+                        }
+                        // 与旧 MatMul 节点完全相同的 GEMM（含分块/并行策略），
+                        // 保证 logits 逐位一致；bias 与 softmax 在 row 上融合。
+                        let mut logits = F32Buf::new();
+                        let mut shape = qppocr_kernels::shape::matmul(
+                            &a.f32, &a.shape, &w.f32, &w.shape, &mut logits,
+                        );
+                        if shape.last().map(|&d| d as usize) != Some(c) {
+                            return Err(Error::Graph(format!(
+                                "FusedClassifier: matmul 输出 {:?} 末维不是 C={}",
+                                shape,
+                                c
+                            )));
+                        }
+                        let rows = logits.len() / c;
+                        let mut pairs = F32Buf::with_zeroed(rows * 2);
+                        qppocr_kernels::activation::softmax_bias_argmax_pairs(
+                            logits.as_mut_slice(),
+                            &bias.f32,
+                            c,
+                            pairs.as_mut_slice(),
+                        );
+                        *shape.last_mut().unwrap() = 2;
+                        arena.insert(
+                            n.outputs[0].clone(),
+                            Tensor {
+                                name: n.outputs[0].clone(),
+                                shape,
+                                dtype: DType::F32,
+                                f32: pairs,
+                                i64: Vec::new(),
+                            },
+                        );
+                    }
                     "Shape" => {
                         let x = get!(&arena, &n.inputs[0]).ok_or_else(|| {
                             Error::Graph(format!("{op}: missing input {}", n.inputs[0]))
@@ -2294,6 +2367,120 @@ mod tests {
                         };
                         assert_eq!(got, want, "nb={nb} b={b} c={c} i={i}");
                     }
+                }
+            }
+        }
+    }
+
+    fn rec_head_graph(
+        k: usize,
+        c: usize,
+        bias_shape: Vec<i64>,
+    ) -> (Graph, HashMap<String, Tensor>) {
+        let mk_t = |name: &str, shape: Vec<i64>, v: &[f32]| Tensor {
+            name: name.into(),
+            shape,
+            dtype: DType::F32,
+            f32: F32Buf::from_vec(v),
+            i64: Vec::new(),
+        };
+        let mut w = vec![0f32; k * c];
+        for (i, e) in w.iter_mut().enumerate() {
+            *e = (((i * 37) % 101) as f32 - 50.0) * 0.013;
+        }
+        let bn = bias_shape.iter().product::<i64>().max(1) as usize;
+        let mut b = vec![0f32; bn];
+        for (i, e) in b.iter_mut().enumerate() {
+            *e = (((i * 17) % 29) as f32 - 14.0) * 0.031;
+        }
+        let mut init = HashMap::new();
+        let wsh = vec![k as i64, c as i64];
+        init.insert("w".into(), mk_t("w", wsh, &w));
+        init.insert("b".into(), mk_t("b", bias_shape, &b));
+
+        let node = |op: &str, name: &str, inputs: Vec<&str>, outputs: Vec<&str>, attrs| Node {
+            op_type: op.into(),
+            name: name.into(),
+            inputs: inputs.into_iter().map(str::to_string).collect(),
+            outputs: outputs.into_iter().map(str::to_string).collect(),
+            attrs,
+        };
+        let mut axis = Attribute::default();
+        axis.name = "axis".into();
+        axis.i = 2;
+        axis.has_i = true;
+        let g = Graph {
+            nodes: vec![
+                node("MatMul", "mm", vec!["x", "w"], vec!["mm_out"], Vec::new()),
+                node("Add", "add", vec!["mm_out", "b"], vec!["add_out"], Vec::new()),
+                node("Softmax", "sm", vec!["add_out"], vec!["y"], vec![axis]),
+            ],
+            inputs: vec!["x".into()],
+            outputs: vec!["y".into()],
+            ..Default::default()
+        };
+        (g, init)
+    }
+
+    #[test]
+    fn fused_classifier_matches_softmax_bits() {
+        for (k, c, bshape) in [
+            (16usize, 97usize, vec![97i64]),
+            (80, 6906, vec![1, 1, 6906]),
+            (7, 13, vec![1]),
+        ] {
+            for t in [1usize, 5] {
+                let (g, init) = rec_head_graph(k, c, bshape.clone());
+                let mut gf = g.clone();
+                assert_eq!(
+                    crate::graph::optimize::fuse_rec_classifier(&mut gf, &init),
+                    1,
+                    "fusion k={k} c={c}"
+                );
+                assert!(gf.fused_rec_head);
+                let mut xv = vec![0f32; t * k];
+                for (i, e) in xv.iter_mut().enumerate() {
+                    *e = (((i * 53) % 211) as f32 - 105.0) * 0.07;
+                }
+                if t > 1 {
+                    xv[k] = f32::INFINITY;
+                }
+                let mk_x = || Tensor {
+                    name: "x".into(),
+                    shape: vec![1, t as i64, k as i64],
+                    dtype: DType::F32,
+                    f32: F32Buf::from_vec(&xv),
+                    i64: Vec::new(),
+                };
+                let old = Session::from_parts(g, init.clone())
+                    .run(vec![("x".into(), mk_x())])
+                    .unwrap();
+                let new = Session::from_parts(gf, init)
+                    .run(vec![("x".into(), mk_x())])
+                    .unwrap();
+                assert_eq!(new[0].shape, vec![1, t as i64, 2]);
+                let oldv = old[0].f32.as_slice();
+                let newv = new[0].f32.as_slice();
+                for ti in 0..t {
+                    let row = &oldv[ti * c..(ti + 1) * c];
+                    let mut best = 0usize;
+                    let mut bv = row[0];
+                    for (i, &v) in row.iter().enumerate().skip(1) {
+                        if v > bv {
+                            best = i;
+                            bv = v;
+                        }
+                    }
+                    assert_eq!(
+                        newv[ti * 2].to_bits(),
+                        bv.to_bits(),
+                        "p k={k} c={c} t={t} row={ti}"
+                    );
+                    assert_eq!(
+                        newv[ti * 2 + 1].to_bits(),
+                        best as u32,
+                        "argmax k={k} c={c} t={t} row={ti}"
+                    );
                 }
             }
         }

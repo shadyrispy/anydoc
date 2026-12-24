@@ -419,6 +419,31 @@ pub unsafe fn softmax_row(row: *mut f32, inner: usize) {
     crate::activation::softmax_row_scalar(row, inner);
 }
 
+/// 融合 rec 输出头的一行：`row += bias` → softmax → argmax，输出
+/// `(p_argmax, idx)` 两个 f32。
+///
+/// 有限行与 `softmax_row` 逐位同序；非有限行由标量实现回退到
+/// [`softmax_row`]。NEON 后端（aarch64）全程向量化；其它后端走标量判据。
+///
+/// # Safety
+///
+/// `row` 指向 `inner` 个可读写元素；`bias` 指向 `blen`（1 或 `inner`）个
+/// 只读元素；`out` 指向 2 个可写元素。三者均与其他并行块不相交。
+pub unsafe fn softmax_bias_argmax_row(
+    row: *mut f32,
+    bias: *const f32,
+    blen: usize,
+    inner: usize,
+    out: *mut f32,
+) {
+    #[cfg(target_arch = "aarch64")]
+    if neon() && inner >= 8 {
+        crate::aarch64::softmax_bias_argmax_row_neon(row, bias, blen, inner, out);
+        return;
+    }
+    crate::activation::softmax_bias_argmax_row_scalar(row, bias, blen, inner, out);
+}
+
 // ================================================================ 二元
 
 /// 同形平坦就地：`dst[i] op= src[i]`，区间 `[b, e)`。op 码：0..3 = + - * /

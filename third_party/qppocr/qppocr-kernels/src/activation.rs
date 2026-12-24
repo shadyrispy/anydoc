@@ -333,6 +333,64 @@ pub fn softmax_last_dim(t: &mut [f32], inner: usize) {
     });
 }
 
+/// rec 输出头的融合收尾：`row += bias` → softmax → argmax，只回写每行
+/// `(p_argmax, idx)` 两列。
+///
+/// `logits` 是 `[rows, inner]` 的 MatMul 输出，调用后内容会被 exp 值覆盖；
+/// `bias` 长度 1（标量广播）或 `inner`（逐列广播，与旧 Add 节点的
+/// `[B,T,C] + [C]` 一致）。`pairs[r*2] = p_argmax`，
+/// `pairs[r*2+1] = f32::from_bits(argmax)`，供 `ctc_decode_pairs` 读取。
+///
+/// 数值契约：与旧路径 `Add → Softmax(axis=末维) → ctc_decode` **逐位一致**。
+/// 有限 logits 走与 SIMD 内核同序的 8-lane 镜像；含 NaN/±inf（或加 bias
+/// 后溢出）的行回退到真正的 `arch::softmax_row`，连 NaN 的 max 语义都与旧
+/// 路径相同。
+pub fn softmax_bias_argmax_pairs(
+    logits: &mut [f32],
+    bias: &[f32],
+    inner: usize,
+    pairs: &mut [f32],
+) {
+    assert!(inner > 0, "softmax_bias_argmax: inner=0");
+    assert!(
+        logits.len().is_multiple_of(inner),
+        "softmax_bias_argmax: size not multiple of inner"
+    );
+    assert!(
+        bias.len() == 1 || bias.len() == inner,
+        "softmax_bias_argmax: bias len {} not 1 or inner {}",
+        bias.len(),
+        inner
+    );
+    let rows = logits.len() / inner;
+    assert_eq!(
+        pairs.len(),
+        rows * 2,
+        "softmax_bias_argmax: pairs 长度应为 rows*2"
+    );
+    if rows == 0 {
+        return;
+    }
+    let lp = par::SyncPtr::new(logits.as_mut_ptr());
+    let bp = par::SyncPtr::new(bias.as_ptr() as *mut f32);
+    let pp = par::SyncPtr::new(pairs.as_mut_ptr());
+    let blen = bias.len();
+    par::parallel_for_units(rows, move |b, e| {
+        for r in b..e {
+            // SAFETY: 行 r 与输出 r 均与其他并行块不相交；bias 只读。
+            unsafe {
+                crate::arch::softmax_bias_argmax_row(
+                    lp.get().add(r * inner),
+                    bp.get(),
+                    blen,
+                    inner,
+                    pp.get().add(r * 2),
+                )
+            };
+        }
+    });
+}
+
 /// softmax 一行的标量判据：max / exp / 归约按 8-lane 结构逐 lane 镜像向量
 /// 内核，水平归约走 [`hsum8`] 的结合树。行宽不足 8 时逐元素。
 ///
@@ -400,6 +458,145 @@ pub(crate) unsafe fn softmax_row_scalar(row: *mut f32, inner: usize) {
     for v in row.iter_mut() {
         *v *= inv;
     }
+}
+
+/// `row[c] * inv` 上做与 `ctc_decode` 完全相同的第一严格最大扫描。
+#[inline]
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn argmax_scaled(row: *const f32, inner: usize, inv: f32) -> (usize, f32) {
+    let mut best = 0usize;
+    let mut bestv = *row * inv;
+    for c in 1..inner {
+        let v = *row.add(c) * inv;
+        if v > bestv {
+            best = c;
+            bestv = v;
+        }
+    }
+    (best, bestv)
+}
+
+#[inline]
+#[allow(unsafe_op_in_unsafe_fn)]
+unsafe fn write_pair(out: *mut f32, idx: usize, p: f32) {
+    *out = p;
+    *out.add(1) = f32::from_bits(idx as u32);
+}
+
+/// [`softmax_bias_argmax_pairs`] 的标量判据（NEON/AVX2 缺席或行宽 < 8）。
+///
+/// 有限行逐条镜像 `softmax_row_scalar`（max / 8-lane 累加 / `hsum8`），只是
+/// 在每个元素上先做旧 Add 的 `row + bias`，并省掉最后的 scale 写回——argmax
+/// 扫描时现算 `ev * inv`，与旧 softmax 的输出逐位相同。
+///
+/// # Safety
+///
+/// `row` 指向 `inner` 个可读写元素；`bias` 指向 `blen`（1 或 `inner`）个
+/// 只读元素；`out` 指向 2 个可写元素。三者均与其他并行块不相交。
+#[allow(unsafe_op_in_unsafe_fn)]
+pub(crate) unsafe fn softmax_bias_argmax_row_scalar(
+    row: *mut f32,
+    bias: *const f32,
+    blen: usize,
+    inner: usize,
+    out: *mut f32,
+) {
+    let scalar_bias = blen == 1;
+    let b = |i: usize| -> f32 {
+        if scalar_bias {
+            *bias
+        } else {
+            *bias.add(i)
+        }
+    };
+
+    // max 阶段与 softmax_row_scalar 同构；同时探测非有限值（含加 bias 后
+    // 溢出）。非有限行走真正的 arch 内核，保证 NaN 的 max 语义也一致。
+    let mut i = 0usize;
+    let mut acc = [0f32; 8];
+    let mut nonfinite = false;
+    let mut mx = if inner >= 8 {
+        let mut vmax = [*row + b(0); 8];
+        while i + 8 <= inner {
+            for j in 0..8 {
+                let v = *row.add(i + j) + b(i + j);
+                if !v.is_finite() {
+                    nonfinite = true;
+                }
+                if v > vmax[j] {
+                    vmax[j] = v;
+                }
+            }
+            i += 8;
+        }
+        let mut m = vmax[0];
+        for j in 1..8 {
+            if vmax[j] > m {
+                m = vmax[j];
+            }
+        }
+        m
+    } else {
+        i = 1;
+        let v = *row + b(0);
+        if !v.is_finite() {
+            nonfinite = true;
+        }
+        v
+    };
+    while i < inner {
+        let v = *row.add(i) + b(i);
+        if !v.is_finite() {
+            nonfinite = true;
+        }
+        if v > mx {
+            mx = v;
+        }
+        i += 1;
+    }
+
+    if nonfinite {
+        for i in 0..inner {
+            let p = row.add(i);
+            *p += b(i);
+        }
+        crate::arch::softmax_row(row, inner);
+        let mut best = 0usize;
+        let mut bestv = *row;
+        for c in 1..inner {
+            let v = *row.add(c);
+            if v > bestv {
+                best = c;
+                bestv = v;
+            }
+        }
+        write_pair(out, best, bestv);
+        return;
+    }
+
+    // exp 阶段：与 softmax_row_scalar 相同的 8-lane 累加顺序。
+    let mut sum = 0.0f32;
+    let mut i2 = 0usize;
+    if inner >= 8 {
+        while i2 + 8 <= inner {
+            for j in 0..8 {
+                let ev = exp1((*row.add(i2 + j) + b(i2 + j)) - mx);
+                *row.add(i2 + j) = ev;
+                acc[j] += ev;
+            }
+            i2 += 8;
+        }
+        sum = hsum8(&acc);
+    }
+    while i2 < inner {
+        let ev = exp1((*row.add(i2) + b(i2)) - mx);
+        *row.add(i2) = ev;
+        sum += ev;
+        i2 += 1;
+    }
+    let inv = 1.0f32 / sum;
+    let (best, bestv) = argmax_scaled(row, inner, inv);
+    write_pair(out, best, bestv);
 }
 
 use crate::par;
@@ -510,6 +707,193 @@ mod tests {
         // erf 奇函数与符号还原（位级：erf(-x) 与 -erf(x) 逐位相同）
         for v in [0.5f32, -1.25, 3.75, -5.5, 0.0] {
             assert_eq!(erf1(-v).to_bits(), (-erf1(v)).to_bits(), "erf odd at {v}");
+        }
+    }
+
+    /// 旧路径判据：Add(bias) → 指定后端的 softmax 行内核 → ctc_decode 的
+    /// 第一严格最大。直接在测试线程上调用，避免线程间 FPCR 状态漂移。
+    fn old_row(row: &[f32], bias: &[f32], inner: usize, simd: bool) -> (u32, u32) {
+        let mut r = row.to_vec();
+        if bias.len() == 1 {
+            for v in &mut r {
+                *v += bias[0];
+            }
+        } else {
+            for (v, &b) in r.iter_mut().zip(bias) {
+                *v += b;
+            }
+        }
+        #[cfg(target_arch = "aarch64")]
+        {
+            // SAFETY: `r` 长度恰为 `inner`，测试线程独占该缓冲。
+            unsafe {
+                if simd && inner >= 8 {
+                    crate::aarch64::softmax_row_neon(r.as_mut_ptr(), inner);
+                } else {
+                    softmax_row_scalar(r.as_mut_ptr(), inner);
+                }
+            }
+        }
+        #[cfg(target_arch = "x86_64")]
+        {
+            // SAFETY: 同上，`r` 长度恰为 `inner`。
+            unsafe {
+                if simd && inner >= 8 {
+                    crate::x86::softmax_row_vec(r.as_mut_ptr(), inner);
+                } else {
+                    softmax_row_scalar(r.as_mut_ptr(), inner);
+                }
+            }
+        }
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        {
+            let _ = simd;
+            // SAFETY: `r` 长度恰为 `inner`。
+            unsafe { softmax_row_scalar(r.as_mut_ptr(), inner) };
+        }
+        let mut best = 0usize;
+        let mut bv = r[0];
+        for (c, &v) in r.iter().enumerate().skip(1) {
+            if v > bv {
+                best = c;
+                bv = v;
+            }
+        }
+        (bv.to_bits(), best as u32)
+    }
+
+    /// 新路径：指定后端的融合行内核。
+    fn new_row(row: &[f32], bias: &[f32], inner: usize, simd: bool) -> (u32, u32) {
+        let mut r = row.to_vec();
+        let mut p = [0f32; 2];
+        #[cfg(target_arch = "aarch64")]
+        {
+            // SAFETY: `r` 长度恰为 `inner`，`p` 为 2 元素，均测试线程独占。
+            unsafe {
+                if simd && inner >= 8 {
+                    crate::aarch64::softmax_bias_argmax_row_neon(
+                        r.as_mut_ptr(),
+                        bias.as_ptr(),
+                        bias.len(),
+                        inner,
+                        p.as_mut_ptr(),
+                    );
+                } else {
+                    softmax_bias_argmax_row_scalar(
+                        r.as_mut_ptr(),
+                        bias.as_ptr(),
+                        bias.len(),
+                        inner,
+                        p.as_mut_ptr(),
+                    );
+                }
+            }
+        }
+        #[cfg(not(target_arch = "aarch64"))]
+        {
+            let _ = simd;
+            // SAFETY: 同上，`r` 长度恰为 `inner`，`p` 为 2 元素。
+            unsafe {
+                softmax_bias_argmax_row_scalar(
+                    r.as_mut_ptr(),
+                    bias.as_ptr(),
+                    bias.len(),
+                    inner,
+                    p.as_mut_ptr(),
+                )
+            };
+        }
+        (p[0].to_bits(), p[1].to_bits())
+    }
+
+    struct Xor(u64);
+    impl Xor {
+        fn f(&mut self) -> f32 {
+            self.0 ^= self.0 >> 12;
+            self.0 ^= self.0 << 25;
+            self.0 ^= self.0 >> 27;
+            let v = self.0.wrapping_mul(0x2545_F491_4F6C_DD1D);
+            (((v >> 40) as i64 - (1 << 23)) as f64 / (1i64 << 23) as f64) as f32
+        }
+    }
+
+    #[test]
+    fn softmax_bias_argmax_pairs_matches_old_bits() {
+        // 生产路径在 FTZ/DAZ 下跑；测试线程也必须一致，否则极端值下
+        // `1/sum` 的非正规数会在两条路径的线程间表现不同。
+        crate::par::enable_flush_denormals();
+        #[cfg(target_arch = "x86_64")]
+        const SIMD: crate::Backend = crate::Backend::Avx2;
+        #[cfg(target_arch = "aarch64")]
+        const SIMD: crate::Backend = crate::Backend::Neon;
+        #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+        const SIMD: crate::Backend = crate::Backend::Scalar;
+        let mut rng = Xor(0x1234_5678_9ABC_DEF1);
+        let mut cases: Vec<(usize, Vec<f32>, Vec<f32>)> = Vec::new();
+        for &inner in &[1usize, 4, 7, 8, 9, 13, 31, 64, 257, 6906] {
+            for &blen in &[1usize, inner] {
+                let mut logits = vec![0f32; 3 * inner];
+                for v in &mut logits {
+                    *v = rng.f() * 30.0;
+                }
+                // 极端形态：全相等、大幅值、NaN、±inf、加 bias 溢出。
+                logits[inner] = logits[inner + inner / 2];
+                logits[2 * inner] = f32::NAN;
+                let mut bias = vec![0f32; blen];
+                for b in &mut bias {
+                    *b = rng.f() * 2.0;
+                }
+                cases.push((inner, logits.clone(), bias.clone()));
+                // 大幅值（有限但 exp 会饱和）
+                for v in &mut logits {
+                    *v *= 1e37;
+                }
+                cases.push((inner, logits.clone(), bias.clone()));
+                // ±inf / 溢出
+                logits[0] = f32::INFINITY;
+                bias[0] = f32::NEG_INFINITY;
+                cases.push((inner, logits, bias));
+            }
+        }
+
+        for (inner, logits, bias) in cases {
+            let rows = logits.len() / inner;
+            for simd in [false, true] {
+                // 标量融合行遇到非有限值会回退到 `arch::softmax_row`；把它
+                // 锁到与参考侧同一后端，避免测试线程默认 NEON 造成误判。
+                let backend = if simd { SIMD } else { crate::Backend::Scalar };
+                crate::force_backend(Some(backend));
+                for r in 0..rows {
+                    let row = &logits[r * inner..(r + 1) * inner];
+                    let (want_p, want_i) = old_row(row, &bias, inner, simd);
+                    let (got_p, got_i) = new_row(row, &bias, inner, simd);
+                    assert_eq!(
+                        got_p,
+                        want_p,
+                        "p mismatch inner={inner} rows={rows} r={r} simd={simd}"
+                    );
+                    assert_eq!(
+                        got_i,
+                        want_i,
+                        "argmax mismatch inner={inner} rows={rows} r={r} simd={simd}"
+                    );
+                }
+            }
+        }
+        crate::force_backend(None);
+
+        // 公共并行入口的 smoke：有限行与逐行结果一致。
+        let inner = 6906usize;
+        let mut logits: Vec<f32> = (0..3 * inner).map(|i| ((i * 7) % 31) as f32 * 0.1).collect();
+        let bias: Vec<f32> = (0..inner).map(|i| (i % 5) as f32 * 0.01).collect();
+        let want: Vec<_> = (0..3)
+            .map(|r| new_row(&logits[r * inner..(r + 1) * inner], &bias, inner, true))
+            .collect();
+        let mut pairs = vec![0f32; 6];
+        softmax_bias_argmax_pairs(&mut logits, &bias, inner, &mut pairs);
+        for (r, &(p, i)) in want.iter().enumerate() {
+            assert_eq!(pairs[r * 2].to_bits(), p);
+            assert_eq!(pairs[r * 2 + 1].to_bits(), i);
         }
     }
 }

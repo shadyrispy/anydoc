@@ -20,6 +20,61 @@ use super::image::{Image, resize_bilinear_img, rotate_image};
 use super::rec::{add_gap_spaces, column_ink, ctc_decode, ctc_decode_pairs};
 use qppocr_kernels::buf::F32Buf;
 
+/// `ANYDOC_ZD_RECHEAD_CONF_DUMP` 的追加锁：并行 rec 批不能交错写。
+static REC_CONF_DUMP_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+/// 逐时间步 dump `(conf 位型, argmax)`，用于新旧路径的 confidence 逐位对拍。
+/// 旧概率矩阵与新 argmax 对出口都写成同一种行格式。
+fn dump_rec_conf_bits(path: &str, ord: &[usize], o: &Tensor, t_len: usize, pairs: bool) {
+    use std::io::Write;
+    let c = if pairs { 2 } else { o.shape[2] as usize };
+    if c == 0 || t_len == 0 {
+        return;
+    }
+    let mut s = String::new();
+    for (bi, &line) in ord.iter().enumerate() {
+        for t in 0..t_len {
+            let base = (bi * t_len + t) * c;
+            let (bits, idx) = if pairs {
+                (o.f32[base].to_bits(), o.f32[base + 1].to_bits())
+            } else {
+                let row = &o.f32[base..base + c];
+                let mut best = 0usize;
+                let mut bv = row[0];
+                for (i, &v) in row.iter().enumerate().skip(1) {
+                    if v > bv {
+                        best = i;
+                        bv = v;
+                    }
+                }
+                (bv.to_bits(), best as u32)
+            };
+            s.push_str(&format!("{line}\t{t}\t{bits:08x}\t{idx}\n"));
+        }
+    }
+    let _g = REC_CONF_DUMP_LOCK.lock().unwrap();
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = f.write_all(s.as_bytes());
+    }
+}
+
+/// 最终文本行的 confidence 位型（`L<TAB>line<TAB>bits`），与逐 token dump 同一文件。
+fn dump_line_conf(path: &str, line: usize, conf: f32) {
+    use std::io::Write;
+    let _g = REC_CONF_DUMP_LOCK.lock().unwrap();
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
+        let _ = writeln!(f, "L\t{line}\t{:08x}", conf.to_bits());
+    }
+}
+
 /// 单个字符的坐标（[`TextLine::chars`] 的元素）。
 ///
 /// `text` 恰好一个字符（含像素空格判定的空格——它的框是裁剪图上
@@ -267,6 +322,33 @@ impl Engine {
         marked
     }
 
+    /// rec 输出头融合（`MatMul → Add(bias) → Softmax`），默认开；A/B 时
+    /// `ANYDOC_ZD_OLD_RECHEAD=1` 强制旧路径。仅 CPU 会话（GPU 路线零改动）。
+    fn rec_head_rewrite(
+        g: &mut Graph,
+        init: &std::collections::HashMap<String, Tensor>,
+    ) -> i64 {
+        let old = std::env::var("ANYDOC_ZD_OLD_RECHEAD")
+            .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+        let debug = std::env::var_os("ANYDOC_ZD_RECHEAD_DEBUG").is_some();
+        if old {
+            if debug {
+                eprintln!("[rec-head] ANYDOC_ZD_OLD_RECHEAD=1：保留旧路径");
+            }
+            return 0;
+        }
+        let fused = crate::graph::optimize::fuse_rec_classifier(g, init);
+        if debug {
+            if fused != 0 {
+                eprintln!("[rec-head] 融合为 FusedClassifier");
+            } else {
+                eprintln!("[rec-head] 结构不匹配，保留旧路径");
+            }
+        }
+        fused
+    }
+
     /// 打开引擎（指定设备）：det/rec/cls 三个模型都经 `ctx` 构造会话
     /// （装载期一次性上传权重）。
     pub fn open_with(
@@ -289,6 +371,7 @@ impl Engine {
         let (mut rec_graph, mut rec_init) = Session::parts_from_path(rec_path)?;
         if ctx.kind() == DeviceKind::Cpu {
             Self::rec_nhwc_rewrite(&mut rec_graph, &mut rec_init);
+            Self::rec_head_rewrite(&mut rec_graph, &rec_init);
         }
         let raw: String = match dict {
             Dictionary::Embedded => {
@@ -363,6 +446,7 @@ impl Engine {
             Session::parts_from_memory(rec, &format!("{display_name}.rec.onnx"))?;
         if ctx.kind() == DeviceKind::Cpu {
             Self::rec_nhwc_rewrite(&mut rec_graph, &mut rec_init);
+            Self::rec_head_rewrite(&mut rec_graph, &rec_init);
         }
         // ★ 字典与输入名在 create_session 消费图之前取（同 open_with）。
         let raw: String = match dict {
@@ -1470,10 +1554,17 @@ impl Engine {
             let mut batch_lines = Vec::with_capacity(ord.len());
             let o = &out[0]; // [B, T, C]（或 GPU argmax 出口的 [B, T, 2] 对）
             let t_len = o.shape[1] as usize;
-            // GPU argmax 出口：每时间步 (val, idx) 对，解码语义与概率
-            // 路径逐字相同（ctc_decode_pairs）；CPU 会话恒概率矩阵。
+            let conf_dump = std::env::var("ANYDOC_ZD_RECHEAD_CONF_DUMP")
+                .ok()
+                .filter(|p| !p.is_empty());
+            // argmax 对出口：GPU 或 CPU FusedClassifier，每时间步 (val, idx)
+            // 对，解码语义与概率路径逐字相同（ctc_decode_pairs）；其余为
+            // 完整 softmax 概率矩阵。
             let pairs = self.rec.rec_argmax_pairs();
             let c_len = if pairs { 2 } else { o.shape[2] as usize };
+            if let Some(path) = &conf_dump {
+                dump_rec_conf_bits(path, ord, o, t_len, pairs);
+            }
             if !pairs {
                 // ★ 字典/模型配对硬校验。换错字典时 C 与字符表长度错位，
                 // ctc_decode 的越界索引是静默跳过——整表错位且不报错。
@@ -1550,6 +1641,9 @@ impl Engine {
                     chars,
                     confidence: conf,
                 });
+                if let Some(path) = &conf_dump {
+                    dump_line_conf(path, i, conf);
+                }
             }
             Ok(batch_lines)
         };
