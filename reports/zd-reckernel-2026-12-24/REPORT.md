@@ -1,7 +1,7 @@
 # rec kernel 级深挖（item 230，owner 选择继续深挖）
 
 - 日期：2026-12-24
-- 工作树/分支：`/Users/esc/orca/workspaces/anydoc/zd-reckernel` · `opt/zd-reckernel`，起点 `a7a7a0d`，tip `e766f33`
+- 工作树/分支：`/Users/esc/orca/workspaces/anydoc/zd-reckernel` · `opt/zd-reckernel`，起点 `a7a7a0d`，代码提交 `e766f33`（引擎即此源构建），报告另提交
 - 引擎：`engine-zd-reckernel`（bin sha256 `09ba7d06950a1449b3895545971fbca1fa85ad9ceb0734c69ce73ac4c6c2806f`，
   `anydoc 0.2.14 v4-zd-reckernel`，max GLIBC **2.18**）
 - 对照：`engine-zd-integrated-v4`（a7a7a0d 原样）、`engine-baseline-v4`（绝对值）
