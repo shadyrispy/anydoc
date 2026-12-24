@@ -33,6 +33,11 @@
 5. **engine 级 det 边际（indicative）：−3% ～ −6%**（005 −3.0%、
    135 −5.5%、page-text −15.2%、103 同负载轮 −3.1%），整页 OCR 变化
    在 −0.5% ～ −4%（宿主同时有 rec worker，绝对计时只作参考）。
+6. **1x1 深挖结论：没有可交付的 direct GEMM 改动。** 现有路径已是
+   direct `sgemm`（无 im2col/转置），K 序固定；M/N/panel 重排实测无
+   可复现收益。stride-2 depthwise 零拷贝实现了并逐位证明（1.29×），
+   但 s2 总量小，det 净收益只 ≈0.3%，默认关。**零差异 kernel 级新增
+   空间 <1–1.5% det**；更大收益必须 f16/int8（改数值）。
 
 ## 1. V4 实测 op-level profile
 
