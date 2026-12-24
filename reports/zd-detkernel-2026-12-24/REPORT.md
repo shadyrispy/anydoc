@@ -5,7 +5,7 @@
 - 工作树：`/Users/esc/orca/workspaces/anydoc/zd-detkernel`
 - 构建机：kylin-v10 容器（aarch64，glibc 2.31）；运行机：`zd-kylin-v4`（glibc 2.23）
 - 性质：det kernel 级优化，硬门槛为 det boxes f32 逐位 + 170 文件 qppocr MD 逐字节
-- 提交：代码 `2d7b057`（分支 tip 另含本报告副本提交）
+- 提交：kernel `2d7b057` + 开关读取重构 `4051580`（分支 tip 另含本报告副本提交）
 - 引擎：`engine-zd-detkernel`，`bin/anydoc` sha256
   `05f0dde8e375ca681441321a9ff1c5cce5c0aabd300b2a7f1f68dd471d04a372`，
   max GLIBC 2.18，`anydoc 0.2.14 0.2.15-zd-detkernel`
