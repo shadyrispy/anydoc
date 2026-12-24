@@ -120,9 +120,17 @@ pub fn ctc_decode_pairs(
 /// 深底白字与浅底黑字都有，背景是「这行像素里最多的值」，直方图中位数
 /// 找它。
 pub fn column_ink(c: &Image) -> Vec<f32> {
-    let mut ink = vec![0f32; c.w.max(1) as usize];
+    let mut ink = Vec::new();
+    column_ink_into(c, &mut ink);
+    ink
+}
+
+/// [`column_ink`] 的复用版：内容写满 `ink`。
+pub fn column_ink_into(c: &Image, ink: &mut Vec<f32>) {
+    ink.clear();
+    ink.resize(c.w.max(1) as usize, 0.0);
     if c.w <= 0 || c.h <= 0 || c.data.is_empty() {
-        return ink;
+        return;
     }
     let mut hist = [0i64; 256];
     for y in 0..c.h {
@@ -159,7 +167,6 @@ pub fn column_ink(c: &Image) -> Vec<f32> {
         }
         ink[x as usize] = mx as f32 / 255.0;
     }
-    ink
 }
 
 /// 离背景这么远的列算空。抗锯齿让字形附近总有少量墨，不能是 0；
@@ -223,12 +230,27 @@ pub fn add_gap_spaces(
     crop_w: i32,
     min_gap_px: f32,
 ) -> (String, Vec<SpaceSpan>) {
+    let mut spaces = Vec::new();
+    let out = add_gap_spaces_into(text, marks, cols, ink, crop_w, min_gap_px, &mut spaces);
+    (out, spaces)
+}
+
+/// [`add_gap_spaces`] 的复用版：`spaces` 由调用方持有，先清空再写入。
+pub fn add_gap_spaces_into(
+    text: &str,
+    marks: &[DecodeMark],
+    cols: &[i32],
+    ink: &[f32],
+    crop_w: i32,
+    min_gap_px: f32,
+    spaces: &mut Vec<SpaceSpan>,
+) -> String {
+    spaces.clear();
     if marks.len() < 2 || cols.len() != marks.len() || text.is_empty() {
-        return (text.to_string(), Vec::new());
+        return text.to_string();
     }
     let bytes = text.as_bytes();
     let mut out = String::with_capacity(text.len() + marks.len());
-    let mut spaces = Vec::new();
     let mut prev_space = false;
     let mut prev_cp = 0u32;
     for (k, &m) in marks.iter().enumerate() {
@@ -285,5 +307,5 @@ pub fn add_gap_spaces(
         prev_space = cur_space;
         prev_cp = cur_cp;
     }
-    (out, spaces)
+    out
 }

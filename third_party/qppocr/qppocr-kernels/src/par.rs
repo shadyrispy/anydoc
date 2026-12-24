@@ -57,6 +57,13 @@ pub fn thresholds() -> &'static Thresholds {
         static ENV: std::sync::OnceLock<Thresholds> = std::sync::OnceLock::new();
         ENV.get_or_init(|| {
             let mut t = Thresholds::default();
+            // D4（ANYDOC_ZD_D4，默认关）：小算子少 fork。只调度、不改数学；
+            // 下面 QPPOCR_* 显式覆盖仍优先，便于逐项扫门槛。
+            if zd_d4_on() {
+                t.fork_min_macs = 8e6;
+                t.gemm_par_min = 4e5;
+                t.elem_fork_min_bytes = 2 << 20;
+            }
             if let Some(v) = std::env::var("QPPOCR_FORK_MACS")
                 .ok()
                 .and_then(|v| v.parse().ok())
@@ -77,6 +84,17 @@ pub fn thresholds() -> &'static Thresholds {
             }
             t
         })
+    }
+}
+
+/// `ANYDOC_ZD_D4`：缺省关；`1/on/true/yes` 打开 D4 门槛组。
+fn zd_d4_on() -> bool {
+    match std::env::var("ANYDOC_ZD_D4") {
+        Ok(v) => matches!(
+            v.trim().to_ascii_lowercase().as_str(),
+            "1" | "on" | "true" | "yes"
+        ),
+        Err(_) => false,
     }
 }
 

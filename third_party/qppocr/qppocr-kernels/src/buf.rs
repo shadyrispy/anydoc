@@ -207,6 +207,16 @@ impl F32Buf {
         unsafe { Self::with_uninit(n) }
     }
 
+    /// [`Self::with_uninit`] 的安全门：调用方**全量覆盖**后才读。
+    ///
+    /// 与 `with_uninit_for_concat_alias` 的合约相同，用于 det/rec 这类
+    /// 输入准备：生产者逐元素写满整块（含 padding 区），随后才进 arena。
+    /// 未写满的槽位会读到池里上一任的陈旧位模式，调用方负责。
+    pub fn with_uninit_for_full_write(n: usize) -> Self {
+        // SAFETY: 调用方在读完前写满全部 n 个元素。
+        unsafe { Self::with_uninit(n) }
+    }
+
     /// 从 Vec 拷贝。
     ///
     /// 不做零拷贝接管：Vec 的分配尺寸未必是 2 的幂，直接把它记成池块

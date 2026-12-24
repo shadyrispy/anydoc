@@ -56,8 +56,23 @@ pub fn resize_bilinear_img(src: &Image, dw: i32, dh: i32) -> Image {
         orig_h: src.orig_h,
         data: vec![0u8; (dw as usize) * (dh as usize) * (src.c as usize)],
     };
+    resize_bilinear_img_into(src, dw, dh, &mut dst);
+    dst
+}
+
+/// [`resize_bilinear_img`] 的复用版：把结果写进 `dst` 的 `data`。
+///
+/// 逐元素写满 `dw*dh*c` 字节（快路径与标量路径都写满），因此复用时可跳过
+/// 清零；`Vec::resize` 只在容量增长时分配，同尺寸反复调用不分配。
+pub fn resize_bilinear_img_into(src: &Image, dw: i32, dh: i32, dst: &mut Image) {
+    dst.w = dw;
+    dst.h = dh;
+    dst.c = src.c;
+    dst.orig_w = src.orig_w;
+    dst.orig_h = src.orig_h;
+    dst.data.resize((dw as usize) * (dh as usize) * (src.c as usize), 0);
     if dw <= 0 || dh <= 0 {
-        return dst;
+        return;
     }
     // ★ 快路径：RGB 紧凑排列交给 kernels 的**逐行并行**版本（与下面标量
     //   分支逐位相同）。det 输入准备的全图缩放实测 6.9 ms 串行，是热点。
@@ -70,7 +85,7 @@ pub fn resize_bilinear_img(src: &Image, dw: i32, dh: i32) -> Image {
             dw as usize,
             dh as usize,
         );
-        return dst;
+        return;
     }
     let sx = src.w as f32 / dw as f32;
     let sy = src.h as f32 / dh as f32;
@@ -115,7 +130,6 @@ pub fn resize_bilinear_img(src: &Image, dw: i32, dh: i32) -> Image {
         }
         let _ = sw;
     }
-    dst
 }
 
 /// 顺时针旋转 90/180/270（GUI 的旋转按钮与方向分类的 180° 翻正共用）。

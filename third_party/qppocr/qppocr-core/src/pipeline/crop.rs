@@ -151,18 +151,53 @@ pub fn batch_ratio(c: &Image, img_h: i32, pad_min_h: f64) -> f32 {
 /// 就在 40 px 里，插值到 48 只会让条更宽。原分辨率居中。加的行是白的，
 /// 绝不会带进邻行的墨——这就是它比加肥检测框（unclip_ratio）安全的原因。
 pub fn pack_crop(crop: &Image, img_h: i32, img_w: i32, dst: &mut [f32], pad_only: bool) {
+    let mut scratch = Image { w: 0, h: 0, c: 3, orig_w: 0, orig_h: 0, data: Vec::new() };
+    pack_crop_with_scratch(crop, img_h, img_w, dst, pad_only, &mut scratch);
+}
+
+/// [`pack_crop`] 的复用版：缩放缓冲由调用方持有（每个 rec shard 一份）。
+///
+/// `dst` 允许来自未清零的池化缓冲：本函数**写满**整个 `3*img_h*img_w`
+/// 区段——内容像素照旧写，padding 区显式清零（0.0 是归一化后的灰）。
+pub fn pack_crop_with_scratch(
+    crop: &Image,
+    img_h: i32,
+    img_w: i32,
+    dst: &mut [f32],
+    pad_only: bool,
+    scratch: &mut Image,
+) {
     let c = 3usize;
+    let plane = (img_h as usize) * (img_w as usize);
     if pad_only {
         let y0 = (img_h - crop.h) / 2;
         let cols = crop.w.min(img_w);
+        // padding：上下整行 + 内容行右侧
+        for ch in 0..c {
+            let base = ch * plane;
+            for y in 0..y0.max(0) {
+                let off = base + (y as usize) * (img_w as usize);
+                dst[off..off + img_w as usize].fill(0.0);
+            }
+            for y in (y0 + crop.h)..img_h {
+                let off = base + (y as usize) * (img_w as usize);
+                dst[off..off + img_w as usize].fill(0.0);
+            }
+            for y in y0..(y0 + crop.h) {
+                let off = base + (y as usize) * (img_w as usize) + cols as usize;
+                let n = img_w - cols;
+                if n > 0 {
+                    dst[off..off + n as usize].fill(0.0);
+                }
+            }
+        }
         for y in 0..crop.h {
             let row = crop.row(y);
             let base = ((y + y0) as usize) * (img_w as usize);
             for x in 0..cols {
                 for ch in 0..c {
                     let v = row[(x as usize) * 3 + ch] as f32 / 255.0;
-                    dst[ch * (img_h as usize) * (img_w as usize) + base + x as usize] =
-                        (v - 0.5) / 0.5;
+                    dst[ch * plane + base + x as usize] = (v - 0.5) / 0.5;
                 }
             }
         }
@@ -171,7 +206,18 @@ pub fn pack_crop(crop: &Image, img_h: i32, img_w: i32, dst: &mut [f32], pad_only
     let ratio = crop.w as f32 / crop.h as f32;
     let mut resized_w = (img_h as f32 * ratio).ceil() as i32;
     resized_w = resized_w.min(img_w).max(1);
-    let r = super::image::resize_bilinear_img(crop, resized_w, img_h);
+    super::image::resize_bilinear_img_into(crop, resized_w, img_h, scratch);
+    let r = &*scratch;
+    // padding：内容列右侧（内容行本身全宽已写）
+    if resized_w < img_w {
+        for ch in 0..c {
+            let base = ch * plane;
+            for y in 0..img_h {
+                let off = base + (y as usize) * (img_w as usize) + resized_w as usize;
+                dst[off..off + (img_w - resized_w) as usize].fill(0.0);
+            }
+        }
+    }
     for y in 0..img_h {
         let row = r.row(y);
         for x in 0..resized_w {
@@ -215,4 +261,67 @@ pub fn cls_view(crop: &Image, cw: i32, ch: i32) -> Image {
         dst_row.copy_from_slice(&src_row[(x0 as usize) * c..(x0 as usize) * c + (ww as usize) * c]);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn white(w: i32, h: i32) -> Image {
+        Image {
+            w,
+            h,
+            c: 3,
+            orig_w: w,
+            orig_h: h,
+            data: vec![255u8; (w as usize) * (h as usize) * 3],
+        }
+    }
+
+    #[test]
+    fn pack_reuse_writes_padding_zero() {
+        let crop = white(4, 4);
+        let (img_h, img_w) = (8, 16);
+        let plane = (img_h * img_w) as usize;
+        // 模拟池化未清零块：NaN 会把未覆盖的 padding 暴露出来。
+        let mut dst = vec![f32::NAN; 3 * plane];
+        let mut scratch = Image { w: 0, h: 0, c: 3, orig_w: 0, orig_h: 0, data: Vec::new() };
+        pack_crop_with_scratch(&crop, img_h, img_w, &mut dst, false, &mut scratch);
+        for ch in 0..3 {
+            for y in 0..img_h as usize {
+                for x in 0..img_w as usize {
+                    let v = dst[ch * plane + y * img_w as usize + x];
+                    assert!(v.is_finite(), "unwritten padding at ({ch},{y},{x})");
+                    if x < 8 {
+                        assert_eq!(v, 1.0);
+                    } else {
+                        assert_eq!(v, 0.0);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn pack_pad_only_writes_padding_zero() {
+        let crop = white(8, 8);
+        let (img_h, img_w) = (8, 16);
+        let plane = (img_h * img_w) as usize;
+        let mut dst = vec![f32::NAN; 3 * plane];
+        let mut scratch = Image { w: 0, h: 0, c: 3, orig_w: 0, orig_h: 0, data: Vec::new() };
+        pack_crop_with_scratch(&crop, img_h, img_w, &mut dst, true, &mut scratch);
+        for ch in 0..3 {
+            for y in 0..img_h as usize {
+                for x in 0..img_w as usize {
+                    let v = dst[ch * plane + y * img_w as usize + x];
+                    assert!(v.is_finite(), "unwritten padding at ({ch},{y},{x})");
+                    if x < 8 {
+                        assert_eq!(v, 1.0);
+                    } else {
+                        assert_eq!(v, 0.0);
+                    }
+                }
+            }
+        }
+    }
 }

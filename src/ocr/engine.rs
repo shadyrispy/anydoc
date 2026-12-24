@@ -159,7 +159,8 @@ impl QppOcrEngine {
             max_side_len: side,
             det_limit_side_len: (side * 4 / 5).max(736),
         });
-        let engine = build_qppocr_engine(tier, paths, threads, sizing)?;
+        let engine =
+            build_qppocr_engine(tier, paths, threads, sizing, qppocr_rec_shards(tier, threads))?;
         let cell_threads = qppocr_cell_threads();
         Ok(Self {
             engine,
@@ -188,8 +189,13 @@ impl QppOcrEngine {
                 };
                 let rss_before = current_rss_bytes();
                 let started = Instant::now();
-                match build_qppocr_engine(self.tier, &self.paths, self.cell_threads, Some(sizing))
-                {
+                match build_qppocr_engine(
+                    self.tier,
+                    &self.paths,
+                    self.cell_threads,
+                    Some(sizing),
+                    None,
+                ) {
                     Ok(engine) => {
                         let build_ms = millis(started.elapsed());
                         let extra_rss = match (rss_before, current_rss_bytes()) {
@@ -295,16 +301,23 @@ fn build_qppocr_engine(
     paths: &ModelPaths,
     threads: usize,
     sizing: Option<DetSizing>,
+    rec_shards: Option<usize>,
 ) -> Result<qppocr::Engine, OcrError> {
     let builder = || {
         let builder = qppocr::Engine::builder().tier(qppocr_tier(tier)).threads(threads);
-        match sizing {
-            Some(sizing) => builder.advanced(move |advanced| {
-                advanced.det_max_side = sizing.det_max_side;
-                advanced.max_side_len = sizing.max_side_len;
-                advanced.det_limit_side_len = sizing.det_limit_side_len;
-            }),
-            None => builder,
+        if sizing.is_some() || rec_shards.is_some() {
+            builder.advanced(move |advanced| {
+                if let Some(sizing) = sizing {
+                    advanced.det_max_side = sizing.det_max_side;
+                    advanced.max_side_len = sizing.max_side_len;
+                    advanced.det_limit_side_len = sizing.det_limit_side_len;
+                }
+                if let Some(shards) = rec_shards {
+                    advanced.rec_shards = shards;
+                }
+            })
+        } else {
+            builder
         }
     };
     match builder().build_with(model_source(paths)?) {
@@ -336,6 +349,50 @@ fn qppocr_cell_side() -> Option<i32> {
 /// `cell_threads` field comment.
 fn qppocr_cell_threads() -> usize {
     parse_cell_threads(std::env::var("ANYDOC_QPPOCR_CELL_THREADS").ok().as_deref())
+}
+
+/// rec 外层分片数（R3）。
+///
+/// qppocr 的自动规则只按档位定型（tiny=12、small/medium=4），不看核数；
+/// 在核数更少的机器上会白建分片池并让外层并发超订。这里取
+/// `min(实际线程数, 档位上限)`；`ANYDOC_QPPOCR_REC_SHARDS` 显式覆盖，
+/// `ANYDOC_ZD_R3=0` 回到 qppocr 原规则（默认开：只改调度，输出不变）。
+fn qppocr_rec_shards(tier: Tier, threads: usize) -> Option<usize> {
+    if let Some(shards) = std::env::var("ANYDOC_QPPOCR_REC_SHARDS")
+        .ok()
+        .and_then(|value| value.trim().parse::<usize>().ok())
+        .filter(|shards| *shards > 0)
+    {
+        return Some(shards);
+    }
+    if !zd_switch("ANYDOC_ZD_R3", true) {
+        return None;
+    }
+    let cap = match tier {
+        Tier::Tiny => 12,
+        Tier::Small | Tier::Medium => 4,
+    };
+    // `threads` 是 anydoc 传入的显式线程数（0 = 自动）；qppocr 的
+    // planned_threads 还会尊重 QPPOCR_THREADS，二者都对分片池布局生效。
+    let total = if threads > 0 { threads } else { qppocr_kernels::par::planned_threads() };
+    Some(total.max(1).min(cap))
+}
+
+/// `ANYDOC_ZD_*` 开关（与 qppocr-core 内同名解析一致）。
+fn zd_switch(name: &str, default_on: bool) -> bool {
+    match std::env::var(name) {
+        Ok(value) => {
+            let value = value.trim().to_ascii_lowercase();
+            if matches!(value.as_str(), "0" | "off" | "false" | "no" | "") {
+                false
+            } else if matches!(value.as_str(), "1" | "on" | "true" | "yes") {
+                true
+            } else {
+                default_on
+            }
+        }
+        Err(_) => default_on,
+    }
 }
 
 fn parse_cell_threads(raw: Option<&str>) -> usize {

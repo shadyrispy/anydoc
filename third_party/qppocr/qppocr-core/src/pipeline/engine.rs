@@ -5,6 +5,7 @@
 //! 「从模型 metadata 取」或「显式给一份」两种来源，取不到时报错并
 //! 指出该档位字典的行数——不静默降级。
 
+use std::cell::RefCell;
 use std::sync::Arc;
 
 use crate::device::{DeviceContext, DeviceKind, DeviceSession, SessionOptions, cpu_context};
@@ -14,11 +15,59 @@ use crate::onnx::model::Graph;
 use crate::tensor::{DType, Tensor};
 
 use super::config::PipelineConfig;
-use super::crop::{batch_ratio, cls_view, crop_pads, crop_text_box, pack_crop};
+use super::crop::{
+    batch_ratio, cls_view, crop_pads, crop_text_box, pack_crop, pack_crop_with_scratch,
+};
 use super::geometry::{box_margin_clutter, db_postprocess, merge_same_line, sort_reading_order};
 use super::image::{Image, resize_bilinear_img, rotate_image};
-use super::rec::{add_gap_spaces, column_ink, ctc_decode, ctc_decode_pairs};
+use super::rec::{SpaceSpan, add_gap_spaces_into, column_ink_into, ctc_decode, ctc_decode_pairs};
 use qppocr_kernels::buf::F32Buf;
+
+/// 每个 rec shard（OS 线程）独立的 scratch：缩放画布 + 解码缓冲。
+///
+/// 分片线程各自调用 `rec_stage`/`rec_decode`，thread_local 天然做到
+/// 「跨行、跨批复用、不跨 shard 共享」。GPU 流水线在同一线程上 pack(k+1)
+/// 与解码(k-1) 交错，但两者用的是不同字段（`scaled` vs `cols/ink/spaces`），
+/// 且每次借用都在单次调用内结束，不会嵌套。
+struct RecScratch {
+    scaled: Image,
+    cols: Vec<i32>,
+    ink: Vec<f32>,
+    spaces: Vec<SpaceSpan>,
+}
+
+impl RecScratch {
+    fn new() -> Self {
+        Self {
+            scaled: Image { w: 0, h: 0, c: 3, orig_w: 0, orig_h: 0, data: Vec::new() },
+            cols: Vec::new(),
+            ink: Vec::new(),
+            spaces: Vec::new(),
+        }
+    }
+}
+
+thread_local! {
+    static REC_SCRATCH: RefCell<RecScratch> = RefCell::new(RecScratch::new());
+}
+
+/// `ANYDOC_ZD_*` 开关：缺省取 `default_on`（验证后默认开），显式
+/// `0/off/false/no` 关闭、`1/on/true/yes` 打开。
+fn zd_switch(name: &str, default_on: bool) -> bool {
+    match std::env::var(name) {
+        Ok(v) => {
+            let v = v.trim().to_ascii_lowercase();
+            if matches!(v.as_str(), "0" | "off" | "false" | "no" | "") {
+                false
+            } else if matches!(v.as_str(), "1" | "on" | "true" | "yes") {
+                true
+            } else {
+                default_on
+            }
+        }
+        Err(_) => default_on,
+    }
+}
 
 /// 单个字符的坐标（[`TextLine::chars`] 的元素）。
 ///
@@ -946,10 +995,21 @@ impl Engine {
         // 逐字节拷贝（scale=1、fx=ly=0，位级等价），白付一遍全图插值
         //（864×960 上 ~2ms，落在「未归类」桶里）。短边规则不放大、
         // 长边帽刚卡住的图经常命中。 无此守卫。
-        let det_img = if nw == work.w && nh == work.h {
-            work.clone()
+        // D3（ANYDOC_ZD_D3，默认开）：恒等 resize 时借用 work 而不是克隆，
+        // 并把「RGB→NCHW 归一化」的输入缓冲从 with_zeroed 换成全量覆盖
+        // 的 uninit——下面三层循环写满每一个元素（padding 不适用：nh/nw
+        // 就是张量形状）。
+        let zd_d3 = zd_switch("ANYDOC_ZD_D3", true);
+        let same_shape = nw == work.w && nh == work.h;
+        let det_resized: Option<Image> =
+            if same_shape { None } else { Some(resize_bilinear_img(&work, nw, nh)) };
+        let det_clone: Option<Image> = if same_shape && !zd_d3 { Some(work.clone()) } else { None };
+        let det_img: &Image = if let Some(r) = &det_resized {
+            r
+        } else if let Some(c) = &det_clone {
+            c
         } else {
-            resize_bilinear_img(&work, nw, nh)
+            &work
         };
         res.work_w = work.w;
         res.work_h = work.h;
@@ -957,11 +1017,14 @@ impl Engine {
         res.det_input_h = nh;
 
         let t_pre0 = now();
-        // core 是 forbid(unsafe)——det 输入的 uninit 优化下沉不了，
-        // 清零（8.5 MB warm ~0.7 ms）可接受；若 profile 显示它重要，
-        // 把「RGB→归一化 NCHW」整体下沉为 kernels 的安全 API。
-        let mut in_f32 =
-            qppocr_kernels::buf::F32Buf::with_zeroed(3 * (nh as usize) * (nw as usize));
+        // 下面三层循环写满整个 NCHW 张量（无 padding），D3 开启时直接用
+        // 池化块的陈旧内容，省掉 8.5 MB 的清零；关闭时保持旧行为。
+        let det_elems = 3 * (nh as usize) * (nw as usize);
+        let mut in_f32 = if zd_d3 {
+            F32Buf::with_uninit_for_full_write(det_elems)
+        } else {
+            F32Buf::with_zeroed(det_elems)
+        };
         let (scale, mean, istd) = (1.0f32 / 255.0, 0.5f32, 1.0f32 / 0.5f32);
         // ★ 通道在外层：三个平面各自连续写。写成「行外层、通道内层」时
         //   每个像素要在相隔 nh·nw 的三个地址间跳一次，等于同时开 3 条
@@ -1411,6 +1474,8 @@ impl Engine {
         // 重试行）；`src` 是**实际喂给 rec 的裁切**（第二意见会把它换成
         // 翻转版），`flp` 与之配套记录该行此刻是否被翻转（决定 `rotation`
         // 与每字坐标的逆变换）。
+        // R2 开关在 rec 阶段只解析一次（两个闭包共用）。
+        let zd_r2 = zd_switch("ANYDOC_ZD_R2", true);
         let rec_stage = |ord: &[usize],
                          src: &[std::borrow::Cow<'_, Image>]|
          -> Result<(Box<dyn crate::device::DeferredRun + Send>, i32)> {
@@ -1428,17 +1493,41 @@ impl Engine {
             // real_n 早退时才免费，而折进网格的算子按补齐量白算——Metal
             // 实测付 8 倍。形状多样性靠桶宽分组（rec_grain）压，不靠补齐。
             // CPU 会话批维即行数，同理。
-            let mut batch_f32 = F32Buf::with_zeroed(bsz * 3 * (img_h as usize) * (img_w as usize));
+            // R2（ANYDOC_ZD_R2，默认开）：输入缓冲不再整块清零——pack 写满
+            // 内容并显式清 padding，天然覆盖全部槽位；缩放画布按 shard 复用。
+            let batch_elems = bsz * 3 * (img_h as usize) * (img_w as usize);
+            let mut batch_f32 = if zd_r2 {
+                F32Buf::with_uninit_for_full_write(batch_elems)
+            } else {
+                F32Buf::with_zeroed(batch_elems)
+            };
             let t_pack = std::time::Instant::now();
-            for (k, &i) in ord.iter().enumerate() {
-                let c = &src[i];
-                pack_crop(
-                    c,
-                    img_h,
-                    img_w,
-                    &mut batch_f32[k * 3 * (img_h as usize) * (img_w as usize)..],
-                    crop_pads(c, img_h, self.cfg.rec_pad_min_h),
-                );
+            if zd_r2 {
+                REC_SCRATCH.with(|scratch| {
+                    let mut scratch = scratch.borrow_mut();
+                    for (k, &i) in ord.iter().enumerate() {
+                        let c = &src[i];
+                        pack_crop_with_scratch(
+                            c,
+                            img_h,
+                            img_w,
+                            &mut batch_f32[k * 3 * (img_h as usize) * (img_w as usize)..],
+                            crop_pads(c, img_h, self.cfg.rec_pad_min_h),
+                            &mut scratch.scaled,
+                        );
+                    }
+                });
+            } else {
+                for (k, &i) in ord.iter().enumerate() {
+                    let c = &src[i];
+                    pack_crop(
+                        c,
+                        img_h,
+                        img_w,
+                        &mut batch_f32[k * 3 * (img_h as usize) * (img_w as usize)..],
+                        crop_pads(c, img_h, self.cfg.rec_pad_min_h),
+                    );
+                }
             }
             if std::env::var_os("QPPOCR_GPU_BUILD_TIME").is_some() {
                 eprintln!(
@@ -1494,55 +1583,94 @@ impl Engine {
                 };
                 // 时间步 → 裁剪图 x 的左缘（像素空格与每字坐标共用这套映射）。
                 let cr = &src[i];
-                let cols: Vec<i32> = if cr.w > 0 && cr.h > 0 {
-                    let pad_only = crop_pads(cr, img_h, self.cfg.rec_pad_min_h);
-                    let content_w = if pad_only {
-                        cr.w.min(img_w)
-                    } else {
-                        ((img_h as f64 * cr.w as f64 / cr.h as f64).ceil()) as i32
-                    };
-                    let content_w = content_w.min(img_w);
-                    if content_w > 0 {
-                        marks
-                            .iter()
-                            .map(|m| {
-                                let p = (m.step as f64 / t_len as f64 * img_w as f64
-                                    / content_w as f64)
-                                    .clamp(0.0, 1.0);
-                                (p * cr.w as f64) as i32
-                            })
-                            .collect()
+                let gap_px = (self.cfg.rec_space_gap * cr.h as f64) as f32;
+                let chars = if zd_r2 {
+                    // 解码缓冲按 shard 复用：cols/ink/spaces 每次调用先清空。
+                    REC_SCRATCH.with(|scratch| {
+                        let mut sc = scratch.borrow_mut();
+                        let RecScratch { cols, ink, spaces, .. } = &mut *sc;
+                        cols.clear();
+                        if cr.w > 0 && cr.h > 0 {
+                            let pad_only = crop_pads(cr, img_h, self.cfg.rec_pad_min_h);
+                            let content_w = if pad_only {
+                                cr.w.min(img_w)
+                            } else {
+                                ((img_h as f64 * cr.w as f64 / cr.h as f64).ceil()) as i32
+                            };
+                            let content_w = content_w.min(img_w);
+                            if content_w > 0 {
+                                cols.extend(marks.iter().map(|m| {
+                                    let p = (m.step as f64 / t_len as f64 * img_w as f64
+                                        / content_w as f64)
+                                        .clamp(0.0, 1.0);
+                                    (p * cr.w as f64) as i32
+                                }));
+                            }
+                        }
+                        if want_gaps && marks.len() >= 2 && cols.len() == marks.len() {
+                            column_ink_into(cr, ink);
+                            text =
+                                add_gap_spaces_into(&text, &marks, cols, ink, cr.w, gap_px, spaces);
+                        } else {
+                            spaces.clear();
+                        }
+                        Self::build_char_spans(
+                            &text,
+                            &marks,
+                            cols,
+                            spaces,
+                            cr.w,
+                            flp[i],
+                            &boxes[i].pts,
+                            &to_image,
+                        )
+                    })
+                } else {
+                    let cols: Vec<i32> = if cr.w > 0 && cr.h > 0 {
+                        let pad_only = crop_pads(cr, img_h, self.cfg.rec_pad_min_h);
+                        let content_w = if pad_only {
+                            cr.w.min(img_w)
+                        } else {
+                            ((img_h as f64 * cr.w as f64 / cr.h as f64).ceil()) as i32
+                        };
+                        let content_w = content_w.min(img_w);
+                        if content_w > 0 {
+                            marks
+                                .iter()
+                                .map(|m| {
+                                    let p = (m.step as f64 / t_len as f64 * img_w as f64
+                                        / content_w as f64)
+                                        .clamp(0.0, 1.0);
+                                    (p * cr.w as f64) as i32
+                                })
+                                .collect()
+                        } else {
+                            Vec::new()
+                        }
                     } else {
                         Vec::new()
+                    };
+                    let mut spaces = Vec::new();
+                    if want_gaps && marks.len() >= 2 && cols.len() == marks.len() {
+                        let ink = super::rec::column_ink(cr);
+                        let (t2, sp) = super::rec::add_gap_spaces(
+                            &text, &marks, &cols, &ink, cr.w, gap_px,
+                        );
+                        text = t2;
+                        spaces = sp;
                     }
-                } else {
-                    Vec::new()
-                };
-                let mut spaces = Vec::new();
-                if want_gaps && marks.len() >= 2 && cols.len() == marks.len() {
-                    let ink = column_ink(cr);
-                    let (t2, sp) = add_gap_spaces(
+                    // ★ 每字坐标（原图空间；含全部逆变换，见 TextLine::chars 文档）
+                    Self::build_char_spans(
                         &text,
                         &marks,
                         &cols,
-                        &ink,
+                        &spaces,
                         cr.w,
-                        (self.cfg.rec_space_gap * cr.h as f64) as f32,
-                    );
-                    text = t2;
-                    spaces = sp;
-                }
-                // ★ 每字坐标（原图空间；含全部逆变换，见 TextLine::chars 文档）
-                let chars = Self::build_char_spans(
-                    &text,
-                    &marks,
-                    &cols,
-                    &spaces,
-                    cr.w,
-                    flp[i],
-                    &boxes[i].pts,
-                    &to_image,
-                );
+                        flp[i],
+                        &boxes[i].pts,
+                        &to_image,
+                    )
+                };
                 batch_lines.push(RecLineOut {
                     idx: i,
                     rec_in_w: img_w,
