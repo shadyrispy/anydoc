@@ -48,6 +48,10 @@ name = "conv_bench"
 path = "examples/conv_bench.rs"
 
 [[example]]
+name = "det_dw_ab"
+path = "examples/det_dw_ab.rs"
+
+[[example]]
 name = "fma_peak"
 path = "examples/fma_peak.rs"
 

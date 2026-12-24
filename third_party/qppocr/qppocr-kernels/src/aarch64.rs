@@ -908,6 +908,21 @@ pub unsafe fn depthwise_plane_padded_neon(
 ) {
     let vbias = vdupq_n_f32(bias);
     let vec_ok = (sw == 1 || sw == 2) && ow >= 4;
+    // ZD DET_DW2（默认关）：每发 8/16 列、多个独立累加链，隐藏 FMA 延迟。
+    // 每个输出元素的 tap 顺序与 4 列内核完全相同，逐位一致。
+    let dw_mode = std::env::var("ANYDOC_ZD_DET_DW2")
+        .ok()
+        .map(|v| {
+            let v = v.trim().to_ascii_lowercase();
+            match v.as_str() {
+                "" | "0" | "off" | "false" | "no" => 0,
+                "8" => 1,
+                _ => 2,
+            }
+        })
+        .unwrap_or(0);
+    let dual = ow >= 8 && dw_mode >= 1;
+    let quad = ow >= 16 && dw_mode >= 2;
     for oy in 0..oh {
         let yrow = yc.add(oy * ow);
         let base = xp.add(oy * sh * pwidth);
@@ -946,12 +961,124 @@ pub unsafe fn depthwise_plane_padded_neon(
             vst1q_f32(yrow.add(ox), vaddq_f32(acc, vbias));
         };
         let mut ox = 0usize;
-        while ox + 4 <= ow {
-            emit(ox);
-            ox += 4;
-        }
-        if ox < ow {
-            emit(ow - 4);
+        if quad {
+            let emit16 = |ox: usize| {
+                let mut a0 = vdupq_n_f32(0.0);
+                let mut a1 = vdupq_n_f32(0.0);
+                let mut a2 = vdupq_n_f32(0.0);
+                let mut a3 = vdupq_n_f32(0.0);
+                for ky in 0..kh {
+                    let row = base.add(ky * pwidth);
+                    for kx in 0..kw {
+                        let wv = vdupq_n_f32(*wc.add(ky * kw + kx));
+                        let p = row.add(ox * sw + kx);
+                        let (x0, x1, x2, x3) = if sw == 1 {
+                            (
+                                vld1q_f32(p),
+                                vld1q_f32(p.add(4)),
+                                vld1q_f32(p.add(8)),
+                                vld1q_f32(p.add(12)),
+                            )
+                        } else {
+                            (
+                                vuzp1q_f32(vld1q_f32(p), vld1q_f32(p.add(4))),
+                                vuzp1q_f32(vld1q_f32(p.add(8)), vld1q_f32(p.add(12))),
+                                vuzp1q_f32(vld1q_f32(p.add(16)), vld1q_f32(p.add(20))),
+                                vuzp1q_f32(vld1q_f32(p.add(24)), vld1q_f32(p.add(28))),
+                            )
+                        };
+                        a0 = vfmaq_f32(a0, wv, x0);
+                        a1 = vfmaq_f32(a1, wv, x1);
+                        a2 = vfmaq_f32(a2, wv, x2);
+                        a3 = vfmaq_f32(a3, wv, x3);
+                    }
+                }
+                vst1q_f32(yrow.add(ox), vaddq_f32(a0, vbias));
+                vst1q_f32(yrow.add(ox + 4), vaddq_f32(a1, vbias));
+                vst1q_f32(yrow.add(ox + 8), vaddq_f32(a2, vbias));
+                vst1q_f32(yrow.add(ox + 12), vaddq_f32(a3, vbias));
+            };
+            let emit8 = |ox: usize| {
+                let mut a0 = vdupq_n_f32(0.0);
+                let mut a1 = vdupq_n_f32(0.0);
+                for ky in 0..kh {
+                    let row = base.add(ky * pwidth);
+                    for kx in 0..kw {
+                        let wv = vdupq_n_f32(*wc.add(ky * kw + kx));
+                        let p = row.add(ox * sw + kx);
+                        let (x0, x1) = if sw == 1 {
+                            (vld1q_f32(p), vld1q_f32(p.add(4)))
+                        } else {
+                            (
+                                vuzp1q_f32(vld1q_f32(p), vld1q_f32(p.add(4))),
+                                vuzp1q_f32(vld1q_f32(p.add(8)), vld1q_f32(p.add(12))),
+                            )
+                        };
+                        a0 = vfmaq_f32(a0, wv, x0);
+                        a1 = vfmaq_f32(a1, wv, x1);
+                    }
+                }
+                vst1q_f32(yrow.add(ox), vaddq_f32(a0, vbias));
+                vst1q_f32(yrow.add(ox + 4), vaddq_f32(a1, vbias));
+            };
+            while ox + 16 <= ow {
+                emit16(ox);
+                ox += 16;
+            }
+            if ox + 8 <= ow {
+                emit8(ox);
+                ox += 8;
+            }
+            if ox + 4 <= ow {
+                emit(ox);
+                ox += 4;
+            }
+            if ox < ow {
+                emit(ow - 4);
+            }
+        } else if dual {
+            let emit8 = |ox: usize| {
+                let mut a0 = vdupq_n_f32(0.0);
+                let mut a1 = vdupq_n_f32(0.0);
+                for ky in 0..kh {
+                    let row = base.add(ky * pwidth);
+                    for kx in 0..kw {
+                        let wv = vdupq_n_f32(*wc.add(ky * kw + kx));
+                        let p = row.add(ox * sw + kx);
+                        let (x0, x1) = if sw == 1 {
+                            (vld1q_f32(p), vld1q_f32(p.add(4)))
+                        } else {
+                            (
+                                vuzp1q_f32(vld1q_f32(p), vld1q_f32(p.add(4))),
+                                vuzp1q_f32(vld1q_f32(p.add(8)), vld1q_f32(p.add(12))),
+                            )
+                        };
+                        a0 = vfmaq_f32(a0, wv, x0);
+                        a1 = vfmaq_f32(a1, wv, x1);
+                    }
+                }
+                vst1q_f32(yrow.add(ox), vaddq_f32(a0, vbias));
+                vst1q_f32(yrow.add(ox + 4), vaddq_f32(a1, vbias));
+            };
+            while ox + 8 <= ow {
+                emit8(ox);
+                ox += 8;
+            }
+            if ox + 4 <= ow {
+                emit(ox);
+                ox += 4;
+            }
+            if ox < ow {
+                emit(ow - 4);
+            }
+        } else {
+            while ox + 4 <= ow {
+                emit(ox);
+                ox += 4;
+            }
+            if ox < ow {
+                emit(ow - 4);
+            }
         }
     }
 }
