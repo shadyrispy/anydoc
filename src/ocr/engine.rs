@@ -130,7 +130,13 @@ pub struct QppOcrEngine {
     /// Inputs needed to build `cell_engine` on first use.
     tier: Tier,
     paths: ModelPaths,
-    threads: usize,
+    /// Thread count requested for the optional cell engine
+    /// (`ANYDOC_QPPOCR_CELL_THREADS`, default 1). qppocr sizes its fork/join
+    /// pool once, on first use, so this only takes effect when the cell engine
+    /// is the first engine to run a parallel op — never on the page → table
+    /// path, where page OCR has already sized the pool. The per-cell lever
+    /// that does work there is `set_serial_execution` in `table.rs`.
+    cell_threads: usize,
     /// `qppocr 0.5.0/<tier>`.
     identity: String,
 }
@@ -154,12 +160,13 @@ impl QppOcrEngine {
             det_limit_side_len: (side * 4 / 5).max(736),
         });
         let engine = build_qppocr_engine(tier, paths, threads, sizing)?;
+        let cell_threads = qppocr_cell_threads();
         Ok(Self {
             engine,
             cell_engine: OnceLock::new(),
             tier,
             paths: paths.clone(),
-            threads,
+            cell_threads,
             identity: match det_side {
                 Some(side) => format!("qppocr 0.5.0/{tier} det{side}"),
                 None => format!("qppocr 0.5.0/{tier}"),
@@ -181,7 +188,8 @@ impl QppOcrEngine {
                 };
                 let rss_before = current_rss_bytes();
                 let started = Instant::now();
-                match build_qppocr_engine(self.tier, &self.paths, self.threads, Some(sizing)) {
+                match build_qppocr_engine(self.tier, &self.paths, self.cell_threads, Some(sizing))
+                {
                     Ok(engine) => {
                         let build_ms = millis(started.elapsed());
                         let extra_rss = match (rss_before, current_rss_bytes()) {
@@ -192,8 +200,10 @@ impl QppOcrEngine {
                             _ => "unknown".to_string(),
                         };
                         log::info!(
-                            "table: cell OCR engine ready (side={side} det_limit={} build={build_ms:.1}ms rss={extra_rss})",
-                            sizing.det_limit_side_len
+                            "table: cell OCR engine ready (side={side} det_limit={} threads={} pool={} build={build_ms:.1}ms rss={extra_rss})",
+                            sizing.det_limit_side_len,
+                            self.cell_threads,
+                            qppocr_kernels::par::threads()
                         );
                         Some(engine)
                     }
@@ -318,6 +328,20 @@ fn parse_cell_side(raw: Option<&str>) -> Option<i32> {
 
 fn qppocr_cell_side() -> Option<i32> {
     parse_cell_side(std::env::var("ANYDOC_QPPOCR_CELL_SIDE").ok().as_deref())
+}
+
+/// Parses `ANYDOC_QPPOCR_CELL_THREADS` (default 1, positive integers only).
+/// qppocr sizes one process-wide fork/join pool on first use, so a per-engine
+/// value cannot take effect once page OCR has built the pool; see the
+/// `cell_threads` field comment.
+fn qppocr_cell_threads() -> usize {
+    parse_cell_threads(std::env::var("ANYDOC_QPPOCR_CELL_THREADS").ok().as_deref())
+}
+
+fn parse_cell_threads(raw: Option<&str>) -> usize {
+    raw.and_then(|value| value.trim().parse::<usize>().ok())
+        .filter(|threads| *threads > 0)
+        .unwrap_or(1)
 }
 
 /// Detector short-side target for a cell engine. Keeping it at 4/5 of the long
@@ -661,5 +685,16 @@ mod tests {
         let lines = engine.recognize_cell_rgb(4, 4, &[255, 255, 255]).unwrap();
         assert_eq!(lines[0].text, "rgb");
         assert_eq!(engine.rgb_calls.load(std::sync::atomic::Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn cell_threads_parse_to_positive_values_with_one_default() {
+        assert_eq!(parse_cell_threads(None), 1);
+        assert_eq!(parse_cell_threads(Some("")), 1);
+        assert_eq!(parse_cell_threads(Some("0")), 1);
+        assert_eq!(parse_cell_threads(Some("-4")), 1);
+        assert_eq!(parse_cell_threads(Some("bogus")), 1);
+        assert_eq!(parse_cell_threads(Some("1")), 1);
+        assert_eq!(parse_cell_threads(Some(" 8 ")), 8);
     }
 }

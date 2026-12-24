@@ -63,6 +63,11 @@ firecrawl-pdfium = "0.1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 qppocr = { version = "=0.5.0", default-features = false, features = ["std", "parallel", "image-decode"] }
+# `qppocr-kernels` is already in the tree through qppocr; the direct edge lets
+# table-cell parallelism pin each worker to the bit-identical serial execution
+# path (`par::set_serial_execution`) instead of contending on qppocr's
+# process-global fork/join pool.
+qppocr-kernels = { version = "=0.5.0", default-features = false, features = ["parallel"] }
 lopdf = { version = "0.45", default-features = false, features = ["rayon"] }
 # Direct PDF JPEG extraction must keep the embedded sample array: qppocr's
 # `decode_bytes` applies EXIF orientation, but a PDF decoder (pdfium) ignores

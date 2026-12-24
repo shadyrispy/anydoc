@@ -9,6 +9,7 @@
 //! Only pages with a real grid (at least 2×2 cells bounded by long dark
 //! horizontal and vertical runs) are touched; prose pages have no such runs.
 
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Instant;
 
 use crate::ocr::OcrLine;
@@ -66,6 +67,46 @@ fn skip_second_inset(
     skip_conf: Option<f32>,
 ) -> bool {
     index == 0 && found_text && skip_conf.is_some_and(|minimum| confidence >= minimum)
+}
+
+/// `ANYDOC_TABLE_CELL_PARALLEL=N` fans a page's cell crops out over `N`
+/// worker threads. Unset/`0` keeps the serial path (default). It is only used
+/// when the second-inset skip is off: the skip makes a cell's second crop
+/// depend on its first read, which a deterministic pre-built job table cannot
+/// know without serializing that decision.
+const TABLE_CELL_PARALLEL_ENV: &str = "ANYDOC_TABLE_CELL_PARALLEL";
+/// `ANYDOC_TABLE_CELL_PARALLEL_VERIFY=1` re-runs a parallel batch serially and
+/// compares the reads, falling back to serial on any drift. Off by default.
+const TABLE_CELL_PARALLEL_VERIFY_ENV: &str = "ANYDOC_TABLE_CELL_PARALLEL_VERIFY";
+
+fn table_cell_parallelism() -> usize {
+    let raw = std::env::var(TABLE_CELL_PARALLEL_ENV).ok();
+    let parsed = parse_table_cell_parallel(raw.as_deref());
+    if let Some(raw) = raw.as_deref()
+        && parsed == 0
+        && !matches!(raw.trim().to_ascii_lowercase().as_str(), "" | "0" | "off" | "false" | "no")
+    {
+        log::warn!("table: ignoring invalid {TABLE_CELL_PARALLEL_ENV}={raw:?}");
+    }
+    parsed
+}
+
+/// `0`/unset/`off` disables the parallel cell loop; a positive integer is the
+/// worker count.
+fn parse_table_cell_parallel(value: Option<&str>) -> usize {
+    let Some(raw) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return 0;
+    };
+    if matches!(raw.to_ascii_lowercase().as_str(), "off" | "false" | "no") {
+        return 0;
+    }
+    raw.parse::<usize>().unwrap_or(0)
+}
+
+fn table_cell_parallel_verify() -> bool {
+    std::env::var(TABLE_CELL_PARALLEL_VERIFY_ENV).ok().is_some_and(|raw| {
+        matches!(raw.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
+    })
 }
 
 /// `ANYDOC_CELL_TIMING_SAMPLE=N` logs det/rec splits for the first `N` cell
@@ -363,92 +404,43 @@ fn lines_in_cell(lines: &[OcrLine], x0: u32, y0: u32, x1: u32, y1: u32) -> Vec<&
         .collect()
 }
 
-/// Rebuilds a grid page as one line per row. `None` keeps the original lines.
-pub fn recover_table_rows(
+/// One re-recognition of a cropped cell, scheduled in the exact row-major
+/// order the serial loop would have issued it.
+struct CellJob {
+    cw: u32,
+    ch: u32,
+    pixels: Vec<u8>,
+}
+
+/// A cell's serial-loop inputs, plus the indices of the planned jobs that
+/// re-read its crop (tight inset first, then loose).
+struct CellPlan {
+    existing: String,
+    existing_conf: f32,
+    reads: Vec<usize>,
+}
+
+struct RowPlan {
+    ry0: u32,
+    ry1: u32,
+    cells: Vec<CellPlan>,
+}
+
+/// The original serial cell loop, moved verbatim. Used both as the default
+/// and whenever a config cannot be planned up front (second-inset skip on).
+#[allow(clippy::too_many_arguments)]
+fn recover_rows_serial(
     engine: &dyn LocalOcr,
-    width: u32,
-    height: u32,
     rgb: &[u8],
-    lines: &[OcrLine],
-) -> Option<Vec<OcrLine>> {
-    let mut timing = SegmentTimings::default();
-    let page = TablePage { width, height, rgb, rule_rgb: rgb };
-    recover_table_rows_impl(engine, page, lines, false, &mut timing)
-}
-
-/// Like [`recover_table_rows`], but detects the ruling grid on `rule_rgb` and
-/// crops cells from `rgb`.
-///
-/// The OCR frontends binarize the page for recognition, which erases a thin
-/// antialiased rule (the left-rotated table's right border at luminance 142
-/// against the 140 cutoff). Detection uses the pixels before binarization;
-/// crops still use the cleaned page the recognizer saw.
-pub fn recover_table_rows_with_rules(
-    engine: &dyn LocalOcr,
     width: u32,
-    height: u32,
-    rgb: &[u8],
-    rule_rgb: &[u8],
+    grid: &Grid,
     lines: &[OcrLine],
-) -> Option<Vec<OcrLine>> {
-    let mut timing = SegmentTimings::default();
-    let page = TablePage { width, height, rgb, rule_rgb };
-    recover_table_rows_impl(engine, page, lines, true, &mut timing)
-}
-
-/// [`recover_table_rows_with_rules`] plus the segment's wall and engine time.
-pub(crate) fn recover_table_rows_with_rules_timed(
-    engine: &dyn LocalOcr,
-    width: u32,
-    height: u32,
-    rgb: &[u8],
-    rule_rgb: &[u8],
-    lines: &[OcrLine],
-) -> (Option<Vec<OcrLine>>, SegmentTimings) {
-    let started = Instant::now();
-    let mut timing = SegmentTimings::default();
-    let page = TablePage { width, height, rgb, rule_rgb };
-    let rebuilt = recover_table_rows_impl(engine, page, lines, true, &mut timing);
-    (rebuilt, SegmentTimings { total_ms: millis(started.elapsed()), ocr_ms: timing.ocr_ms })
-}
-
-struct TablePage<'a> {
-    width: u32,
-    height: u32,
-    rgb: &'a [u8],
-    rule_rgb: &'a [u8],
-}
-
-fn recover_table_rows_impl(
-    engine: &dyn LocalOcr,
-    page: TablePage<'_>,
-    lines: &[OcrLine],
-    require_table_like: bool,
+    x0: u32,
+    x1: u32,
+    skip_conf: Option<f32>,
     timing: &mut SegmentTimings,
-) -> Option<Vec<OcrLine>> {
-    let TablePage { width, height, rgb, rule_rgb } = page;
-    // Detection scans every row and column of the page. Prose pages cannot
-    // yield a grid, and their OCR lines already show that: skip the scan
-    // unless the lines carry table geometry.
-    if require_table_like && !crate::ocr::assemble::table_like_page(lines) {
-        return None;
-    }
-    let grid = detect_grid(rule_rgb, width, height)?;
-    let (x0, x1) = (grid.xs[0], *grid.xs.last()?);
-    let inside: Vec<&OcrLine> = lines
-        .iter()
-        .filter(|line| {
-            let cx = line.quad.iter().map(|p| p[0]).sum::<f32>() / 4.0;
-            let cy = line.quad.iter().map(|p| p[1]).sum::<f32>() / 4.0;
-            grid.contains(cx, cy)
-        })
-        .collect();
-    if inside.len() < 3 {
-        return None;
-    }
-
+) -> (Vec<(u32, OcrLine)>, usize) {
     let mut crops = 0usize;
-    let skip_conf = cell_inset_skip_conf();
     let mut rows: Vec<(u32, OcrLine)> = Vec::new();
     for band in grid.ys.windows(2) {
         let (ry0, ry1) = (band[0], band[1]);
@@ -533,8 +525,7 @@ fn recover_table_rows_impl(
         // Cells keep their boundaries with a sentinel so the markdown layer can
         // emit one GFM row instead of a run of glued cell text. Empty cells
         // stay in place: dropping them shifts every following column.
-        let row_text =
-            cells.iter().cloned().collect::<Vec<_>>().join(&crate::ocr::TABLE_CELL_SEP.to_string());
+        let row_text = cells.join(&crate::ocr::TABLE_CELL_SEP.to_string());
         if row_text.trim_matches(crate::ocr::TABLE_CELL_SEP).trim().is_empty() {
             continue;
         }
@@ -558,6 +549,338 @@ fn recover_table_rows_impl(
             },
         ));
     }
+    (rows, crops)
+}
+
+/// Builds the deterministic cell job table in row-major order (same crops,
+/// same `MAX_CELL_CROPS` quota, same order as [`recover_rows_serial`] with
+/// the second-inset skip off), recognizes the crops on a bounded worker
+/// pool, then replays the unchanged selection logic over the stored reads.
+#[allow(clippy::too_many_arguments)]
+fn recover_rows_parallel(
+    engine: &dyn LocalOcr,
+    rgb: &[u8],
+    width: u32,
+    grid: &Grid,
+    lines: &[OcrLine],
+    x0: u32,
+    x1: u32,
+    parallel: usize,
+) -> (Vec<(u32, OcrLine)>, usize, f64) {
+    let (plans, jobs, crops) = build_cell_plans(rgb, width, grid, lines);
+    let (results, elapsed) = run_cell_jobs(engine, &jobs, parallel);
+
+    let mut ocr_ms = 0.0;
+    let mut rows: Vec<(u32, OcrLine)> = Vec::new();
+    for row in plans {
+        let mut cells: Vec<String> = Vec::new();
+        let mut confidences: Vec<f32> = Vec::new();
+        for cell in row.cells {
+            let mut text = cell.existing.clone();
+            let mut best: Option<(String, f32)> = None;
+            for job in &cell.reads {
+                ocr_ms += elapsed[*job];
+                let Ok(recognized) = &results[*job] else {
+                    continue;
+                };
+                let candidate = recognized
+                    .iter()
+                    .map(|line| line.text.trim())
+                    .filter(|t| !t.is_empty())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let confidence =
+                    recognized.iter().map(|line| line.confidence).fold(0.0f32, f32::max);
+                let found_text = !candidate.is_empty();
+                if found_text
+                    && best.as_ref().is_none_or(|(_, best_conf)| confidence > *best_conf)
+                {
+                    best = Some((candidate, confidence));
+                }
+            }
+            if let Some((candidate, confidence)) = best
+                && (text.is_empty() || confidence > cell.existing_conf + 0.05)
+            {
+                text = candidate;
+            }
+            cells.push(text);
+            confidences.push(cell.existing_conf);
+        }
+        let row_text = cells.join(&crate::ocr::TABLE_CELL_SEP.to_string());
+        if row_text.trim_matches(crate::ocr::TABLE_CELL_SEP).trim().is_empty() {
+            continue;
+        }
+        let size = ((row.ry1 - row.ry0) as f32 * 0.55).max(8.0);
+        let quad = [
+            [x0 as f32, row.ry0 as f32],
+            [x1 as f32, row.ry0 as f32],
+            [x1 as f32, row.ry1 as f32],
+            [x0 as f32, row.ry1 as f32],
+        ];
+        rows.push((
+            row.ry0,
+            OcrLine {
+                text: row_text,
+                confidence: confidences.iter().copied().fold(1.0f32, f32::min),
+                quad,
+                size: Some(size),
+                source: crate::layout::TextSource::Ocr,
+                fill_color: None,
+                alpha: None,
+            },
+        ));
+    }
+    (rows, crops, ocr_ms)
+}
+
+/// Builds the deterministic cell plan: the same row-major crop order, the same
+/// two insets, and the same `MAX_CELL_CROPS` quota the serial loop uses (with
+/// the second-inset skip off). Pure: no engine calls.
+fn build_cell_plans(
+    rgb: &[u8],
+    width: u32,
+    grid: &Grid,
+    lines: &[OcrLine],
+) -> (Vec<RowPlan>, Vec<CellJob>, usize) {
+    let mut crops = 0usize;
+    let mut jobs: Vec<CellJob> = Vec::new();
+    let mut plans: Vec<RowPlan> = Vec::new();
+    for band in grid.ys.windows(2) {
+        let (ry0, ry1) = (band[0], band[1]);
+        let mut plans_cells: Vec<CellPlan> = Vec::new();
+        for column in grid.xs.windows(2) {
+            let (cx0, cx1) = (column[0], column[1]);
+            let found = lines_in_cell(lines, cx0, ry0, cx1, ry1);
+            let existing = found
+                .iter()
+                .map(|line| line.text.trim())
+                .filter(|t| !t.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let existing_conf = found.iter().map(|line| line.confidence).fold(1.0f32, f32::min);
+            let existing_ok = !existing.is_empty() && existing_conf >= TRUST_CONFIDENCE;
+            let mut reads = Vec::new();
+            if !existing_ok && crops < MAX_CELL_CROPS {
+                for inset in [2u32, 5] {
+                    if crops >= MAX_CELL_CROPS {
+                        break;
+                    }
+                    let Some((cw, ch, pixels)) =
+                        crop(rgb, width as usize, cx0, ry0, cx1, ry1, inset)
+                    else {
+                        continue;
+                    };
+                    crops += 1;
+                    reads.push(jobs.len());
+                    jobs.push(CellJob { cw, ch, pixels });
+                }
+            }
+            plans_cells.push(CellPlan { existing, existing_conf, reads });
+        }
+        plans.push(RowPlan { ry0, ry1, cells: plans_cells });
+    }
+    (plans, jobs, crops)
+}
+
+/// Recognizes every job. `parallel <= 1` runs inline on the caller (the
+/// baseline pool behaviour). Above that, each worker thread disables the
+/// fork-join pool for its own calls: qppocr then runs the same chunks with the
+/// same accumulation order on that thread, which keeps the output
+/// byte-identical while avoiding the `fork_mu` contention that concurrent
+/// default-mode calls would hit.
+fn run_cell_jobs(
+    engine: &dyn LocalOcr,
+    jobs: &[CellJob],
+    parallel: usize,
+) -> (Vec<Result<Vec<OcrLine>, String>>, Vec<f64>) {
+    let count = jobs.len();
+    let mut results: Vec<Option<Result<Vec<OcrLine>, String>>> = (0..count).map(|_| None).collect();
+    let mut elapsed = vec![0.0f64; count];
+
+    let run_one = |job: &CellJob| -> (Result<Vec<OcrLine>, String>, f64) {
+        let started = Instant::now();
+        let result = engine
+            .recognize_cell_rgb(job.cw, job.ch, &job.pixels)
+            .map_err(|error| error.to_string());
+        (result, millis(started.elapsed()))
+    };
+
+    if parallel <= 1 || count <= 1 {
+        for (index, job) in jobs.iter().enumerate() {
+            let (result, ms) = run_one(job);
+            results[index] = Some(result);
+            elapsed[index] = ms;
+        }
+    } else {
+        let workers = parallel.min(count);
+        let next = AtomicUsize::new(0);
+        let collected = std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(workers);
+            for _ in 0..workers {
+                handles.push(scope.spawn(|| {
+                    qppocr_kernels::par::set_serial_execution(true);
+                    qppocr_kernels::par::enable_flush_denormals();
+                    let mut local = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        if index >= count {
+                            break;
+                        }
+                        let (result, ms) = run_one(&jobs[index]);
+                        local.push((index, result, ms));
+                    }
+                    local
+                }));
+            }
+            let mut all = Vec::with_capacity(count);
+            for handle in handles {
+                match handle.join() {
+                    Ok(local) => all.extend(local),
+                    Err(_) => return None,
+                }
+            }
+            Some(all)
+        });
+        match collected {
+            Some(all) => {
+                for (index, result, ms) in all {
+                    results[index] = Some(result);
+                    elapsed[index] = ms;
+                }
+            }
+            None => {
+                log::warn!(
+                    "table: parallel cell batch panicked; falling back to serial for this page"
+                );
+                for (index, job) in jobs.iter().enumerate() {
+                    let (result, ms) = run_one(job);
+                    results[index] = Some(result);
+                    elapsed[index] = ms;
+                }
+            }
+        }
+    }
+
+    // Optional safety net: re-run the batch on the caller (the serial
+    // baseline path) and compare reads. Any drift means the parallel calls
+    // were not independent; keep the serial reads so output is unchanged.
+    if parallel > 1 && count > 1 && table_cell_parallel_verify() {
+        let snapshot = results.clone();
+        let mut drift = 0usize;
+        for (index, job) in jobs.iter().enumerate() {
+            let (result, ms) = run_one(job);
+            if snapshot[index].as_ref() != Some(&result) {
+                drift += 1;
+            }
+            results[index] = Some(result);
+            elapsed[index] = ms;
+        }
+        if drift > 0 {
+            log::warn!(
+                "table: cell parallel drift on {drift}/{count} reads; using serial results"
+            );
+        }
+    }
+
+    let results: Vec<Result<Vec<OcrLine>, String>> =
+        results.into_iter().map(|slot| slot.expect("every job runs")).collect();
+    (results, elapsed)
+}
+
+/// Rebuilds a grid page as one line per row. `None` keeps the original lines.
+pub fn recover_table_rows(
+    engine: &dyn LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    lines: &[OcrLine],
+) -> Option<Vec<OcrLine>> {
+    let mut timing = SegmentTimings::default();
+    let page = TablePage { width, height, rgb, rule_rgb: rgb };
+    recover_table_rows_impl(engine, page, lines, false, &mut timing)
+}
+
+/// Like [`recover_table_rows`], but detects the ruling grid on `rule_rgb` and
+/// crops cells from `rgb`.
+///
+/// The OCR frontends binarize the page for recognition, which erases a thin
+/// antialiased rule (the left-rotated table's right border at luminance 142
+/// against the 140 cutoff). Detection uses the pixels before binarization;
+/// crops still use the cleaned page the recognizer saw.
+pub fn recover_table_rows_with_rules(
+    engine: &dyn LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    rule_rgb: &[u8],
+    lines: &[OcrLine],
+) -> Option<Vec<OcrLine>> {
+    let mut timing = SegmentTimings::default();
+    let page = TablePage { width, height, rgb, rule_rgb };
+    recover_table_rows_impl(engine, page, lines, true, &mut timing)
+}
+
+/// [`recover_table_rows_with_rules`] plus the segment's wall and engine time.
+pub(crate) fn recover_table_rows_with_rules_timed(
+    engine: &dyn LocalOcr,
+    width: u32,
+    height: u32,
+    rgb: &[u8],
+    rule_rgb: &[u8],
+    lines: &[OcrLine],
+) -> (Option<Vec<OcrLine>>, SegmentTimings) {
+    let started = Instant::now();
+    let mut timing = SegmentTimings::default();
+    let page = TablePage { width, height, rgb, rule_rgb };
+    let rebuilt = recover_table_rows_impl(engine, page, lines, true, &mut timing);
+    (rebuilt, SegmentTimings { total_ms: millis(started.elapsed()), ocr_ms: timing.ocr_ms })
+}
+
+struct TablePage<'a> {
+    width: u32,
+    height: u32,
+    rgb: &'a [u8],
+    rule_rgb: &'a [u8],
+}
+
+fn recover_table_rows_impl(
+    engine: &dyn LocalOcr,
+    page: TablePage<'_>,
+    lines: &[OcrLine],
+    require_table_like: bool,
+    timing: &mut SegmentTimings,
+) -> Option<Vec<OcrLine>> {
+    let TablePage { width, height, rgb, rule_rgb } = page;
+    // Detection scans every row and column of the page. Prose pages cannot
+    // yield a grid, and their OCR lines already show that: skip the scan
+    // unless the lines carry table geometry.
+    if require_table_like && !crate::ocr::assemble::table_like_page(lines) {
+        return None;
+    }
+    let grid = detect_grid(rule_rgb, width, height)?;
+    let (x0, x1) = (grid.xs[0], *grid.xs.last()?);
+    let inside: Vec<&OcrLine> = lines
+        .iter()
+        .filter(|line| {
+            let cx = line.quad.iter().map(|p| p[0]).sum::<f32>() / 4.0;
+            let cy = line.quad.iter().map(|p| p[1]).sum::<f32>() / 4.0;
+            grid.contains(cx, cy)
+        })
+        .collect();
+    if inside.len() < 3 {
+        return None;
+    }
+
+    let skip_conf = cell_inset_skip_conf();
+    let parallel = table_cell_parallelism();
+    let (mut rows, crops) = if parallel > 0 && skip_conf.is_none() {
+        let (rows, crops, ocr_ms) =
+            recover_rows_parallel(engine, rgb, width, &grid, lines, x0, x1, parallel);
+        timing.ocr_ms += ocr_ms;
+        (rows, crops)
+    } else {
+        recover_rows_serial(engine, rgb, width, &grid, lines, x0, x1, skip_conf, timing)
+    };
     if rows.len() < 2 {
         return None;
     }
@@ -756,5 +1079,120 @@ mod tests {
         let rows = recover_table_rows(&engine, w as u32, h as u32, &rgb, &lines).expect("rows");
         assert!(engine.calls.load(std::sync::atomic::Ordering::Relaxed) > 0);
         assert_eq!(rows[1].text, "1\u{e000}补");
+    }
+
+    #[test]
+    fn parallel_switch_parses_counts_and_off_spellings() {
+        assert_eq!(parse_table_cell_parallel(None), 0);
+        assert_eq!(parse_table_cell_parallel(Some("")), 0);
+        assert_eq!(parse_table_cell_parallel(Some("0")), 0);
+        assert_eq!(parse_table_cell_parallel(Some("off")), 0);
+        assert_eq!(parse_table_cell_parallel(Some("FALSE")), 0);
+        assert_eq!(parse_table_cell_parallel(Some("no")), 0);
+        assert_eq!(parse_table_cell_parallel(Some("1")), 1);
+        assert_eq!(parse_table_cell_parallel(Some(" 4 ")), 4);
+        assert_eq!(parse_table_cell_parallel(Some("8")), 8);
+        assert_eq!(parse_table_cell_parallel(Some("bogus")), 0);
+    }
+
+    #[test]
+    fn cell_plan_is_row_major_and_stops_at_the_crop_budget() {
+        // 2 rows x 13 empty cells = 26 cells. Two insets each would be 52
+        // crops, so the quota cuts it at MAX_CELL_CROPS in row-major order.
+        let (w, h) = (300usize, 250usize);
+        let rgb = blank(w, h);
+        let grid = Grid {
+            xs: (0..=13).map(|index| index * 20).collect(),
+            ys: vec![0, 100, 200],
+        };
+        let (plans, jobs, crops) = build_cell_plans(&rgb, w as u32, &grid, &[]);
+        assert_eq!(plans.len(), 2);
+        assert_eq!(crops, MAX_CELL_CROPS);
+        assert_eq!(jobs.len(), MAX_CELL_CROPS);
+        // Every read index is used once, in row-major, inset-first order.
+        let read_order: Vec<usize> = plans
+            .iter()
+            .flat_map(|row| row.cells.iter())
+            .flat_map(|cell| cell.reads.iter().copied())
+            .collect();
+        assert_eq!(read_order, (0..MAX_CELL_CROPS).collect::<Vec<_>>());
+        // The 24th cell (0-based) filled the budget; the next one gets nothing.
+        assert_eq!(plans[1].cells[10].reads.len(), 2);
+        assert!(plans[1].cells[11].reads.is_empty());
+        assert!(plans[1].cells[12].reads.is_empty());
+    }
+
+    /// Deterministic cell reader: text and confidence depend only on the crop,
+    /// so the serial and parallel paths must agree exactly.
+    struct EchoOcr;
+
+    impl LocalOcr for EchoOcr {
+        fn model(&self) -> &str {
+            "echo"
+        }
+
+        fn recognize(&self, _image_bytes: &[u8]) -> Result<Vec<OcrLine>, crate::ocr::OcrError> {
+            unreachable!("table cells use raw RGB")
+        }
+
+        fn recognize_rgb(
+            &self,
+            _width: u32,
+            _height: u32,
+            _rgb: &[u8],
+        ) -> Result<Vec<OcrLine>, crate::ocr::OcrError> {
+            unreachable!("table cells use recognize_cell_rgb")
+        }
+
+        fn recognize_cell_rgb(
+            &self,
+            width: u32,
+            height: u32,
+            rgb: &[u8],
+        ) -> Result<Vec<OcrLine>, crate::ocr::OcrError> {
+            let checksum: u32 = rgb.iter().map(|byte| *byte as u32).sum();
+            let confidence = 0.5 + (width % 7) as f32 / 10.0;
+            Ok(vec![OcrLine {
+                text: format!("w{width}h{height}s{checksum}"),
+                confidence,
+                quad: [
+                    [1.0, 1.0],
+                    [2.0, 1.0],
+                    [2.0, 2.0],
+                    [1.0, 2.0],
+                ],
+                size: Some(10.0),
+                source: crate::layout::TextSource::Ocr,
+                fill_color: None,
+                alpha: None,
+            }])
+        }
+    }
+
+    #[test]
+    fn parallel_rows_match_the_serial_rows() {
+        let (w, h) = (300usize, 250usize);
+        let rgb = blank(w, h);
+        let grid = Grid {
+            xs: (0..=5).map(|index| index * 50).collect(),
+            ys: vec![0, 100, 200],
+        };
+        let (x0, x1) = (grid.xs[0], *grid.xs.last().unwrap());
+        let mut timing = SegmentTimings::default();
+        let (serial_rows, serial_crops) = recover_rows_serial(
+            &EchoOcr,
+            &rgb,
+            w as u32,
+            &grid,
+            &[],
+            x0,
+            x1,
+            None,
+            &mut timing,
+        );
+        let (parallel_rows, parallel_crops, _) =
+            recover_rows_parallel(&EchoOcr, &rgb, w as u32, &grid, &[], x0, x1, 4);
+        assert_eq!(serial_rows, parallel_rows);
+        assert_eq!(serial_crops, parallel_crops);
     }
 }
