@@ -2,6 +2,46 @@
 
 本仓库自上游 v0.2.5 fork 后自行递增版本；格式参照 Keep a Changelog。
 
+## 0.2.15 — 2026-12-24
+
+本版在 0.2.14 基础上合并表格 cell 批处理与零差异 OCR 内核。表格 cell
+并行、条件式第二 inset 与 cell-only 引擎都以开关提供、默认关闭；默认路径
+只切换 qppocr 0.5.0 的零差异内核组合（R1/R2/R3、D1/D2/D3、
+DET_DW2/DET_DW0、R4），170 文件语料上 qppocr 与 MNN 均 170/170 与
+0.2.14 逐字节一致。
+
+### Added
+
+- 表格 cell 并行识别：同页 cell 裁剪按确定的行优先顺序组成批次，在受限
+  `std::thread::scope` 池内识别后按原选择逻辑回放；worker 线程把 qppocr
+  切到串行执行，避免并发争用。`ANYDOC_TABLE_CELL_PARALLEL=N` 开启
+  （默认关），`ANYDOC_TABLE_CELL_PARALLEL_VERIFY=1` 可串行复跑比对；
+  135 合同与全语料输出逐字节不变（item 226）。
+- 条件式第二 inset：`ANYDOC_TABLE_CELL_INSET_CONF` 命中时跳过第二次
+  inset；所有候选阈值都会改变 135 合同输出，故保持默认关闭。
+- cell-only qppocr 引擎：`ANYDOC_QPPOCR_CELL_SIDE` 选边实验开关，默认关闭；
+  表重建耗时随 `--timing` 拆到 `table_ms`/`recover_ms`/`table_ocr_ms`/
+  `recover_ocr_ms`。
+- `--timing` 输出 MNN preprocess/det/rec 分阶段耗时。
+
+### Changed
+
+- 零差异 OCR 内核默认开启：R1（融合 rec 输出头）、R2（rec 缓冲复用）、
+  R3（rec 分片随核数伸缩）、D1/D2（det 1×1 对折与 Resize+Add 融合）、
+  D3（det 同形 work 复用与 uninit 输入）、DET_DW2（depthwise NEON 16 列）、
+  DET_DW0（depthwise 零拷贝）、R4（rec 输出头向量化 argmax）；
+  `ANYDOC_ZD_*=0` 或 `ANYDOC_ZD_OLD_RECHEAD=1` 可逐项回滚。D4 与
+  `REC_HEADBATCH` 保持默认关。
+- vendored qppocr 升至 0.5.0；MNN 预处理去掉多余拷贝并并行化 crop，推理
+  改为零拷贝 I/O 与动态 shape 缓存；每引擎线程数按核数与 proot 环境缩放。
+- 引擎版本升至 `0.2.15`；python/wasm/node 包版本同步为 `0.2.15`，
+  `check-versions.sh` 五处一致。
+
+### Fixed
+
+- 低核数/proot 环境下 MNN 不再按固定线程数过订阅，按核数与 quota 缩放。
+- cls `pack_crop` 保持零初始化输入契约，复用缓冲不会把旧像素带进分类器。
+
 ## 0.2.14 — 2026-12-23
 
 本版为图片型 PDF 增加“条件式主图直取”：无文字层、单张满页图、有效分辨率

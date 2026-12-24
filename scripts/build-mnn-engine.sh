@@ -132,7 +132,7 @@ MNN_LIB_DIR="$MNN_PREFIX/lib" MNN_INCLUDE_DIR="$MNN_SRC/include" \
   --bridge-manifest "$REPO_ROOT/mnn-bridge/Cargo.toml" \
   --toolchain "$TOOLCHAIN" \
   ${COMMIT:+--commit "$COMMIT"} \
-  --build-id "0.2.7-mnn-$PRECISION-${COMMIT:-$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || echo unknown)}"
+  --build-id "0.2.15-mnn-$PRECISION-${COMMIT:-$(git -C "$REPO_ROOT" rev-parse --short=7 HEAD 2>/dev/null || echo unknown)}"
 
 log "完成"
 echo "  目录: $OUT"

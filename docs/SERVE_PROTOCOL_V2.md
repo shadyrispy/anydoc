@@ -59,7 +59,7 @@ v2 在同一个流里新增两种请求：
   "max_frame_bytes": 134217728,
   "engine": "anydoc",
   "ocr_engine": "auto",
-  "build": "0.2.14",
+  "build": "0.2.15",
   "elapsed_ms": 0
 }
 ```
@@ -274,7 +274,7 @@ stdin EOF 后：停止读取 → 关闭队列 → 已入队任务执行完 → f
 
 - v1 请求/响应字段一个不改；旧客户端不需要感知 v2。
 - 旧引擎不认 `hello` 或 `ocr_page` 时返回 `code:2`，客户端回退路径模式。
-- `--version` 仍是 `anydoc <crate版本> <构建号>`；0.2.14 只增补路径请求 `dpi`，不改格式。
+- `--version` 仍是 `anydoc <crate版本> <构建号>`；0.2.14 只增补路径请求 `dpi`，0.2.15 无字段变化，两版都不改格式。
 
 ---
 
