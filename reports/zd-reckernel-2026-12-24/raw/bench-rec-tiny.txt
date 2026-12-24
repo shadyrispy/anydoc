@@ -1,0 +1,9 @@
+rec tiny 160->320      M=320 N=495 K=160: 并行     0.40 ms ( 125.7 GFLOP/s) | 串行     0.64 ms (  79.7 GFLOP/s)
+rec tiny 320->160      M=160 N=495 K=320: 并行     0.55 ms (  92.8 GFLOP/s) | 串行     1.07 ms (  47.3 GFLOP/s)
+rec tiny 96->192       M=192 N=990 K=96: 并行     0.56 ms (  65.7 GFLOP/s) | 串行     0.59 ms (  62.0 GFLOP/s)
+rec tiny 192->96       M=96 N=990 K=192: 并行     0.56 ms (  65.4 GFLOP/s) | 串行     0.43 ms (  84.5 GFLOP/s)
+rec tiny 48->96        M=96 N=1980 K=48: 并行     0.19 ms (  95.9 GFLOP/s) | 串行     0.22 ms (  84.0 GFLOP/s)
+rec tiny 96->48        M=48 N=1980 K=96: 并行     0.15 ms ( 120.6 GFLOP/s) | 串行     0.22 ms (  83.7 GFLOP/s)
+rec tiny head          M=82 N=6906 K=80: 并行     0.48 ms ( 190.7 GFLOP/s) | 串行     1.15 ms (  78.8 GFLOP/s)
+rec head softmax 82x6906: R4=0 0.557 ms  pairs_hash=c3f6a74fc49bfff4
+rec head softmax 82x6906: R4=1 0.122 ms  pairs_hash=c3f6a74fc49bfff4

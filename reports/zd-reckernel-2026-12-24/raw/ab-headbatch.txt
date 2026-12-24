@@ -1,0 +1,7 @@
+3 rounds interleaved, engine 50dba76b..., D1=1 D2=1 R4=0, rec=/ocr= medians
+CHUNK=512:
+005  hb0 rec=31.88 ocr=69.34 | hb1 rec=32.32 ocr=68.72 | d_rec=+1.4% d_ocr=-0.9%
+103  hb0 rec=94.03 ocr=130.31 | hb1 rec=96.73 ocr=130.33 | d_rec=+2.9% d_ocr=+0.0%
+CHUNK=2048:
+005  hb0 rec=31.95 ocr=69.21 | hb1 rec=32.35 ocr=70.07 | d_rec=+1.3% d_ocr=+1.2%
+103  hb0 rec=98.93 ocr=138.80 | hb1 rec=101.84 ocr=141.14 | d_rec=+2.9% d_ocr=+1.7%

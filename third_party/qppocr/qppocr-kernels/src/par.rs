@@ -98,6 +98,45 @@ fn zd_d4_on() -> bool {
     }
 }
 
+/// `ANYDOC_ZD_R4`：rec 输出头 `argmax(ev·inv)` 的向量化扫描，**缺省关**。
+///
+/// 只在 aarch64 NEON 行内核里生效；逐位等价性由
+/// `activation::tests::zd_r4_argmax_matches_scalar_scan` 证明。
+static ZD_R4: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// `ANYDOC_ZD_R4` 开关（进程内缓存一次）。
+#[inline]
+pub fn zd_r4_on() -> bool {
+    use std::sync::atomic::Ordering;
+    match ZD_R4.load(Ordering::Relaxed) {
+        1 => true,
+        2 => false,
+        _ => {
+            let on = matches!(
+                std::env::var("ANYDOC_ZD_R4")
+                    .map(|v| v.trim().to_ascii_lowercase())
+                    .as_deref(),
+                Ok("1" | "on" | "true" | "yes")
+            );
+            ZD_R4.store(if on { 1 } else { 2 }, Ordering::Relaxed);
+            on
+        }
+    }
+}
+
+/// 测试用：强制 R4 开关状态（`None` 恢复读环境变量）。
+#[cfg(test)]
+pub(crate) fn set_zd_r4_for_test(on: Option<bool>) {
+    ZD_R4.store(
+        match on {
+            Some(true) => 1,
+            Some(false) => 2,
+            None => 0,
+        },
+        std::sync::atomic::Ordering::Relaxed,
+    );
+}
+
 #[allow(dead_code)]
 fn thresholds_orig() -> &'static Thresholds {
     THRESHOLDS.get_or_init(Thresholds::default)

@@ -817,6 +817,102 @@ mod tests {
         }
     }
 
+    /// R4：`argmax(ev·inv)` 的 NEON 两遍扫描必须与标量严格扫描逐位同解
+    /// （p_argmax 与下标），包含平局、近平局、全相等与真实行宽 6906。
+    #[test]
+    fn zd_r4_argmax_matches_scalar_scan() {
+        use crate::par::set_zd_r4_for_test;
+        let mut seed = 0x1234_5678u32;
+        let mut rnd = || {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1u32 << 24) as f32
+        };
+        for &inner in &[8usize, 9, 13, 37, 64, 257, 6906] {
+            for &blen in &[1usize, inner] {
+                let mut row = vec![0f32; inner];
+                for v in row.iter_mut() {
+                    *v = rnd() * 20.0 - 10.0;
+                }
+                // 平局：三处同值（含紧邻与跨 4-lane 边界的位置）
+                row[1] = row[0];
+                row[inner / 2] = row[0];
+                let bias: Vec<f32> = if blen == 1 {
+                    vec![0.25]
+                } else {
+                    (0..inner).map(|i| ((i * 7) % 13) as f32 * 0.1).collect()
+                };
+                let mut a = row.clone();
+                let mut b = row.clone();
+                let mut pa = [0f32; 2];
+                let mut pb = [0f32; 2];
+                set_zd_r4_for_test(Some(false));
+                // SAFETY: 两个缓冲各自长为 inner，测试线程独占。
+                unsafe {
+                    crate::arch::softmax_bias_argmax_row(
+                        a.as_mut_ptr(),
+                        bias.as_ptr(),
+                        blen,
+                        inner,
+                        pa.as_mut_ptr(),
+                    );
+                }
+                set_zd_r4_for_test(Some(true));
+                // SAFETY: 同上。
+                unsafe {
+                    crate::arch::softmax_bias_argmax_row(
+                        b.as_mut_ptr(),
+                        bias.as_ptr(),
+                        blen,
+                        inner,
+                        pb.as_mut_ptr(),
+                    );
+                }
+                set_zd_r4_for_test(None);
+                assert_eq!(pa[0].to_bits(), pb[0].to_bits(), "p inner={inner} blen={blen}");
+                assert_eq!(pa[1].to_bits(), pb[1].to_bits(), "idx inner={inner} blen={blen}");
+                assert_eq!(
+                    a.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                    b.iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+                    "ev row inner={inner} blen={blen}"
+                );
+            }
+        }
+        // 全相等行：严格 > 的平局取首个（下标 0）。
+        let inner = 64usize;
+        let row = vec![0.5f32; inner];
+        let bias = vec![0f32; inner];
+        let mut a = row.clone();
+        let mut b = row;
+        let mut pa = [0f32; 2];
+        let mut pb = [0f32; 2];
+        set_zd_r4_for_test(Some(false));
+        // SAFETY: 缓冲长为 inner，测试线程独占。
+        unsafe {
+            crate::arch::softmax_bias_argmax_row(
+                a.as_mut_ptr(),
+                bias.as_ptr(),
+                inner,
+                inner,
+                pa.as_mut_ptr(),
+            );
+        }
+        set_zd_r4_for_test(Some(true));
+        // SAFETY: 同上。
+        unsafe {
+            crate::arch::softmax_bias_argmax_row(
+                b.as_mut_ptr(),
+                bias.as_ptr(),
+                inner,
+                inner,
+                pb.as_mut_ptr(),
+            );
+        }
+        set_zd_r4_for_test(None);
+        assert_eq!(pa[0].to_bits(), pb[0].to_bits());
+        assert_eq!(pa[1], 0.0);
+        assert_eq!(pb[1], 0.0);
+    }
+
     #[test]
     fn softmax_bias_argmax_pairs_matches_old_bits() {
         // 生产路径在 FTZ/DAZ 下跑；测试线程也必须一致，否则极端值下

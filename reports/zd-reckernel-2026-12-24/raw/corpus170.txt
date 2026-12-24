@@ -1,0 +1,2 @@
+files=170 ref_rc_nonzero=4 bad=0 (166 MD identical; 4 corrupt/encrypted rc identical)
+103 md=8bf5b860099e31a192252198b1d3faf8d7630bc4e67d1eac15f877f614fff12f

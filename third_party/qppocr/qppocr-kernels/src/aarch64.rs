@@ -607,6 +607,79 @@ unsafe fn bias_q(bias: *const f32, i: usize, scalar: bool, s: f32) -> float32x4_
     }
 }
 
+/// `ev·inv` 上的第一严格最大扫描（标量判据，R4 关时走这条）。
+///
+/// 必须与 `ctc_decode` / 旧 softmax scale pass 的扫描逐字同序：从 0 起、
+/// `>` 严格比较、平局取首个。
+#[inline]
+unsafe fn argmax_scaled_scalar(row: *const f32, inner: usize, inv: f32) -> (usize, f32) {
+    let mut best = 0usize;
+    let mut bestv = *row * inv;
+    for c in 1..inner {
+        let v = *row.add(c) * inv;
+        if v > bestv {
+            best = c;
+            bestv = v;
+        }
+    }
+    (best, bestv)
+}
+
+/// R4：`argmax(ev·inv)` 的 NEON 版，**逐位等价**于
+/// [`argmax_scaled_scalar`]——两遍都是同一批 `ev * inv`（mul 的舍入固定）：
+///
+/// 1. `vmaxq` 求 `max(row[c]·inv)`（逐 lane 精确、结合律无关）；
+/// 2. 再取第一个 `row[c]·inv == max` 的下标。
+///
+/// 严格 `>` 的平局规则 = 首个取得最大值的下标，故与标量扫描同解。
+/// 输入是 softmax 后的 `ev ∈ [0,1]` 且 `inv` 有限正数，无 NaN。
+#[inline]
+unsafe fn argmax_scaled_neon(row: *const f32, inner: usize, inv: f32) -> (usize, f32) {
+    let vinv = vdupq_n_f32(inv);
+    let mut acc = vdupq_n_f32(f32::NEG_INFINITY);
+    let mut i = 0usize;
+    while i + 4 <= inner {
+        acc = vmaxq_f32(acc, vmulq_f32(vld1q_f32(row.add(i)), vinv));
+        i += 4;
+    }
+    let mut bestv = vmaxvq_f32(acc);
+    while i < inner {
+        let v = *row.add(i) * inv;
+        if v > bestv {
+            bestv = v;
+        }
+        i += 1;
+    }
+
+    let vb = vdupq_n_f32(bestv);
+    let mut best = 0usize;
+    let mut j = 0usize;
+    'found: {
+        while j + 4 <= inner {
+            let eq = vceqq_f32(vmulq_f32(vld1q_f32(row.add(j)), vinv), vb);
+            if vmaxvq_u32(eq) != 0 {
+                let mut m = [0u32; 4];
+                vst1q_u32(m.as_mut_ptr(), eq);
+                for (k, &hit) in m.iter().enumerate() {
+                    if hit != 0 {
+                        best = j + k;
+                        break 'found;
+                    }
+                }
+            }
+            j += 4;
+        }
+        while j < inner {
+            if *row.add(j) * inv == bestv {
+                best = j;
+                break 'found;
+            }
+            j += 1;
+        }
+    }
+    (best, bestv)
+}
+
 /// [`softmax_row_neon`] 的融合版：先做旧 Add 的 `row + bias`，最后不写回
 /// 缩放结果，而是在 `ev * inv` 上直接做 `ctc_decode` 的第一严格最大扫描。
 ///
@@ -683,15 +756,12 @@ pub unsafe fn softmax_bias_argmax_row_neon(
     }
     let inv = 1.0f32 / sum;
     // 与 ctc_decode 相同的扫描；`ev * inv` 等价于旧 softmax 的 scale pass。
-    let mut best = 0usize;
-    let mut bestv = *row * inv;
-    for c in 1..inner {
-        let v = *row.add(c) * inv;
-        if v > bestv {
-            best = c;
-            bestv = v;
-        }
-    }
+    // R4（`ANYDOC_ZD_R4`，缺省关）换成逐位等价的向量版两遍扫描。
+    let (best, bestv) = if crate::par::zd_r4_on() {
+        argmax_scaled_neon(row, inner, inv)
+    } else {
+        argmax_scaled_scalar(row, inner, inv)
+    };
     *out = bestv;
     *out.add(1) = f32::from_bits(best as u32);
 }

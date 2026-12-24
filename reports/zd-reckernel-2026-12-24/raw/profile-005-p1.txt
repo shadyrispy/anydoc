@@ -1,0 +1,30 @@
+--- per-op profile [tiny.rec.onnx] (kernel 14.7 ms, wall 14.7 ms, executor 0.1 ms = 0.5%) ---
+  ConvGeluPair [1,160,3,165]      5.0 ms      4.8 MB  x4
+  FusedClassifier [1,82,2]      3.3 ms      2.3 MB  x1
+  ConvGeluPair [1,96,6,165]      2.6 ms      3.2 MB  x3
+  ConvGeluPair [1,48,12,165]      1.4 ms      2.4 MB  x2
+  Conv 24->48 k3x3 @24x330 g1 s2,2      0.7 ms      1.2 MB  x1
+  Conv 3->24 k3x3 @48x660 g1 s2,2      0.6 ms      1.1 MB  x1
+  Conv 48->48 k3x3 @12x165 g48 s1,1      0.2 ms      1.5 MB  x2
+  Conv 160->160 k3x3 @3x165 g160 s1,1      0.2 ms      1.9 MB  x3
+  Conv 96->96 k3x3 @6x165 g96 s1,1      0.2 ms      1.5 MB  x2
+  AveragePool k[3, 2] s[3, 2] p[0, 0, 0, 0] [1,160,1,82]      0.1 ms      0.4 MB  x1
+  Conv 160->160 k1x1 @1x82 g1 s1,1      0.1 ms      0.2 MB  x1
+  ReduceMean [1,48,1,1]      0.1 ms      0.4 MB  x1
+  ReduceMean [1,96,1,1]      0.1 ms      0.4 MB  x1
+  Conv 48->48 k3x3 @12x165 g48 s2,1      0.1 ms      0.6 MB  x1
+  Conv 96->96 k3x3 @6x165 g96 s2,1      0.0 ms      0.6 MB  x1
+  ReduceMean [1,160,1,1]      0.0 ms      0.3 MB  x1
+  MatMul [1,82,80]      0.0 ms      0.1 MB  x1
+  BatchNormalization [1,160,82]      0.0 ms      0.1 MB  x2
+  Conv 160->160 k1x5 @1x82 g160 s1,1      0.0 ms      0.1 MB  x1
+  Mul [1,48,12,165]      0.0 ms      0.4 MB  x1
+  HardSigmoid [1,160,82]      0.0 ms      0.2 MB  x2
+  Mul [1,96,6,165]      0.0 ms      0.4 MB  x1
+  Mul [1,160,3,165]      0.0 ms      0.3 MB  x1
+  Transpose [1,82,160]      0.0 ms      0.1 MB  x1
+  Conv 160->40 k1x1 @1x1 g1 s1,1      0.0 ms      0.0 MB  x1
+  Mul [1,160,82]        0.0 ms      0.2 MB  x2
+  Conv 40->160 k1x1 @1x1 g1 s1,1      0.0 ms      0.0 MB  x1
+  Squeeze [1,160,82]      0.0 ms      0.2 MB  x3
+  Conv 24->96 k1x1 @1x1 g1 s1,1      0.0 ms      0.0 MB  x1

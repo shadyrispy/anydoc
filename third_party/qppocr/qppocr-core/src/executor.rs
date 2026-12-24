@@ -232,6 +232,95 @@ impl Session {
     /// 跑一遍图。`inputs` 是 (名字, 张量) 列表；返回按 `graph.outputs`
     /// 顺序排列的输出。
     pub fn run(&self, inputs: Vec<(String, Tensor)>) -> Result<Vec<Tensor>> {
+        self.run_impl(inputs, false)
+    }
+
+    /// ZD REC_HEADBATCH：跑到 `FusedClassifier` **之前**停住，返回它的输入
+    /// `A [B,T,K]`（页级 head 合批的 trunk）。除该节点外与 [`Self::run`]
+    /// 完全同一条执行路径，中间张量逐位相同。
+    pub fn run_trunk(&self, inputs: Vec<(String, Tensor)>) -> Result<Vec<Tensor>> {
+        self.run_impl(inputs, true)
+    }
+
+    /// ZD REC_HEADBATCH 阶段 2：一页所有负责 batch 的 trunk 输出
+    /// （各 `[B,T,K]`）按行拼进有界块，**一次 sgemm** 后逐行
+    /// `softmax_bias_argmax_pairs`，返回与输入同序的 `[B,T,2]`。
+    ///
+    /// 逐位等价于逐行 `FusedClassifier`：`sgemm` 的每个输出元素都是自己的
+    /// `k=0..K-1` 升序链（与 M 分块无关，见
+    /// `gemm_bench::sgemm_m_row_invariance`），bias/softmax 仍走同一个融合
+    /// 函数、同一行输入。
+    pub fn finish_page_head(&self, trunks: Vec<Tensor>) -> Result<Vec<Tensor>> {
+        let head = self
+            .graph
+            .nodes
+            .iter()
+            .find(|n| n.op_type == "FusedClassifier" && n.inputs.len() >= 3)
+            .ok_or_else(|| Error::Graph("finish_page_head: 图里没有 FusedClassifier".into()))?;
+        let w = self
+            .initializers
+            .get(&head.inputs[1])
+            .ok_or_else(|| Error::Graph("finish_page_head: 缺 W".into()))?;
+        let bias = self
+            .initializers
+            .get(&head.inputs[2])
+            .ok_or_else(|| Error::Graph("finish_page_head: 缺 bias".into()))?;
+        let k = w.shape[0].max(0) as usize;
+        let c = w.shape[1].max(0) as usize;
+        if c == 0 || k == 0 || w.f32.len() < k * c {
+            return Err(Error::Graph("finish_page_head: W 形状非法".into()));
+        }
+        let bn = bias.f32.len();
+        if bn != 1 && bn != c {
+            return Err(Error::Graph("finish_page_head: bias 长度非法".into()));
+        }
+        let mut outs: Vec<Tensor> = Vec::with_capacity(trunks.len());
+        let mut rows_of: Vec<usize> = Vec::with_capacity(trunks.len());
+        for t in &trunks {
+            if t.shape.len() != 3 || t.shape[2].max(0) as usize != k {
+                return Err(Error::Graph("finish_page_head: trunk 形状非法".into()));
+            }
+            let b = t.shape[0].max(0) as usize;
+            let tt = t.shape[1].max(0) as usize;
+            rows_of.push(b * tt);
+            outs.push(Tensor {
+                name: String::new(),
+                shape: vec![b as i64, tt as i64, 2],
+                dtype: DType::F32,
+                f32: F32Buf::with_zeroed(b * tt * 2),
+                i64: Vec::new(),
+            });
+        }
+        // 每块最多 512 行（512×6906×4B ≈ 14 MB）：跨 batch 装块，W 每块只读
+        // 一次；一页 5000 行时是 10 次权重流而不是每行一次。
+        const CHUNK: usize = 2048;
+        let mut segs: Vec<(usize, usize, usize)> = Vec::new();
+        let mut filled = 0usize;
+        for bi in 0..trunks.len() {
+            let mut r0 = 0usize;
+            while r0 < rows_of[bi] {
+                let take = (rows_of[bi] - r0).min(CHUNK - filled);
+                segs.push((bi, r0, take));
+                filled += take;
+                r0 += take;
+                if filled == CHUNK {
+                    page_head_flush(&segs, &trunks, w.f32.as_slice(), &bias.f32, k, c, &mut outs)?;
+                    segs.clear();
+                    filled = 0;
+                }
+            }
+        }
+        if filled > 0 {
+            page_head_flush(&segs, &trunks, w.f32.as_slice(), &bias.f32, k, c, &mut outs)?;
+        }
+        Ok(outs)
+    }
+
+    fn run_impl(
+        &self,
+        inputs: Vec<(String, Tensor)>,
+        defer_head: bool,
+    ) -> Result<Vec<Tensor>> {
         // FTZ/DAZ：调用线程可能不是池的创建者
         qppocr_kernels::par::enable_flush_denormals();
 
@@ -1886,6 +1975,32 @@ impl Session {
                         );
                     }
                     "FusedClassifier" => {
+                        // ZD REC_HEADBATCH：只把 A 搬到 trunk 出口，head 留给
+                        // 页级合批（`finish_page_head`）。A 的位型就是原节点
+                        // 输入，不经过任何计算。
+                        if defer_head {
+                            let a = match arena.get(&n.inputs[0]) {
+                                Some(t) => t,
+                                None => {
+                                    return Err(Error::Graph(
+                                        "FusedClassifier: missing input".into(),
+                                    ))
+                                }
+                            };
+                            let mut buf = F32Buf::with_zeroed(a.f32.len());
+                            buf.as_mut_slice().copy_from_slice(a.f32.as_slice());
+                            let shape = a.shape.clone();
+                            arena.insert(
+                                n.outputs[0].clone(),
+                                Tensor {
+                                    name: n.outputs[0].clone(),
+                                    shape,
+                                    dtype: DType::F32,
+                                    f32: buf,
+                                    i64: Vec::new(),
+                                },
+                            );
+                        } else {
                         let a = get!(&arena, &n.inputs[0]).ok_or_else(|| {
                             Error::Graph(format!("{op}: missing input {}", n.inputs[0]))
                         })?;
@@ -1957,6 +2072,7 @@ impl Session {
                                 i64: Vec::new(),
                             },
                         );
+                    }
                     }
                     "Shape" => {
                         let x = get!(&arena, &n.inputs[0]).ok_or_else(|| {
@@ -2547,6 +2663,58 @@ fn concat_copy_planes(
         let d = &mut dst[b * total_c * hw + prefix_c * hw..][..ci * hw];
         d.copy_from_slice(s);
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+/// `finish_page_head` 的一块：各行拷进连续 `[rows,K]` → 一次 sgemm →
+/// 逐行融合 softmax/argmax → 按 `(batch, row0)` 散回各 batch 的 pairs。
+fn page_head_flush(
+    segs: &[(usize, usize, usize)],
+    trunks: &[Tensor],
+    w: &[f32],
+    bias: &[f32],
+    k: usize,
+    c: usize,
+    outs: &mut [Tensor],
+) -> Result<()> {
+    let rows: usize = segs.iter().map(|s| s.2).sum();
+    if rows == 0 {
+        return Ok(());
+    }
+    let mut ab = F32Buf::with_zeroed(rows * k);
+    let mut off = 0usize;
+    for &(bi, r0, take) in segs {
+        let src = &trunks[bi].f32.as_slice()[r0 * k..(r0 + take) * k];
+        ab.as_mut_slice()[off * k..(off + take) * k].copy_from_slice(src);
+        off += take;
+    }
+    let mut logits = F32Buf::with_zeroed(rows * c);
+    let act = qppocr_kernels::activation::Activation::default();
+    qppocr_kernels::gemm::sgemm(
+        ab.as_slice(),
+        w,
+        logits.as_mut_slice(),
+        rows,
+        c,
+        k,
+        c,
+        None,
+        &act,
+    );
+    let mut pairs = F32Buf::with_zeroed(rows * 2);
+    qppocr_kernels::activation::softmax_bias_argmax_pairs(
+        logits.as_mut_slice(),
+        bias,
+        c,
+        pairs.as_mut_slice(),
+    );
+    let mut off = 0usize;
+    for &(bi, r0, take) in segs {
+        let src = &pairs.as_slice()[off * 2..(off + take) * 2];
+        outs[bi].f32.as_mut_slice()[r0 * 2..(r0 + take) * 2].copy_from_slice(src);
+        off += take;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -1,0 +1,11 @@
+rec head 82x6906x80 (shared read-only W), per-call latency; N threads
+# quiet window (det A/B not yet started)
+head threads=1: per-op median 1.12 ms (min 1.12 max 1.12) wall/iter 1.12 ms agg 81 GFLOP/s
+head threads=6: per-op median 1.43 ms (min 1.14 max 1.67) wall/iter 1.67 ms agg 326 GFLOP/s
+head threads=10: per-op median 2.18 ms (min 1.14 max 2.49) wall/iter 2.65 ms agg 342 GFLOP/s
+head threads=12: per-op median 2.27 ms (min 1.17 max 2.80) wall/iter 3.24 ms agg 336 GFLOP/s
+# same bench while another worker's A/B was running (shows host load factor)
+head threads=1: per-op median 2.31 ms (min 2.31 max 2.31) wall/iter 2.20 ms agg 41 GFLOP/s
+head threads=6: per-op median 2.44 ms (min 1.45 max 2.95) wall/iter 3.10 ms agg 175 GFLOP/s
+head threads=10: per-op median 2.13 ms (min 1.38 max 2.60) wall/iter 2.67 ms agg 339 GFLOP/s
+head threads=12: per-op median 2.50 ms (min 1.15 max 3.05) wall/iter 3.15 ms agg 345 GFLOP/s
