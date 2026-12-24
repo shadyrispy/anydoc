@@ -742,6 +742,16 @@ pub fn load_onnx_memory(data: &[u8], display_name: &str) -> Result<Graph> {
     if std::env::var_os("QPPOCR_NO_RESIDUAL").is_none() {
         crate::graph::optimize::fuse_conv_residual(&mut g);
     }
+    // ZD D1：把 expand→project 的 1x1 对折成单节点（默认关闭，
+    // ANYDOC_ZD_D1=1 开启）。必须在 act/residual 融合之后，才能识别
+    // 「GELU conv → residual conv」的最终形态。
+    if crate::graph::optimize::zd_env_on("ANYDOC_ZD_D1") {
+        g.fused_conv_pair = crate::graph::optimize::fuse_conv_gelu_pair(&mut g);
+    }
+    // ZD D2：nearest Resize+Add 融合（默认关闭，ANYDOC_ZD_D2=1 开启）。
+    if crate::graph::optimize::zd_env_on("ANYDOC_ZD_D2") {
+        crate::graph::optimize::fuse_resize_add(&mut g);
+    }
     // 门控块放最后：它要看到最终形态的 Mul/Add（前面的 pass 可能已经改过
     // 这两类节点的输入）。
     g.fused_mul_add = crate::graph::optimize::fuse_mul_add(&mut g);

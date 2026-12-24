@@ -18,6 +18,27 @@ use crate::onnx::model::{Attribute, Graph, Node};
 use crate::tensor::{DType, Tensor};
 use qppocr_kernels::buf::F32Buf;
 
+/// D1 融合对的每线程 scratch：`xt` 是 conv1 输入 tile（同 residual 时复用），
+/// `z` 是 GELU 后的中间 tile，`rt` 是独立 residual tile，`yt` 是 conv2 输出
+/// tile。全部按 `[channels, tn]` 紧凑布局（行距 = 当前 tile 宽）。
+struct PairScratch {
+    xt: Vec<f32>,
+    z: Vec<f32>,
+    rt: Vec<f32>,
+    yt: Vec<f32>,
+}
+
+thread_local! {
+    static PAIR_SCRATCH: std::cell::RefCell<PairScratch> = const {
+        std::cell::RefCell::new(PairScratch {
+            xt: Vec::new(),
+            z: Vec::new(),
+            rt: Vec::new(),
+            yt: Vec::new(),
+        })
+    };
+}
+
 fn get_i(a: Option<&Attribute>, dflt: i64) -> i64 {
     a.filter(|x| x.has_i).map(|x| x.i).unwrap_or(dflt)
 }
@@ -430,6 +451,220 @@ impl Session {
                 };
 
                 match op {
+                    "ConvGeluPair" => {
+                        let x = get!(&arena, &n.inputs[0]).ok_or_else(|| {
+                            Error::Graph(format!("{op}: missing input {}", n.inputs[0]))
+                        })?;
+                        let w1 = get!(&arena, &n.inputs[1]).ok_or_else(|| {
+                            Error::Graph(format!("{op}: missing input {}", n.inputs[1]))
+                        })?;
+                        let b1 = get!(&arena, &n.inputs[2]).ok_or_else(|| {
+                            Error::Graph(format!("{op}: missing input {}", n.inputs[2]))
+                        })?;
+                        let w2 = get!(&arena, &n.inputs[3]).ok_or_else(|| {
+                            Error::Graph(format!("{op}: missing input {}", n.inputs[3]))
+                        })?;
+                        let b2 = get!(&arena, &n.inputs[4]).ok_or_else(|| {
+                            Error::Graph(format!("{op}: missing input {}", n.inputs[4]))
+                        })?;
+                        let residual = n
+                            .inputs
+                            .get(5)
+                            .and_then(|nm| get!(&arena, nm));
+                        if x.shape.len() != 4 || w1.shape.len() != 4 || w2.shape.len() != 4 {
+                            return Err(Error::Graph(format!("{op}: rank")));
+                        }
+                        let (bn, kin, h, wd) = (
+                            x.shape[0] as usize,
+                            x.shape[1] as usize,
+                            x.shape[2] as usize,
+                            x.shape[3] as usize,
+                        );
+                        let e = w1.shape[0] as usize;
+                        let kout = w2.shape[0] as usize;
+                        let ohw = h * wd;
+                        if bn != 1
+                            || kin == 0
+                            || e == 0
+                            || kout == 0
+                            || ohw == 0
+                            || w1.shape[1] as usize != kin
+                            || w2.shape[1] as usize != e
+                        {
+                            return Err(Error::Graph(format!("{op}: shape")));
+                        }
+                        if let Some(r) = residual
+                            && r.f32.len() != kout * ohw
+                        {
+                            return Err(Error::Graph(format!(
+                                "{op}: residual shape"
+                            )));
+                        }
+                        let mut act = qppocr_kernels::activation::Activation::default();
+                        if let Some(aa) = n.attr("act").filter(|a| a.has_i)
+                            && aa.i == 1
+                        {
+                            act = qppocr_kernels::activation::Activation::gelu(
+                                get_f(n.attr("act_c1"), 1.414_213_5),
+                                get_f(n.attr("act_c2"), 1.0),
+                                get_f(n.attr("act_c3"), 0.5),
+                            );
+                        }
+                        let noact = qppocr_kernels::activation::Activation::default();
+                        let same_res = n
+                            .attr("same_res")
+                            .map(|a| a.has_i && a.i != 0)
+                            .unwrap_or(false);
+                        let res = residual.map(|t| t.f32.as_slice());
+                        let mut out = vec![0f32; kout * ohw];
+                        if ohw < 64 {
+                            // 窄 N（np=1）在独立 conv 里走 M 行路径；这里必须
+                            // 原样调用两次完整 conv 才能逐位对齐。
+                            let p = qppocr_kernels::conv::ConvParams {
+                                sh: 1,
+                                sw: 1,
+                                ph: 0,
+                                pw: 0,
+                                peh: 0,
+                                pew: 0,
+                                dh: 1,
+                                dw: 1,
+                                group: 1,
+                            };
+                            let xs = [1, kin as i64, h as i64, wd as i64];
+                            let w1s = [e as i64, kin as i64, 1, 1];
+                            let w2s = [kout as i64, e as i64, 1, 1];
+                            let zs = [1, e as i64, 1, ohw as i64];
+                            let ys = [1, kout as i64, 1, ohw as i64];
+                            let mut z = vec![0f32; e * ohw];
+                            qppocr_kernels::conv::conv2d_res_into(
+                                &x.f32,
+                                &xs,
+                                &w1.f32,
+                                &w1s,
+                                Some(&b1.f32),
+                                &p,
+                                &act,
+                                zs,
+                                &mut z,
+                                None,
+                            );
+                            qppocr_kernels::conv::conv2d_res_into(
+                                &z,
+                                &zs,
+                                &w2.f32,
+                                &w2s,
+                                Some(&b2.f32),
+                                &p,
+                                &noact,
+                                ys,
+                                &mut out,
+                                res,
+                            );
+                        } else {
+                            // 空间 tile 取 32 的整数倍：每个输出元素所属的
+                            // 面板与整图调用一致（只有末尾 tile 可能是真尾巴），
+                            // 面板内核的 k 升序 FMA 链因此逐位相同。
+                            let target = std::env::var("ANYDOC_ZD_D1_TILE")
+                                .ok()
+                                .and_then(|v| v.trim().parse::<usize>().ok())
+                                .filter(|&v| v >= 4096)
+                                .unwrap_or(64 * 1024);
+                            let mut tile = (target / (4 * e)).max(32);
+                            tile = (tile / 32) * 32;
+                            tile = tile.clamp(32, 1024);
+                            if tile > ohw {
+                                tile = ohw;
+                            }
+                            let ntiles = ohw.div_ceil(tile);
+                            let shared = std::sync::Mutex::new(out);
+                            qppocr_kernels::par::parallel_for(ntiles, 1, |tb, te| {
+                                PAIR_SCRATCH.with(|cell| {
+                                    let mut guard = cell.borrow_mut();
+                                    let sc = &mut *guard;
+                                    for t in tb..te {
+                                        let p0 = t * tile;
+                                        let tn = (ohw - p0).min(tile);
+                                        let kn = kin * tn;
+                                        let ktn = kout * tn;
+                                        let en = e * tn;
+                                        if sc.xt.len() < kn {
+                                            sc.xt.resize(kn, 0.0);
+                                        }
+                                        if sc.z.len() < en {
+                                            sc.z.resize(en, 0.0);
+                                        }
+                                        if sc.yt.len() < ktn {
+                                            sc.yt.resize(ktn, 0.0);
+                                        }
+                                        for c in 0..kin {
+                                            let src = c * ohw + p0;
+                                            sc.xt[c * tn..c * tn + tn]
+                                                .copy_from_slice(&x.f32[src..src + tn]);
+                                        }
+                                        qppocr_kernels::gemm::sgemm_serial_res(
+                                            &w1.f32,
+                                            &sc.xt[..kn],
+                                            &mut sc.z[..en],
+                                            e,
+                                            tn,
+                                            kin,
+                                            tn,
+                                            Some(&b1.f32),
+                                            &act,
+                                            None,
+                                        );
+                                        let rt: Option<&[f32]> = match res {
+                                            None => None,
+                                            Some(_) if same_res && kin == kout => {
+                                                Some(&sc.xt[..kn])
+                                            }
+                                            Some(r) => {
+                                                if sc.rt.len() < ktn {
+                                                    sc.rt.resize(ktn, 0.0);
+                                                }
+                                                for c in 0..kout {
+                                                    let src = c * ohw + p0;
+                                                    sc.rt[c * tn..c * tn + tn]
+                                                        .copy_from_slice(&r[src..src + tn]);
+                                                }
+                                                Some(&sc.rt[..ktn])
+                                            }
+                                        };
+                                        qppocr_kernels::gemm::sgemm_serial_res(
+                                            &w2.f32,
+                                            &sc.z[..en],
+                                            &mut sc.yt[..ktn],
+                                            kout,
+                                            tn,
+                                            e,
+                                            tn,
+                                            Some(&b2.f32),
+                                            &noact,
+                                            rt,
+                                        );
+                                        let mut yg = shared.lock().unwrap();
+                                        for c in 0..kout {
+                                            let dst = c * ohw + p0;
+                                            yg[dst..dst + tn]
+                                                .copy_from_slice(&sc.yt[c * tn..c * tn + tn]);
+                                        }
+                                    }
+                                });
+                            });
+                            out = shared.into_inner().unwrap();
+                        }
+                        arena.insert(
+                            n.outputs[0].clone(),
+                            Tensor {
+                                name: n.outputs[0].clone(),
+                                shape: vec![1, kout as i64, h as i64, wd as i64],
+                                dtype: DType::F32,
+                                f32: F32Buf::from_vec(&out),
+                                i64: Vec::new(),
+                            },
+                        );
+                    }
                     "Conv" => {
                         let x = get!(&arena, &n.inputs[0]).ok_or_else(|| {
                             Error::Graph(format!("{op}: missing input {}", n.inputs[0]))
@@ -1064,6 +1299,78 @@ impl Session {
                                     f32: out,
                                     i64: Vec::new(),
                                 }
+                            },
+                        );
+                    }
+                    "ResizeAdd" => {
+                        let other = get!(&arena, &n.inputs[0]).ok_or_else(|| {
+                            Error::Graph(format!("{op}: missing input {}", n.inputs[0]))
+                        })?;
+                        let x = get!(&arena, &n.inputs[1]).ok_or_else(|| {
+                            Error::Graph(format!("{op}: missing input {}", n.inputs[1]))
+                        })?;
+                        let mode = n
+                            .attr("mode")
+                            .filter(|a| a.has_s)
+                            .map(|a| a.s.as_str())
+                            .unwrap_or("nearest");
+                        if mode != "nearest" {
+                            return Err(Error::Graph(format!(
+                                "ResizeAdd mode {mode} unsupported"
+                            )));
+                        }
+                        let (oh, ow): (usize, usize);
+                        if n.inputs.len() >= 5 && !n.inputs[4].is_empty() {
+                            let sizes = get!(&arena, &n.inputs[4]).ok_or_else(|| {
+                                Error::Graph("ResizeAdd: missing sizes input".into())
+                            })?;
+                            let sv = as_i64(sizes);
+                            oh = sv[sv.len() - 2] as usize;
+                            ow = sv[sv.len() - 1] as usize;
+                        } else if n.inputs.len() >= 4 && !n.inputs[3].is_empty() {
+                            let sc = get!(&arena, &n.inputs[3]).ok_or_else(|| {
+                                Error::Graph("ResizeAdd: missing scales input".into())
+                            })?;
+                            oh = (x.shape_at(2) as f32 * sc.f32[sc.f32.len() - 2]) as usize;
+                            ow = (x.shape_at(3) as f32 * sc.f32[sc.f32.len() - 1]) as usize;
+                        } else {
+                            return Err(Error::Graph("ResizeAdd: no scales/sizes".into()));
+                        }
+                        let (nn, c, h, w) = (
+                            x.shape[0] as usize,
+                            x.shape[1] as usize,
+                            x.shape[2] as usize,
+                            x.shape[3] as usize,
+                        );
+                        let need = nn * c * oh * ow;
+                        if other.f32.len() != need {
+                            return Err(Error::Graph("ResizeAdd: add operand shape".into()));
+                        }
+                        let mut out = vec![0f32; need];
+                        let other_first = n
+                            .attr("other_first")
+                            .map(|a| a.has_i && a.i != 0)
+                            .unwrap_or(true);
+                        qppocr_kernels::resize::resize_nearest_add_into(
+                            &x.f32,
+                            &other.f32,
+                            nn,
+                            c,
+                            h,
+                            w,
+                            oh,
+                            ow,
+                            other_first,
+                            &mut out,
+                        );
+                        arena.insert(
+                            n.outputs[0].clone(),
+                            Tensor {
+                                name: n.outputs[0].clone(),
+                                shape: vec![nn as i64, c as i64, oh as i64, ow as i64],
+                                dtype: DType::F32,
+                                f32: F32Buf::from_vec(&out),
+                                i64: Vec::new(),
                             },
                         );
                     }

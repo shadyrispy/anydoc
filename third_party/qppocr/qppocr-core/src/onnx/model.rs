@@ -102,6 +102,8 @@ pub struct Graph {
     pub dropped_identity: i64,
     /// fuse_conv_activation 融合的 conv+act 对数。
     pub fused_conv_act: i64,
+    /// fuse_conv_gelu_pair 融合的 `1x1+GELU → 1x1+residual` 对数（ZD D1）。
+    pub fused_conv_pair: i64,
     /// 门控块坍缩（Add(Mul,·) → MulAddScale）的节点数。
     pub fused_mul_add: i64,
     /// rec 输出头已融合为 FusedClassifier（输出 [B,T,2] argmax 对）。

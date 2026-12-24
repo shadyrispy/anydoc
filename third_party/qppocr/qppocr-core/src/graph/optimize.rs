@@ -769,6 +769,291 @@ pub fn fuse_conv_residual(g: &mut Graph) -> i64 {
     n
 }
 
+/// `ANYDOC_ZD_*` 开关：`1`/`true`/`on`/`yes` 视为开，其余（含未设置）关。
+pub fn zd_env_on(name: &str) -> bool {
+    match std::env::var(name) {
+        Ok(v) => {
+            let v = v.trim();
+            v == "1" || v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("on") || v.eq_ignore_ascii_case("yes")
+        }
+        Err(_) => false,
+    }
+}
+
+/// Conv 是否为「1x1、stride 1、pad 0、dilation 1、group 1」的逐点卷积。
+fn is_pointwise_conv(g: &Graph, n: &Node) -> bool {
+    if n.op_type != "Conv" || n.inputs.len() < 3 || n.outputs.len() != 1 {
+        return false;
+    }
+    if let Some(ap) = n.attr("auto_pad")
+        && ap.has_s
+        && !ap.s.is_empty()
+        && ap.s != "NOTSET"
+        && ap.s != "VALID"
+    {
+        return false;
+    }
+    for (name, want) in [("strides", 1i64), ("dilations", 1i64)] {
+        if let Some(a) = n.attr(name) {
+            if !a.ints.is_empty() && a.ints.iter().any(|&v| v != want) {
+                return false;
+            }
+        }
+    }
+    if let Some(a) = n.attr("group")
+        && a.has_i
+        && a.i != 1
+    {
+        return false;
+    }
+    if let Some(a) = n.attr("pads")
+        && a.ints.iter().any(|&v| v != 0)
+    {
+        return false;
+    }
+    let Some(w) = g.initializers.get(&n.inputs[1]) else {
+        return false;
+    };
+    if w.dtype != DType::F32 || w.shape.len() != 4 {
+        return false;
+    }
+    if w.shape[2] != 1 || w.shape[3] != 1 {
+        return false;
+    }
+    if let Some(a) = n.attr("kernel_shape")
+        && a.ints.as_slice() != [1, 1]
+    {
+        return false;
+    }
+    true
+}
+
+/// D1：把 `1x1 Conv(+GELU) → 1x1 Conv(+ResidualAdd)` 这一对折叠成
+/// `ConvGeluPair`，中间张量只在一小块空间 tile 内存在。
+///
+/// 数值契约：两段 GEMM 仍按 k 升序累加、bias 后置、GELU 用同一个
+/// `Activation::gelu`，逐元素与独立两次 conv 完全同序。执行器按 32
+/// 列的整数倍切空间 tile，保证每个元素的 (面板, bias 位置) 与整图调用
+/// 完全一致。
+///
+/// `QPPOCR_DENSE_T=1` 时独立 conv 会走转置稠密路径，分块调用无法复用
+/// 该路径的位级布局，故直接不融合（零差异优先）。
+pub fn fuse_conv_gelu_pair(g: &mut Graph) -> i64 {
+    if std::env::var_os("QPPOCR_DENSE_T").is_some() {
+        return 0;
+    }
+    let consumers = consumer_map(g);
+    let mut consumer_of: HashMap<String, usize> = HashMap::new();
+    for (i, n) in g.nodes.iter().enumerate() {
+        for inn in &n.inputs {
+            if !inn.is_empty() {
+                consumer_of.entry(inn.clone()).or_insert(i);
+            }
+        }
+    }
+
+    // (conv1 下标, conv2 下标, residual 与 conv1 输入相同)
+    let mut pairs: Vec<(usize, usize, bool)> = Vec::new();
+    let mut used: HashSet<usize> = HashSet::new();
+    for (i, a) in g.nodes.iter().enumerate() {
+        if used.contains(&i) {
+            continue;
+        }
+        if !is_pointwise_conv(g, a) {
+            continue;
+        }
+        let gelu = a
+            .attr("act")
+            .map(|x| x.has_i && x.i == 1)
+            .unwrap_or(false);
+        if !gelu {
+            continue;
+        }
+        let ao = a.outputs[0].clone();
+        if g.is_graph_output(&ao) {
+            continue;
+        }
+        if consumers.get(&ao).copied().unwrap_or(0) != 1 {
+            continue;
+        }
+        let Some(&bi) = consumer_of.get(&ao) else {
+            continue;
+        };
+        if used.contains(&bi) {
+            continue;
+        }
+        let b = &g.nodes[bi];
+        if !is_pointwise_conv(g, b) || b.inputs[0] != ao {
+            continue;
+        }
+        if b.attr("act").map(|x| x.has_i && x.i != 0).unwrap_or(false) {
+            continue;
+        }
+        if b.inputs.len() > 4 {
+            continue;
+        }
+        // 通道：w1=[E,K,1,1]，w2=[K2,E,1,1] 且 K2==K。
+        let (Some(w1), Some(w2)) = (
+            g.initializers.get(&a.inputs[1]),
+            g.initializers.get(&b.inputs[1]),
+        ) else {
+            continue;
+        };
+        if w2.shape[1] != w1.shape[0] {
+            continue;
+        }
+        let same_res = b.inputs.len() == 4 && b.inputs[3] == a.inputs[0];
+        used.insert(i);
+        used.insert(bi);
+        pairs.push((i, bi, same_res));
+    }
+    if pairs.is_empty() {
+        return 0;
+    }
+
+    let mut replace: HashMap<usize, Node> = HashMap::new();
+    let mut drop: HashSet<usize> = HashSet::new();
+    for &(i, bi, same_res) in &pairs {
+        let an = g.nodes[i].clone();
+        let bn = g.nodes[bi].clone();
+        let mut node = Node {
+            op_type: "ConvGeluPair".into(),
+            name: format!("fused_pair:{}", bn.name),
+            inputs: vec![
+                an.inputs[0].clone(),
+                an.inputs[1].clone(),
+                an.inputs[2].clone(),
+                bn.inputs[1].clone(),
+                bn.inputs[2].clone(),
+            ],
+            outputs: vec![bn.outputs[0].clone()],
+            attrs: Vec::new(),
+        };
+        if bn.inputs.len() == 4 {
+            node.inputs.push(bn.inputs[3].clone());
+        }
+        // GELU 常数原样带走（导出器可换系数）。
+        for a in &an.attrs {
+            if a.name == "act" || a.name.starts_with("act_c") {
+                node.attrs.push(a.clone());
+            }
+        }
+        node.attrs.push(Attribute {
+            name: "same_res".into(),
+            i: i64::from(same_res),
+            has_i: true,
+            ..Default::default()
+        });
+        drop.insert(bi);
+        replace.insert(bi, node);
+        drop.insert(i);
+    }
+
+    let mut kept: Vec<Node> = Vec::with_capacity(g.nodes.len());
+    for (i, node) in std::mem::take(&mut g.nodes).into_iter().enumerate() {
+        if let Some(fused) = replace.remove(&i) {
+            kept.push(fused);
+        } else if !drop.contains(&i) {
+            kept.push(node);
+        }
+    }
+    g.nodes = kept;
+    pairs.len() as i64
+}
+
+/// D2：`Resize(nearest) + Add` 折叠成 `ResizeAdd`，缩放结果不再物化成
+/// 独立张量，直接在同一次写出里加上另一路输入。
+///
+/// 只匹配 nearest（采样下标公式已逐字复刻）；加法顺序保持原 Add 的
+/// `other + resized`。Resize×3+Concat 已由执行器别名计划零拷贝落地
+/// （ConcatAliasCtx 把 Resize/MulAddScale 直接写进 Concat 缓冲槽位），
+/// 无需再改图。
+pub fn fuse_resize_add(g: &mut Graph) -> i64 {
+    let consumers = consumer_map(g);
+    let mut consumer_of: HashMap<String, usize> = HashMap::new();
+    for (i, n) in g.nodes.iter().enumerate() {
+        for inn in &n.inputs {
+            if !inn.is_empty() {
+                consumer_of.entry(inn.clone()).or_insert(i);
+            }
+        }
+    }
+    let mut pairs: Vec<(usize, usize, String, bool)> = Vec::new();
+    for (i, r) in g.nodes.iter().enumerate() {
+        if r.op_type != "Resize" || r.outputs.len() != 1 || r.inputs.len() < 2 {
+            continue;
+        }
+        let ro = &r.outputs[0];
+        if g.is_graph_output(ro) || consumers.get(ro).copied().unwrap_or(0) != 1 {
+            continue;
+        }
+        let Some(&ai) = consumer_of.get(ro) else {
+            continue;
+        };
+        let a = &g.nodes[ai];
+        if a.op_type != "Add" || a.inputs.len() != 2 || a.outputs.len() != 1 {
+            continue;
+        }
+        let mode = r
+            .attr("mode")
+            .filter(|x| x.has_s)
+            .map(|x| x.s.as_str())
+            .unwrap_or("nearest");
+        if mode != "nearest" {
+            continue;
+        }
+        let (other, other_first) = if a.inputs[0] == *ro {
+            (a.inputs[1].clone(), false)
+        } else if a.inputs[1] == *ro {
+            (a.inputs[0].clone(), true)
+        } else {
+            continue;
+        };
+        if other == *ro {
+            continue;
+        }
+        pairs.push((i, ai, other, other_first));
+    }
+    if pairs.is_empty() {
+        return 0;
+    }
+    let mut replace: HashMap<usize, Node> = HashMap::new();
+    let mut drop: HashSet<usize> = HashSet::new();
+    for &(ri, ai, ref other, other_first) in &pairs {
+        let rn = g.nodes[ri].clone();
+        let an = g.nodes[ai].clone();
+        let mut inputs = Vec::with_capacity(rn.inputs.len() + 1);
+        inputs.push(other.clone());
+        inputs.extend(rn.inputs.iter().cloned());
+        let mut attrs = rn.attrs.clone();
+        attrs.push(Attribute {
+            name: "other_first".into(),
+            i: i64::from(other_first),
+            has_i: true,
+            ..Default::default()
+        });
+        let node = Node {
+            op_type: "ResizeAdd".into(),
+            name: format!("fused_ra:{}", an.name),
+            inputs,
+            outputs: vec![an.outputs[0].clone()],
+            attrs,
+        };
+        drop.insert(ri);
+        replace.insert(ai, node);
+    }
+    let mut kept: Vec<Node> = Vec::with_capacity(g.nodes.len());
+    for (i, node) in std::mem::take(&mut g.nodes).into_iter().enumerate() {
+        if let Some(fused) = replace.remove(&i) {
+            kept.push(fused);
+        } else if !drop.contains(&i) {
+            kept.push(node);
+        }
+    }
+    g.nodes = kept;
+    pairs.len() as i64
+}
+
 /// 把只被一个 Add 消费的每通道常量 bias 吸收进前驱 Conv（fold_conv_bias）。
 pub fn fold_conv_bias(g: &mut Graph) -> i64 {
     let consumers = consumer_map(g);
