@@ -2,7 +2,8 @@
 
 - 日期：2026-12-24
 - 工作树：`/Users/esc/orca/workspaces/anydoc/anydoc-opt-p0`
-- 分支：`opt/p0`，基线 `94cb7c2`（已 vendored qppocr 0.5.0）；代码提交 `188edc6`
+- 分支：`opt/p0`，基线 `94cb7c2`（已 vendored qppocr 0.5.0）；代码提交
+  `188edc6` + `8390721`（后者保持 cls `pack_crop` 的零初始化输入契约）
 - 性质：只做调度/缓冲优化；未改版本、未 push/tag/NAS
 - 构建机/运行机：V10 容器 `kylin-v10`（Kylin V10，glibc 2.31，10 核）；
   产物按 buster glibc 2.28 sysroot 链接
@@ -43,10 +44,11 @@
    因此**不默认开**。
 
 5. **零差异通过。** 170 文件语料 qppocr（tiny/300 dpi）baseline vs 新引擎
-   默认配置：166 个有输出的文件逐字节一致；唯一不同的
+   默认配置：最终二进制复跑 166/166 个有输出的文件逐字节一致。
    `103-nuaa_tupian.pdf` 是既有两变体（baseline 自己 4 次运行 1/3 分布），
-   两个哈希都复现。全开关关闭（`R2/R3/D3/D4=0`）与默认配置一致；D4 开关
-   对 005/103/135/page-text 的 MD 也字节一致。`--timing` 开/关输出一致。
+   两个哈希都复现，本次复跑落在 baseline 同变体。全开关关闭
+   （`R2/R3/D3/D4=0`）与默认配置一致；D4 开关对 005/103/135/page-text 的
+   MD 也字节一致。`--timing` 开/关输出一致。
 
 6. **测试。** `cargo test --lib` 559 passed / 0 failed；`cargo clippy --lib`
    仅 13 条既有 warning（未新增在改动行）。qppocr-core 新增 2 个 padding
@@ -90,6 +92,7 @@ RUSTFLAGS="-C linker=/tmp/anydoc-g28/cc228-arm64" \
 
 | 对比 | 结果 |
 |---|---|
+| baseline vs 新默认（最终二进制复跑） | 166/166 字节一致 |
 | baseline vs 新默认 | 165/166 字节一致；`103` 为既有两变体 |
 | baseline vs 全开关关闭 | 165/166 字节一致；`103` 同上 |
 | 新默认 vs 全开关关闭 | 166/166 一致（含 103 同一次变体） |
