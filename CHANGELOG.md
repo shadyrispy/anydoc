@@ -13,6 +13,8 @@
 
 - 引擎版本升至 `0.2.16`；python/wasm/node 包版本同步为 `0.2.16`，
   `check-versions.sh` 五处一致。
+- `--version` 改为单行 `anydoc 0.2.16`（不再附带构建号）；构建号仍由
+  `--serve` 的 `hello.build` 暴露。
 
 ### Fixed
 

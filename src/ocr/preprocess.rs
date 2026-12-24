@@ -44,7 +44,7 @@ const MIN_MIDTONE_SHARE_OF_INK_ORIGINAL: f64 = 0.70;
 const MIN_MIDTONE_SHARE_OF_INK_DENSE: f64 = 0.60;
 /// Minimum page-wide ink density for the additional low-resolution exemption.
 ///
-/// Watermark pages are mostly white paper: only 2–3% of their pixels are ink,
+/// Watermark pages are mostly white paper: only 2.3–4% of their pixels are ink,
 /// while the degraded screenshot is 29.5% ink and the 300 dpi page-text sample
 /// is 11.4%. The 626×1006 degraded screenshot has share 0.688, just below the
 /// original 0.70 threshold, but 29.5% ink. Requiring a substantial anti-
@@ -344,6 +344,13 @@ mod tests {
         (rgb[i], rgb[i + 1], rgb[i + 2])
     }
 
+    fn dots(rgb: &mut [u8], width: usize, points: &[(usize, usize)], color: [u8; 3]) {
+        for &(x, y) in points {
+            let i = (y * width + x) * 3;
+            rgb[i..i + 3].copy_from_slice(&color);
+        }
+    }
+
     #[test]
     fn light_watermark_pixels_are_removed_and_body_stays_black() {
         // Body ink (black) plus one 200-luminance watermark stroke.
@@ -477,15 +484,30 @@ mod tests {
 
     #[test]
     fn colored_screenshots_keep_the_original_threshold_regardless_of_ink_density() {
-        // A 300 dpi colored scan with a 2.4% color accent and sparse dark ink.
-        // The 0.2.15 colored-screenshot path used mid-tone share alone; the
-        // low-resolution ink-density guard must not turn this page into a
-        // binarization candidate.
+        // 2000x400 is sampled every 4 px: 500*100 = 50,000 samples. The blue
+        // column is chromatic and dark (luminance 29), the black bar is dark
+        // ink, and the 260x260 grey patch adds 65*65 = 4,225 mid-tone samples.
+        // The bar overwrites 24 blue samples, so dark = 1,528 and ink = 5,753
+        // (11.5%, below the new 12% gate); mid-tone share of ink is
+        // 4,225/5,753 = 73.4% (> 0.70) and chromatic share is 1,128/50,000 =
+        // 2.26% (> 2%). This covers the original `share > 0.70` branch, which
+        // does not look at ink density: the colored screenshot must still be
+        // left alone even though its ink is sparse.
+        let midtone = 4_225.0 / 50_000.0;
+        let dark = 1_528.0 / 50_000.0;
+        assert!(midtone + dark < MIN_INK_DENSITY_FOR_ANTIALIASED_TEXT);
+        assert!(midtone / (midtone + dark) > MIN_MIDTONE_SHARE_OF_INK_ORIGINAL);
+        let chromatic = 1_128.0 / 50_000.0;
+        assert!(chromatic > MAX_CHROMATIC_SHARE);
         let (w, h) = (2000usize, 400usize);
         let mut rgb = vec![255u8; w * h * 3];
         fill(&mut rgb, w, 100, 8, 48, 384, [0, 0, 255]);
         fill(&mut rgb, w, 100, 200, 800, 8, [0, 0, 0]);
-        assert!(clean_for_ocr(w as u32, h as u32, &rgb).is_none());
+        fill(&mut rgb, w, 1000, 100, 260, 260, [185, 185, 185]);
+        assert!(
+            clean_for_ocr(w as u32, h as u32, &rgb).is_none(),
+            "a colored page above the original share threshold must skip binarization"
+        );
     }
 
     #[test]
@@ -532,6 +554,74 @@ mod tests {
             rgb[i..i + 3].copy_from_slice(&[185, 185, 185]);
         }
         assert!(clean_for_ocr(40, 40, &rgb).is_none());
+    }
+
+    #[test]
+    fn midtone_share_exactly_060_does_not_use_the_dense_exemption() {
+        // 24 mid-tone + 16 dark samples out of 100 sampled pixels: share is
+        // exactly 24/40 = 0.60 and ink is 40%. The dense clause is a strict
+        // `> 0.60`, so equality must not exempt the page and it is binarized.
+        let midtone = 24.0 / 100.0;
+        let dark = 16.0 / 100.0;
+        assert_eq!(midtone / (midtone + dark), MIN_MIDTONE_SHARE_OF_INK_DENSE);
+        let (w, h) = (40usize, 40usize);
+        let mut rgb = vec![255u8; w * h * 3];
+        fill(&mut rgb, w, 0, 0, 24, 16, [185, 185, 185]);
+        fill(&mut rgb, w, 24, 16, 16, 16, [0, 0, 0]);
+        assert!(
+            clean_for_ocr(w as u32, h as u32, &rgb).is_some(),
+            "share exactly 0.60 must not trigger the dense exemption"
+        );
+    }
+
+    #[test]
+    fn midtone_share_exactly_070_does_not_use_the_original_exemption() {
+        // 7 mid-tone + 3 dark samples out of 128: share is exactly 7/10 =
+        // 0.70 and ink is 10/128 = 0.078125 (<= 0.12). 32x64 is chosen so
+        // 7/128, 3/128 and their sum are exact binary fractions; with 100
+        // samples the same counts compute as 0.7000000000000001. The original
+        // clause is a strict `> 0.70` and the dense clause also needs ink >
+        // 0.12, so equality must not exempt the page and it is binarized.
+        let midtone = 7.0 / 128.0;
+        let dark = 3.0 / 128.0;
+        assert_eq!(midtone / (midtone + dark), MIN_MIDTONE_SHARE_OF_INK_ORIGINAL);
+        let (w, h) = (32usize, 64usize);
+        let mut rgb = vec![255u8; w * h * 3];
+        dots(
+            &mut rgb,
+            w,
+            &[(0, 0), (4, 0), (8, 0), (12, 0), (16, 0), (20, 0), (24, 0)],
+            [185, 185, 185],
+        );
+        dots(&mut rgb, w, &[(0, 8), (4, 8), (8, 8)], [0, 0, 0]);
+        assert!(
+            clean_for_ocr(w as u32, h as u32, &rgb).is_some(),
+            "share exactly 0.70 must not trigger the original exemption"
+        );
+    }
+
+    #[test]
+    fn ink_density_exactly_012_does_not_use_the_dense_exemption() {
+        // 8 mid-tone + 4 dark samples out of 100: share is 8/12 = 0.667
+        // (below the original 0.70) and ink is exactly 12/100 = 0.12. The
+        // dense clause is a strict `> 0.12`, so equality must not exempt the
+        // page and it is binarized.
+        let midtone = 8.0 / 100.0;
+        let dark = 4.0 / 100.0;
+        assert_eq!(midtone + dark, MIN_INK_DENSITY_FOR_ANTIALIASED_TEXT);
+        let (w, h) = (40usize, 40usize);
+        let mut rgb = vec![255u8; w * h * 3];
+        dots(
+            &mut rgb,
+            w,
+            &[(0, 0), (4, 0), (8, 0), (12, 0), (16, 0), (20, 0), (24, 0), (28, 0)],
+            [185, 185, 185],
+        );
+        dots(&mut rgb, w, &[(0, 8), (4, 8), (8, 8), (12, 8)], [0, 0, 0]);
+        assert!(
+            clean_for_ocr(w as u32, h as u32, &rgb).is_some(),
+            "ink exactly 0.12 must not trigger the dense exemption"
+        );
     }
 
     #[test]

@@ -76,7 +76,7 @@ v2 在同一个流里新增两种请求：
 | `max_frame_bytes` | 单帧字节上限（`min(128 MiB, memory_bytes)`） |
 | `engine` | 进程标识，固定为 `anydoc` |
 | `ocr_engine` | 默认 OCR 后端选择（`auto`/`mnn`/`qppocr`，来自 `--engine` 或 `ANYDOC_ENGINE`） |
-| `build` | 构建号，与 `--version` 第 3 字段同源（`ANYDOC_BUILD_ID`） |
+| `build` | 构建号，来自 `ANYDOC_BUILD_ID`（`--version` 不再输出构建号） |
 | `elapsed_ms` | 处理 `hello` 的墙钟时间（通常为 `0`） |
 
 `hello` 不加载模型，开销接近零。客户端可以在首个 OCR 请求前发一次，
@@ -274,7 +274,7 @@ stdin EOF 后：停止读取 → 关闭队列 → 已入队任务执行完 → f
 
 - v1 请求/响应字段一个不改；旧客户端不需要感知 v2。
 - 旧引擎不认 `hello` 或 `ocr_page` 时返回 `code:2`，客户端回退路径模式。
-- `--version` 仍是 `anydoc <crate版本> <构建号>`；0.2.14 只增补路径请求 `dpi`，0.2.15/0.2.16 无字段变化，都不改格式。
+- `--version` 输出 `anydoc <crate版本>` 单行；构建号见 `hello.build`。0.2.14 只增补路径请求 `dpi`，0.2.15/0.2.16 无字段变化。
 
 ---
 
