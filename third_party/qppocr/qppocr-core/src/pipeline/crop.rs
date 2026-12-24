@@ -152,7 +152,7 @@ pub fn batch_ratio(c: &Image, img_h: i32, pad_min_h: f64) -> f32 {
 /// 绝不会带进邻行的墨——这就是它比加肥检测框（unclip_ratio）安全的原因。
 pub fn pack_crop(crop: &Image, img_h: i32, img_w: i32, dst: &mut [f32], pad_only: bool) {
     let mut scratch = Image { w: 0, h: 0, c: 3, orig_w: 0, orig_h: 0, data: Vec::new() };
-    pack_crop_with_scratch(crop, img_h, img_w, dst, pad_only, &mut scratch);
+    pack_crop_impl(crop, img_h, img_w, dst, pad_only, false, &mut scratch);
 }
 
 /// [`pack_crop`] 的复用版：缩放缓冲由调用方持有（每个 rec shard 一份）。
@@ -167,27 +167,42 @@ pub fn pack_crop_with_scratch(
     pad_only: bool,
     scratch: &mut Image,
 ) {
+    pack_crop_impl(crop, img_h, img_w, dst, pad_only, true, scratch);
+}
+
+/// `zero_pad=false` 时保持旧行为：调用方的 `dst` 已由 `with_zeroed` 清零。
+fn pack_crop_impl(
+    crop: &Image,
+    img_h: i32,
+    img_w: i32,
+    dst: &mut [f32],
+    pad_only: bool,
+    zero_pad: bool,
+    scratch: &mut Image,
+) {
     let c = 3usize;
     let plane = (img_h as usize) * (img_w as usize);
     if pad_only {
         let y0 = (img_h - crop.h) / 2;
         let cols = crop.w.min(img_w);
         // padding：上下整行 + 内容行右侧
-        for ch in 0..c {
-            let base = ch * plane;
-            for y in 0..y0.max(0) {
-                let off = base + (y as usize) * (img_w as usize);
-                dst[off..off + img_w as usize].fill(0.0);
-            }
-            for y in (y0 + crop.h)..img_h {
-                let off = base + (y as usize) * (img_w as usize);
-                dst[off..off + img_w as usize].fill(0.0);
-            }
-            for y in y0..(y0 + crop.h) {
-                let off = base + (y as usize) * (img_w as usize) + cols as usize;
-                let n = img_w - cols;
-                if n > 0 {
-                    dst[off..off + n as usize].fill(0.0);
+        if zero_pad {
+            for ch in 0..c {
+                let base = ch * plane;
+                for y in 0..y0.max(0) {
+                    let off = base + (y as usize) * (img_w as usize);
+                    dst[off..off + img_w as usize].fill(0.0);
+                }
+                for y in (y0 + crop.h)..img_h {
+                    let off = base + (y as usize) * (img_w as usize);
+                    dst[off..off + img_w as usize].fill(0.0);
+                }
+                for y in y0..(y0 + crop.h) {
+                    let off = base + (y as usize) * (img_w as usize) + cols as usize;
+                    let n = img_w - cols;
+                    if n > 0 {
+                        dst[off..off + n as usize].fill(0.0);
+                    }
                 }
             }
         }
@@ -209,7 +224,7 @@ pub fn pack_crop_with_scratch(
     super::image::resize_bilinear_img_into(crop, resized_w, img_h, scratch);
     let r = &*scratch;
     // padding：内容列右侧（内容行本身全宽已写）
-    if resized_w < img_w {
+    if zero_pad && resized_w < img_w {
         for ch in 0..c {
             let base = ch * plane;
             for y in 0..img_h {
