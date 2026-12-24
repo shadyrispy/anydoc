@@ -83,3 +83,8 @@ leptonica = { version = "0.5.0", default-features = false, features = ["png-form
 lto = "thin"
 strip = "symbols"
 
+[patch.crates-io]
+qppocr = { path = "third_party/qppocr/qppocr" }
+qppocr-core = { path = "third_party/qppocr/qppocr-core" }
+qppocr-kernels = { path = "third_party/qppocr/qppocr-kernels" }
+
