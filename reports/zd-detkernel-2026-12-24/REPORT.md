@@ -5,10 +5,10 @@
 - 工作树：`/Users/esc/orca/workspaces/anydoc/zd-detkernel`
 - 构建机：kylin-v10 容器（aarch64，glibc 2.31）；运行机：`zd-kylin-v4`（glibc 2.23）
 - 性质：det kernel 级优化，硬门槛为 det boxes f32 逐位 + 170 文件 qppocr MD 逐字节
-- 提交：kernel `2d7b057` + 开关读取重构 `4051580`（分支 tip 另含本报告副本提交）
+- 提交：kernel `2d7b057` + 开关重构 `4051580` + stride-2 零拷贝 `a6d6803`（分支 tip 另含本报告副本提交）
 - 引擎：`engine-zd-detkernel`，`bin/anydoc` sha256
-  `05f0dde8e375ca681441321a9ff1c5cce5c0aabd300b2a7f1f68dd471d04a372`，
-  max GLIBC 2.18，`anydoc 0.2.14 0.2.15-zd-detkernel`
+  `509dade72644054fd9ba451622a6903e4ea3e093036a589ab91d7ada2b84121d`，
+  max GLIBC 2.18，`anydoc 0.2.14 0.2.15-zd-detkernel2`
 - 引擎路径：`kylin-v10:/root/engines/engine-zd-detkernel` 与
   `zd-kylin-v4:/root/engines/engine-zd-detkernel`（lib/models 复用
   engine-baseline-v4）
@@ -86,6 +86,39 @@ study profile（1x1 35.8%、depthwise 14.9%、dense im2col 24.7%）一致，
 结论：小 tile 的 slab（≈271 KB/块）留在 L2，写后立刻读；放大后 slab
 出 L2，虽然总拷贝字节变少，DRAM 往返反而更多。代码已回退，不保留开关。
 
+### 2.3 1x1 conv：现有路径已经是 direct GEMM（无可去 im2col）
+
+- 路径：`group=1, kh=kw=1, s=1` 直接走 `sgemm_res(A=W[m,k], B=X[k,ohw])`，
+  `B` 是 NCHW 的通道主序（行距 `ohw`），**没有 materialize patch，也没有
+  transpose**（`QPPOCR_DENSE_T` 默认关）。det 的 1x1 大项也已被 D1 融成
+  `ConvGeluPair`（2 个 GEMM 共享 tile 内中间张量）。
+- K 累加顺序：每个输出元素固定 `k=0..c-1` 升序；aarch64 面板微内核按
+  6 行 × 16 列条带、k 内层，整 32 列面板 bias 在链末加、非整面板尾列
+  bias 提前（文件顶部已有位级约定）。M/N 分块只决定哪个 worker 算哪个
+  (row-block, panel)，不改任何元素的 K 序列。
+- M/N 重排实验（都已存在开关，默认不变）：
+  `QPPOCR_GEMM_MB` = 512/1024/2048/4096 字节预算 → page-text 的
+  `ConvGeluPair` 时间 6.8→7.1→8.8/9.5 ms（更差）；005 det 无一致收益。
+  `ANYDOC_ZD_D1_TILE` = 16K(tile 32) / 32K(64) / 64K(128, 默认) /
+  256K(512) / 1M(1024) → tile=64 在 page-text 偶见 −5%，但 005 +2%，
+  1024 明显更差（中间张量出 L2）。**没有可复现收益，默认保持 128。**
+- 结论：1x1 的零差异可调空间只在 M/N/panel 顺序，而它已经是带宽/冷输出
+  受限（不是 im2col 拷贝）；本轮没有可交付的 1x1 改动。
+
+### 2.4 stride-2 depthwise 零拷贝（新增，默认关）
+
+- 开关：`ANYDOC_ZD_DET_DW0=1`；默认关。只接管 `sh==sw==2` 的 depthwise；
+  s1 仍走 padded 路径（直读原行在 s1 上只打平，见 §4）。
+- 位置：`qppocr-kernels/src/aarch64.rs::depthwise_plane_direct_neon` +
+  `arch/mod.rs::depthwise_plane_direct` + `conv.rs` 分支。
+- 做法：不建 padded 平面，逐输出行直接读原始 NCHW 行；越界纵向行指向
+  一行零，横向边界列显式用 `0.0` 参与 FMA（不是跳过），因此与 padded
+  路径的 `fma(w, 0.0, acc)` 位级等价（含 -0.0 符号）。内部列仍按
+  16 列 × 4 累加链、ky→kx 顺序。
+- 为什么只开 s2：s1 的源平面本来就在 L2，padded 只多写一小张平面；
+  直读没有净收益。s2 的 padded 平面要按 2× 列距展开，省掉这次写才有
+  1.3× 左右收益。
+
 ## 3. 逐位证据
 
 ### 3.1 kernel 级
@@ -95,7 +128,7 @@ study profile（1x1 35.8%、depthwise 14.9%、dense im2col 24.7%）一致，
 - 证明只来自「输出列互相独立」：16 列内核的每个输出元素仍按
   ky→kx 相同 tap 顺序、从 0 累加、最后加 bias；没有改输入/权重布局。
 
-### 3.2 det box dump（V4，最终二进制 `05f0dde8…`）
+### 3.2 det box dump（V4，DW2 二进制 `05f0dde8…`；DW0 二进制 `509dade7…` 复验）
 
 D1/D2=1；新引擎再加 `ANYDOC_ZD_DET_DW2=1`。box dump 文件逐字节比较：
 
@@ -128,7 +161,20 @@ D1/D2=1；新引擎再加 `ANYDOC_ZD_DET_DW2=1`。box dump 文件逐字节比较
 
 `/root/zd-detkernel.py`（D1/D2/DW2 全开）vs `/root/zd-baseline`：
 **170/170 PASS**，rc 全部与 baseline.tsv 一致，rc=0 的 Markdown
-SHA-256 相同；103 的两种既有合法 hash 均接受。
+SHA-256 相同；103 的两种既有合法 hash 均接受。最终二进制 `509dade7…`
+上 `DW0=0` 与 `DW0=1` 各重跑一遍：**两次都是 170/170**。
+
+### 3.5 DW0 的 det box dump（最终二进制）
+
+D1/D2=1、DW2=1、DW0=1（s2 depthwise 走零拷贝）vs 集成引擎：
+005/103/135/page-text **4/4 box dump 逐字节相同**；Markdown 4 个中
+3 个相同，103 命中既有 `8bf5…`/`0845…` 两变体之一。
+
+### 3.6 DW0 开关矩阵（V4，四输入，qppocr）
+
+`ANYDOC_ZD_DET_DW0` = default / `0` / `1`（D1/D2/DW2 固定开）：
+12/12 rc=0；005、135、page-text 三档 hash 完全一致，103 三档均落在
+既有两合法 hash（`/root/zd-dw0-matrix.tsv`）。
 
 ## 4. A/B
 
@@ -167,19 +213,43 @@ SHA-256 相同；103 的两种既有合法 hash 均接受。
 整页（QPPOCR `ocr=` 中位）：005 −2.6%、page-text −2.3%、135 −4.3%
 （wall），103 同负载轮 +0.1%。均标 indicative。
 
+### 4.3 DW0 stride-2 零拷贝（同进程成对，11 轮中位）
+
+`det_dw_ab` 每个 variant 的 off/on 只差一个开关，逐位比较：
+
+| 对照 | shape | off ms | on ms | 比值 |
+|---|---|---:|---:|---:|
+| 16 列 vs 4 列 | dw 64 k5x5 @240x168 s1 | 1.157 | 0.608 | **1.90×** |
+| 16 列 vs 4 列 | dw 32 k3x3 @240x168 s1 | 0.258 | 0.173 | 1.49× |
+| 16 列 vs 4 列 | dw 32 k3x3 @240x168 s2 | 0.575 | 0.410 | 1.40× |
+| 零拷贝 vs 16 列 | dw 64 k5x5 @240x168 s1 | 0.565 | 0.581 | 0.97× |
+| 零拷贝 vs 16 列 | dw 32 k3x3 @240x168 s1 | 0.182 | 0.170 | 1.07× |
+| 零拷贝 vs 16 列 | dw 32 k3x3 @240x168 s2 | 0.426 | 0.330 | **1.29×** |
+| 零拷贝 vs 16 列 | dw 16 k3x3 @31x19 s2 | 0.010 | 0.013 | 0.79× |
+
+所有行 `bitexact`。s1 基本打平（0.97–1.07×），s2 大形状 +29%；
+小 s2（31×19）被建零行/尾列开销拖慢。det 里 s2 depthwise 总量只有
+≈0.35 ms/图，按 1.29× 估 **≈0.08–0.12 ms（det 0.3%）**，低于
+engine 级噪声，故 DW0 默认关、不并入 DW2。
+
 ## 5. 零差异上限 / 超越零差异选项粗估
 
-### 零差异剩余空间
+### 零差异剩余空间（明确结论）
 
-- depthwise 仍占 det ≈14%（V4 profile 5.2/36.8 ms）。本轮 16 列内核
-  把主要 k5x5 从 1.9 ms 级降到 ≈1.0 ms 级；剩余成本主要是 pad 拷贝
-  （每通道整平面写一张 padded plane，det 约 50 MB/图）与输出写。
-  若再做「边界专用 + 内部直接读原行」的 depthwise，可省掉 pad 写，
-  粗估再省 0.5–0.8 ms/图（det 1.5–2.5%），但需要新的边界 kernel，
-  本轮未实施。
-- 1x1 已 direct sgemm，受 DRAM 带宽限制，零差异下难有双位数收益；
-  dense 3x3s2 已接近 NEON 峰值；pre/post <5% 未动。
-- **零差异合计上限判断：再挖 2–4% det 是现实的，超过 5% 需要改数值。**
+- **1x1：0%。** 已经是 direct `sgemm`（无 patch/转置），K 序固定；
+  M/N/panel 重排（GEMM_MB、D1 tile）都试过，无可复现收益。成本是
+  冷输出/DRAM，且大项已被 D1 融合。
+- **depthwise pad 消除：≈0.3% det。** 已实现并逐位证明；s1 打平，
+  s2 大形状 1.29×，但 s2 总量只有 0.35 ms/图，净收益 0.1 ms 级，
+  低于测量噪声，默认关。
+- **dense implicit GEMM tile：0 或负。** slab 放大出 L2（§2 已列），
+  小 tile 在噪声内；不再尝试。
+- **pre/post：未动。** profile <5%，且不在本轮 kernel 范围。
+- **结论：在 a7a7a0d 图上，零差异 kernel 级新增空间 <1–1.5% det**
+  （DW2 的 3–6% 已在上一轮交付）。研究里 2–4% 的估计来自「1x1 仍有
+  im2col」的错误前提；实际 fork 已经 direct，无法再靠重排拿到。
+- **超过零差异：** f16 1.3–1.6×、int8 2–3×、Winograd ≈5% 但改数值，
+  都需要完整 170 文件 + box + 表格 cell 回归门禁，本轮不实施。
 
 ### 超越零差异（只评估，未实施）
 

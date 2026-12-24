@@ -80,20 +80,18 @@ fn main() {
         let w_shape = [c.c as i64, 1, c.k as i64, c.k as i64];
         let macs = (c.c * c.k * c.k * oh * ow) as f64;
 
-        for (label, dwv, dw0) in [("pad16", "1", "0"), ("dir16", "1", "1"), ("dir4", "0", "1")] {
+        for (label, off2, off0, on2, on0) in [
+            ("16vs4", "0", "0", "1", "0"),
+            ("dirVs16", "1", "0", "1", "1"),
+            ("dirVs4", "0", "0", "1", "1"),
+        ] {
             let mut y_off = F32Buf::new();
             let mut y_on = F32Buf::new();
             let run = |y: &mut F32Buf, on: bool| {
-                if on {
-                    unsafe {
-                        std::env::set_var("ANYDOC_ZD_DET_DW2", dwv);
-                        std::env::set_var("ANYDOC_ZD_DET_DW0", dw0);
-                    }
-                } else {
-                    unsafe {
-                        std::env::remove_var("ANYDOC_ZD_DET_DW2");
-                        std::env::remove_var("ANYDOC_ZD_DET_DW0");
-                    }
+                let (dw2, dw0) = if on { (on2, on0) } else { (off2, off0) };
+                unsafe {
+                    std::env::set_var("ANYDOC_ZD_DET_DW2", dw2);
+                    std::env::set_var("ANYDOC_ZD_DET_DW0", dw0);
                 }
                 let t0 = std::time::Instant::now();
                 conv2d(
