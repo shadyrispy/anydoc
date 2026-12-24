@@ -598,6 +598,104 @@ pub unsafe fn softmax_row_neon(row: *mut f32, inner: usize) {
     }
 }
 
+#[inline]
+unsafe fn bias_q(bias: *const f32, i: usize, scalar: bool, s: f32) -> float32x4_t {
+    if scalar {
+        vdupq_n_f32(s)
+    } else {
+        vld1q_f32(bias.add(i))
+    }
+}
+
+/// [`softmax_row_neon`] 的融合版：先做旧 Add 的 `row + bias`，最后不写回
+/// 缩放结果，而是在 `ev * inv` 上直接做 `ctc_decode` 的第一严格最大扫描。
+///
+/// 所有向量运算与 [`softmax_row_neon`] 逐条同序；`vaddq` 的结果就是旧 Add
+/// 落盘后再读回的位型，因此 confidence / argmax 与旧路径逐位相同。
+///
+/// # Safety
+///
+/// `row` 指向 `inner`（≥ 8）个可读写元素；`bias` 指向 `blen`（1 或 `inner`）
+/// 个只读元素；`out` 指向 2 个可写元素。三者均与其他并行块不相交。
+pub unsafe fn softmax_bias_argmax_row_neon(
+    row: *mut f32,
+    bias: *const f32,
+    blen: usize,
+    inner: usize,
+    out: *mut f32,
+) {
+    let sb = blen == 1;
+    let bs = *bias;
+    // max：与 softmax_row_neon 相同的逐 lane 结构，先加 bias。
+    let mut vmax_lo = vaddq_f32(vld1q_f32(row), bias_q(bias, 0, sb, bs));
+    let mut vmax_hi = vaddq_f32(vld1q_f32(row.add(4)), bias_q(bias, 4, sb, bs));
+    let mut i = 8usize;
+    while i + 8 <= inner {
+        let lo = vaddq_f32(vld1q_f32(row.add(i)), bias_q(bias, i, sb, bs));
+        let hi = vaddq_f32(vld1q_f32(row.add(i + 4)), bias_q(bias, i + 4, sb, bs));
+        vmax_lo = vmaxq_f32(vmax_lo, lo);
+        vmax_hi = vmaxq_f32(vmax_hi, hi);
+        i += 8;
+    }
+    let mut m2 = vmaxvq_f32(vmaxq_f32(vmax_lo, vmax_hi));
+    while i < inner {
+        let v = *row.add(i)
+            + if sb {
+                bs
+            } else {
+                *bias.add(i)
+            };
+        if v > m2 {
+            m2 = v;
+        }
+        i += 1;
+    }
+    let vmx = vdupq_n_f32(m2);
+    let mut vsum_lo = vdupq_n_f32(0.0);
+    let mut vsum_hi = vdupq_n_f32(0.0);
+    let mut i3 = 0usize;
+    while i3 + 8 <= inner {
+        let xlo = vaddq_f32(vld1q_f32(row.add(i3)), bias_q(bias, i3, sb, bs));
+        let ev_lo = expq_ps(vsubq_f32(xlo, vmx));
+        vst1q_f32(row.add(i3), ev_lo);
+        let xhi = vaddq_f32(vld1q_f32(row.add(i3 + 4)), bias_q(bias, i3 + 4, sb, bs));
+        let ev_hi = expq_ps(vsubq_f32(xhi, vmx));
+        vst1q_f32(row.add(i3 + 4), ev_hi);
+        vsum_lo = vaddq_f32(vsum_lo, ev_lo);
+        vsum_hi = vaddq_f32(vsum_hi, ev_hi);
+        i3 += 8;
+    }
+    let t = vaddq_f32(vsum_lo, vsum_hi);
+    let mut ta = [0f32; 4];
+    vst1q_f32(ta.as_mut_ptr(), t);
+    let mut sum = (ta[0] + ta[1]) + (ta[2] + ta[3]);
+    while i3 < inner {
+        let xb = *row.add(i3)
+            + if sb {
+                bs
+            } else {
+                *bias.add(i3)
+            };
+        let ev = crate::activation::exp1(xb - m2);
+        *row.add(i3) = ev;
+        sum += ev;
+        i3 += 1;
+    }
+    let inv = 1.0f32 / sum;
+    // 与 ctc_decode 相同的扫描；`ev * inv` 等价于旧 softmax 的 scale pass。
+    let mut best = 0usize;
+    let mut bestv = *row * inv;
+    for c in 1..inner {
+        let v = *row.add(c) * inv;
+        if v > bestv {
+            best = c;
+            bestv = v;
+        }
+    }
+    *out = bestv;
+    *out.add(1) = f32::from_bits(best as u32);
+}
+
 // ================================================================ 二元（向量）
 
 /// 同形平坦就地：`dst[i] op= src[i]`。op 码：0..3 = + - * /。

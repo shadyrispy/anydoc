@@ -104,6 +104,8 @@ pub struct Graph {
     pub fused_conv_act: i64,
     /// 门控块坍缩（Add(Mul,·) → MulAddScale）的节点数。
     pub fused_mul_add: i64,
+    /// rec 输出头已融合为 FusedClassifier（输出 [B,T,2] argmax 对）。
+    pub fused_rec_head: bool,
 }
 
 impl Graph {

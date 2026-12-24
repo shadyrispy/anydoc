@@ -187,6 +187,10 @@ impl DeviceSession for crate::executor::Session {
     fn prefers_host_parallelism(&self) -> bool {
         true
     }
+
+    fn rec_argmax_pairs(&self) -> bool {
+        self.graph.fused_rec_head
+    }
 }
 
 /// CPU 设备上下文：默认工厂，包装 [`crate::executor::Session`]。

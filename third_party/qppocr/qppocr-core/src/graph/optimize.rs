@@ -899,6 +899,119 @@ const NHWC_ISLAND_OPS: &[&str] = &[
     "Constant",
 ];
 
+/// rec 输出头融合：`MatMul → Add(逐列 bias) → Softmax(axis=末维)` 换成一个
+/// `FusedClassifier`，输出 `[B,T,2]` 的 `(p_argmax, argmax 位型)` 对。
+///
+/// 只做结构匹配（权重/bias 形状从模型读）；匹配失败原样返回 0。要求
+/// MatMul 输出是 Add 的**第一个**输入、Add 输出只被这个 Softmax 消费、
+/// Softmax 输出是唯一图输出——于是删除三个节点不会影响任何旁路。
+pub fn fuse_rec_classifier(
+    g: &mut Graph,
+    init: &HashMap<String, crate::tensor::Tensor>,
+) -> i64 {
+    if g.fused_rec_head || g.outputs.len() != 1 {
+        return 0;
+    }
+    let out_name = g.outputs[0].clone();
+    let producer = producer_map(g);
+    let consumers = consumer_map(g);
+
+    // ---- Softmax：产出唯一图输出，轴为末维（rank 3 的 2 / 默认 -1） ----
+    let si = match producer.get(&out_name) {
+        Some(&i) if g.nodes[i].op_type == "Softmax" => i,
+        _ => return 0,
+    };
+    let sn = &g.nodes[si];
+    if sn.inputs.len() != 1 {
+        return 0;
+    }
+    let axis = get_i(sn.attr("axis"), -1);
+    if axis != -1 && axis != 2 {
+        return 0;
+    }
+    if consumers.get(out_name.as_str()).copied().unwrap_or(0) != 0 {
+        return 0;
+    }
+
+    // ---- Add：MatMul 输出 + 常量 bias，且只被这个 Softmax 消费 ----
+    let add_name = sn.inputs[0].clone();
+    let ai = match producer.get(&add_name) {
+        Some(&i) if g.nodes[i].op_type == "Add" => i,
+        _ => return 0,
+    };
+    if consumers.get(add_name.as_str()).copied().unwrap_or(0) != 1 {
+        return 0;
+    }
+    let an = &g.nodes[ai];
+    if an.inputs.len() != 2 {
+        return 0;
+    }
+    let mm_name = an.inputs[0].clone();
+    let bias_name = an.inputs[1].clone();
+
+    // ---- MatMul：A × W，W 是 rank-2 常量，输出只被 Add 消费 ----
+    let mi = match producer.get(&mm_name) {
+        Some(&i) if g.nodes[i].op_type == "MatMul" => i,
+        _ => return 0,
+    };
+    if consumers.get(mm_name.as_str()).copied().unwrap_or(0) != 1 {
+        return 0;
+    }
+    let mn = &g.nodes[mi];
+    if mn.inputs.len() != 2 {
+        return 0;
+    }
+    let a_name = mn.inputs[0].clone();
+    let w_name = mn.inputs[1].clone();
+    let (Some(w), Some(bias)) = (init.get(&w_name), init.get(&bias_name)) else {
+        return 0;
+    };
+    if w.shape.len() != 2 {
+        return 0;
+    }
+    let (k, c) = (w.shape[0], w.shape[1]);
+    if k <= 0 || c <= 0 {
+        return 0;
+    }
+    // bias 必须广播到末维且不变：形状 = 前导若干 1 + [C]（或纯标量）。
+    let dims = &bias.shape;
+    let mut first_nonunit = 0usize;
+    while first_nonunit < dims.len() && dims[first_nonunit] == 1 {
+        first_nonunit += 1;
+    }
+    let tail = &dims[first_nonunit..];
+    if bias.f32.len() as i64 != bias.numel() {
+        return 0;
+    }
+    let bias_ok = (tail.is_empty() && bias.numel() == 1)
+        || (tail.len() == 1 && tail[0] == c && bias.numel() == c);
+    if !bias_ok {
+        return 0;
+    }
+
+    let mut node = Node::default();
+    node.op_type = "FusedClassifier".into();
+    node.name = "rec_head_fused".into();
+    node.inputs = vec![a_name, w_name, bias_name];
+    node.outputs = vec![out_name];
+
+    let drop: HashSet<usize> = [mi, ai, si].into_iter().collect();
+    let mut kept = Vec::with_capacity(g.nodes.len() - 2);
+    for (i, n) in std::mem::take(&mut g.nodes).into_iter().enumerate() {
+        if i == si {
+            kept.push(node.clone());
+            continue;
+        }
+        if drop.contains(&i) {
+            continue;
+        }
+        kept.push(n);
+    }
+    g.nodes = kept;
+    g.fused_rec_head = true;
+    1
+}
+
 /// rec NHWC 岛改写。`init` 是引擎侧 take 出来的权重表（`Session::
 /// parts_from_*` 之后、`create_session` 之前调用）。返回岛内节点数
 ///（0 = 未改写：不是 rec 图 / 结构不匹配 / 已处理过）。
