@@ -44,6 +44,9 @@ fn main() {
         dw("dw 48->48  k3x3 @120x84", 48, 120,  84, 3, 1),
         dw("dw 160->160 k3x3 @ 30x21", 160, 30, 21, 3, 1),
         dw("dw 32->32  k3x3 @240x168 s2", 32, 240, 168, 3, 2),
+        dw("dw 16->16  k5x5 @ 25x17", 16, 25, 17, 5, 1),
+        dw("dw  8->8   k3x3 @  7x5", 8, 7, 5, 3, 1),
+        dw("dw 16->16  k3x3 @ 31x19 s2", 16, 31, 19, 3, 2),
     ];
 
     let mut rng: u64 = 0x9E37_79B9_7F4A_7C15;
@@ -77,14 +80,20 @@ fn main() {
         let w_shape = [c.c as i64, 1, c.k as i64, c.k as i64];
         let macs = (c.c * c.k * c.k * oh * ow) as f64;
 
-        for dwv in ["1", "8"] {
+        for (label, dwv, dw0) in [("pad16", "1", "0"), ("dir16", "1", "1"), ("dir4", "0", "1")] {
             let mut y_off = F32Buf::new();
             let mut y_on = F32Buf::new();
             let run = |y: &mut F32Buf, on: bool| {
                 if on {
-                    unsafe { std::env::set_var("ANYDOC_ZD_DET_DW2", dwv) };
+                    unsafe {
+                        std::env::set_var("ANYDOC_ZD_DET_DW2", dwv);
+                        std::env::set_var("ANYDOC_ZD_DET_DW0", dw0);
+                    }
                 } else {
-                    unsafe { std::env::remove_var("ANYDOC_ZD_DET_DW2") };
+                    unsafe {
+                        std::env::remove_var("ANYDOC_ZD_DET_DW2");
+                        std::env::remove_var("ANYDOC_ZD_DET_DW0");
+                    }
                 }
                 let t0 = std::time::Instant::now();
                 conv2d(
@@ -129,7 +138,7 @@ fn main() {
                 v
             };
             println!(
-                "{:<30} w{dwv} off={m_off:7.3} on={m_on:7.3} ms  x{:.3}  {:7.1} GMAC/s  {verdict}",
+                "{:<30} {label:<5} off={m_off:7.3} on={m_on:7.3} ms  x{:.3}  {:7.1} GMAC/s  {verdict}",
                 c.name,
                 m_off / m_on,
                 macs / m_on / 1e6

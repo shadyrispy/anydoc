@@ -253,6 +253,57 @@ pub unsafe fn depthwise_plane_padded(
     };
 }
 
+/// 零拷贝 depthwise：直接读原始 NCHW 平面，边界用显式 0.0 参与 FMA。
+///
+/// # Safety
+///
+/// `yc` 指向 `oh*ow` 个可写元素；`xp` 指向 `h*wdim` 个可读元素；
+/// `wc` 指向 `kh*kw` 个可读元素。
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn depthwise_plane_direct(
+    yc: *mut f32,
+    xp: *const f32,
+    wc: *const f32,
+    h: usize,
+    wdim: usize,
+    oh: usize,
+    ow: usize,
+    sh: usize,
+    sw: usize,
+    ph: usize,
+    pw: usize,
+    kh: usize,
+    kw: usize,
+    bias: f32,
+    dw_mode: u8,
+) {
+    #[cfg(target_arch = "aarch64")]
+    if neon() {
+        crate::aarch64::depthwise_plane_direct_neon(
+            yc, xp, wc, h, wdim, oh, ow, sh, sw, ph, pw, kh, kw, bias, dw_mode,
+        );
+        return;
+    }
+    for oy in 0..oh {
+        for ox in 0..ow {
+            let mut acc = 0.0f32;
+            for ky in 0..kh {
+                let iy = oy * sh + ky;
+                for kx in 0..kw {
+                    let ix = (ox * sw + kx) as isize - pw as isize;
+                    let xv = if iy >= ph && iy - ph < h && ix >= 0 && (ix as usize) < wdim {
+                        *xp.add((iy - ph) * wdim + ix as usize)
+                    } else {
+                        0.0
+                    };
+                    acc = (*wc.add(ky * kw + kx)).mul_add(xv, acc);
+                }
+            }
+            *yc.add(oy * ow + ox) = acc + bias;
+        }
+    }
+}
+
 /// ConvTranspose 的行内积：输入列 `[j0, j1)` 的每个元素散射出相邻两个
 /// 输出（kx 奇偶），c 通道升序 FMA 链。向量后端按本架构步长分批，
 /// 不足一批的尾巴逐元素。
