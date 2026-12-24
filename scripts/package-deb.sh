@@ -2,7 +2,7 @@
 # 生成 anydoc 独立引擎 deb —— 通用文档转换基座（见字/揽册等助手均依赖本包）。
 #
 # 用法: package-deb.sh --arch arm64|amd64 --bin-dir <anydoc+libpdfium.so> \
-#          --models <模型目录> [--version 0.2.15] [--out dist] \
+#          --models <模型目录> [--version 0.2.16] [--out dist] \
 #          [--depends "libc6 (>= 2.23)"] [--extra-lib <so> ...]
 #
 # 布局:
@@ -18,7 +18,7 @@
 set -euo pipefail
 umask 022
 
-ARCH=""; BIN=""; MODELS=""; VERSION="0.2.15"; OUT="."; DEPENDS=""; EXTRA_LIBS=()
+ARCH=""; BIN=""; MODELS=""; VERSION="0.2.16"; OUT="."; DEPENDS=""; EXTRA_LIBS=()
 while [ $# -gt 0 ]; do
   case "$1" in
     --arch) ARCH="$2"; shift 2 ;;

@@ -22,7 +22,7 @@
 #   --out DIR      交付目录（默认 <repo>/dist-g28/engine-<arch>-glibc28）
 #   --pdfium PATH  随包分发的 libpdfium.so（默认 <repo>/dist-g28/libpdfium-<arch>.so）
 #   --models DIR   随包分发的模型目录（tiny det/rec/dict；默认 <repo>/../librapture/models）
-#   --build-id ID  ANYDOC_BUILD_ID（默认 0.2.15-glibc-dynamic-<commit7>）
+#   --build-id ID  ANYDOC_BUILD_ID（默认 0.2.16-glibc-dynamic-<commit7>）
 #   --commit SHA   记录到 engine-commit.txt 的源码提交
 #   --features LIST 传给 cargo 的可选特性（如 mnn；默认无）
 #   --extra-lib PATH 额外随包库（可重复；复制到 lib/，如 libMNN.so、libanydoc_mnn.so）
@@ -86,7 +86,7 @@ esac
 SYSROOT=${SYSROOT:-$WORK/sysroot-$ARCH}
 OUT=${OUT:-$REPO_ROOT/dist-g28/engine-$ARCH-glibc28}
 PDFIUM=${PDFIUM:-$REPO_ROOT/dist-g28/libpdfium-$ARCH.so}
-BUILD_ID=${BUILD_ID:-0.2.15-glibc-dynamic-${COMMIT}}
+BUILD_ID=${BUILD_ID:-0.2.16-glibc-dynamic-${COMMIT}}
 
 GCC=$(command -v gcc || command -v cc) || die "需要 gcc"
 dpkg-deb --version >/dev/null 2>&1 || true
