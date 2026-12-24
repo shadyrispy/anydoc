@@ -309,3 +309,58 @@ fn np1_pad_shootout() {
     );
     let _ = std::hint::black_box((&c, &c64));
 }
+/// rec 输出头权重 80×6906×4B ≈ 2.2 MB **超过单核 L2**：N 个分片线程同时
+/// 流同一份只读 W 时，每次调用的实际时延与聚合吞吐。
+///
+/// 引擎里 12 个分片各自 `sgemm_serial` 同一份 `initializers` 张量（不是
+/// 各自加载），所以这条基准量的是“每页 12 次权重流”而不是重复装载。
+#[test]
+#[ignore]
+fn rec_head_thread_scaling() {
+    use qppocr_kernels::activation::Activation;
+    use std::sync::Arc;
+    use std::sync::Barrier;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let (m, n, k) = (82usize, 6906usize, 80usize);
+    let a = vec![0.01f32; m * k];
+    let b: Vec<f32> = (0..k * n).map(|i| ((i % 97) as f32 - 48.0) * 1e-3).collect();
+    let b = Arc::new(b);
+    let iters = 20usize;
+    for &nt in &[1usize, 6, 10, 12] {
+        let bar = Arc::new(Barrier::new(nt + 1));
+        let done = Arc::new(AtomicUsize::new(0));
+        let mut hs = Vec::new();
+        for _ in 0..nt {
+            let b = b.clone();
+            let bar = bar.clone();
+            let done = done.clone();
+            let a = a.clone();
+            hs.push(std::thread::spawn(move || {
+                let mut c = vec![0f32; m * n];
+                bar.wait();
+                let t = std::time::Instant::now();
+                for _ in 0..iters {
+                    sgemm_serial(&a, &b, &mut c, m, n, k, n, None, &Activation::default());
+                }
+                done.fetch_add(1, Ordering::Relaxed);
+                t.elapsed().as_secs_f64() * 1000.0 / iters as f64
+            }));
+        }
+        bar.wait();
+        let t = std::time::Instant::now();
+        while done.load(Ordering::Relaxed) < nt {
+            std::hint::spin_loop();
+        }
+        let wall = t.elapsed().as_secs_f64() * 1000.0 / iters as f64;
+        let mut per: Vec<f64> = hs.into_iter().map(|h| h.join().unwrap()).collect();
+        per.sort_by(|x, y| x.partial_cmp(y).unwrap());
+        println!(
+            "head threads={nt}: per-op median {:.2} ms (min {:.2} max {:.2}) wall/iter {:.2} ms agg {:.0} GFLOP/s",
+            per[nt / 2],
+            per[0],
+            per[nt - 1],
+            wall,
+            2.0 * (m * n * k) as f64 * nt as f64 / (wall * 1e6)
+        );
+    }
+}

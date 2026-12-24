@@ -1,0 +1,3 @@
+170 files, engine 09ba7d06..., D1=1 D2=1, vs /root/zd-integrated/qppocr
+R4=0 files=170 bad=0 allowed_103_variant=0 103=8bf5b860...fff12f
+R4=1 files=170 bad=0 allowed_103_variant=1 103=08455c6e...52f6b3c (whitelisted)
