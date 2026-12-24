@@ -54,6 +54,54 @@ pub fn resize_nearest_into(
     });
 }
 
+/// 最近邻缩放 + 逐元素相加（ZD D2：`Resize+Add` 融合）。
+///
+/// `out = other ± nearest(x)`：`other_first` 指定原 Add 的算子顺序
+/// （other 在左还是缩放值在左）。采样下标公式与 [`resize_nearest_into`]
+/// 逐字相同，因此输出逐位不变。
+#[allow(clippy::too_many_arguments)]
+pub fn resize_nearest_add_into(
+    x: &[f32],
+    other: &[f32],
+    n: usize,
+    c: usize,
+    h: usize,
+    w: usize,
+    oh: usize,
+    ow: usize,
+    other_first: bool,
+    out: &mut [f32],
+) {
+    debug_assert_eq!(out.len(), n * c * oh * ow, "resize_nearest_add_into: 长度");
+    debug_assert_eq!(other.len(), n * c * oh * ow, "resize_nearest_add_into: add 长度");
+    let op = par::SyncPtr::new(out.as_mut_ptr());
+    par::parallel_for_units(n * c, |b, e| {
+        for nc in b..e {
+            let xnc = &x[nc * h * w..(nc + 1) * h * w];
+            let onc = &other[nc * oh * ow..(nc + 1) * oh * ow];
+            // SAFETY: 通道 nc 的输出平面与其他块不相交。
+            let ync = unsafe { op.offset(nc * oh * ow).slice(oh * ow) };
+            for oy in 0..oh {
+                let iy = ((oy as f32 * h as f32 / oh as f32) as usize).min(h - 1);
+                let xr = &xnc[iy * w..(iy + 1) * w];
+                let orow = &onc[oy * ow..(oy + 1) * ow];
+                let yrow = &mut ync[oy * ow..(oy + 1) * ow];
+                if other_first {
+                    for (oxx, yv) in yrow.iter_mut().enumerate() {
+                        let ix = ((oxx as f32 * w as f32 / ow as f32) as usize).min(w - 1);
+                        *yv = orow[oxx] + xr[ix];
+                    }
+                } else {
+                    for (oxx, yv) in yrow.iter_mut().enumerate() {
+                        let ix = ((oxx as f32 * w as f32 / ow as f32) as usize).min(w - 1);
+                        *yv = xr[ix] + orow[oxx];
+                    }
+                }
+            }
+        }
+    });
+}
+
 /// 双线性缩放。`align_corners` 语义按 ONNX：false 用半像素中心
 /// `(i+0.5)*scale - 0.5`（钳非负），true 用角点对齐 `i*(H-1)/(oh-1)`。
 #[allow(clippy::too_many_arguments)] // 同上

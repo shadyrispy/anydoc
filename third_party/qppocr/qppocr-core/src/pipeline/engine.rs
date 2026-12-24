@@ -1018,6 +1018,29 @@ impl Engine {
             self.cfg.use_dilation,
         );
         res.num_boxes = boxes.len();
+        // 零差异对拍（默认关）：ANYDOC_ZD_BOXDUMP=<file> 追加本页 det 框的
+        // f32 位模式；ANYDOC_ZD_BOXPAGE=<label> 标识页号。old/new 两次运行
+        // 的 dump 逐行 diff 即可证明 det boxes 逐位相同。
+        if let Ok(path) = std::env::var("ANYDOC_ZD_BOXDUMP") {
+            use std::io::Write as _;
+            let page = std::env::var("ANYDOC_ZD_BOXPAGE").unwrap_or_default();
+            if let Ok(mut f) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(&path)
+            {
+                let _ = writeln!(f, "PAGE\t{page}\t{}", boxes.len());
+                for (i, b) in boxes.iter().enumerate() {
+                    let _ = write!(f, "{page}\t{i}");
+                    for p in &b.pts {
+                        for v in p {
+                            let _ = write!(f, "\t{:08x}", v.to_bits());
+                        }
+                    }
+                    let _ = writeln!(f);
+                }
+            }
+        }
         // ★ work（未超帽时是原图的整份克隆）此后不再使用——裁剪从原图
         // 借用走（crop_src）。在这里释放，裁剪/识别阶段不再背着它。
         drop(work);
