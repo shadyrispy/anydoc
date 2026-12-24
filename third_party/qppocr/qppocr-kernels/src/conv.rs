@@ -18,6 +18,31 @@ use crate::buf::F32Buf;
 use crate::gemm::sgemm;
 use crate::gemm::sgemm_bptrs_serial;
 use crate::gemm::{im2col, sgemm_serial_res};
+
+/// `ANYDOC_ZD_DET_DW2`：depthwise NEON 列宽实验开关（默认关）。
+///
+/// `1`（或 true/on/yes 等）→ 16 列内核；`8` → 8 列；未设 / `0` → 原 4 列。
+/// 每个 conv 节点读一次，不放进逐通道平面循环。
+fn depthwise_dw_mode() -> u8 {
+    let Ok(raw) = std::env::var("ANYDOC_ZD_DET_DW2") else {
+        return 0;
+    };
+    let v = raw.trim().to_ascii_lowercase();
+    match v.as_str() {
+        "" | "0" | "off" | "false" | "no" => 0,
+        "8" => 1,
+        _ => 2,
+    }
+}
+
+/// `ANYDOC_ZD_DET_DW0=1`：depthwise 零拷贝（不建 padded 平面），默认关。
+fn depthwise_dw0_on() -> bool {
+    let Ok(raw) = std::env::var("ANYDOC_ZD_DET_DW0") else {
+        return false;
+    };
+    let v = raw.trim().to_ascii_lowercase();
+    !v.is_empty() && !matches!(v.as_str(), "0" | "off" | "false" | "no")
+}
 use crate::par;
 
 thread_local! {
@@ -468,6 +493,8 @@ pub fn conv2d_res_into(
         let pheight = p.ph + h + p.peh;
         // 行距要够向量读：sw=2 时一发读 16 宽，最右一发在 ox=ow-8。
         let pwidth = (p.pw + wdim + p.pew).max(ow * p.sw + kw + 8);
+        let dw_mode = depthwise_dw_mode();
+        let dw0 = depthwise_dw0_on();
         let chan_body = |ub: usize, ue: usize| {
             let mut pad = F32Buf::new();
             for u in ub..ue {
@@ -476,25 +503,52 @@ pub fn conv2d_res_into(
                 let xch = &xn[ch * h * wdim..(ch + 1) * h * wdim];
                 let wc = &wt[ch * kh * kw..(ch + 1) * kh * kw];
                 let bv = bias.map_or(0.0, |b| b[ch]);
-                pad_channel(&mut pad, xch, h, wdim, p.ph, p.pw, pheight, pwidth, p.pew);
                 // SAFETY: (n, c) 通道平面与其他块不相交；pad 长度 = pheight*pwidth。
                 let yc = unsafe { yp.offset((bn * m + ch) * ohw).slice(ohw) };
-                // SAFETY: yc 是本块独占的通道平面；pad/wc 只读且不与之重叠。
-                unsafe {
-                    crate::arch::depthwise_plane_padded(
-                        yc.as_mut_ptr(),
-                        pad.as_ptr(),
-                        wc.as_ptr(),
-                        oh,
-                        ow,
-                        pwidth,
-                        kh,
-                        kw,
-                        p.sh,
-                        p.sw,
-                        bv,
-                    )
-                };
+                // 零拷贝只在 stride 2 上净胜 padded 路径（s1 直读会让同一
+                // 源行在 L2 里被多遍扫描，16 列内核反而慢 10–20%）；DW0
+                // 开启时也只接管 s2，s1 继续走 padded。
+                if dw0 && p.sh == 2 && p.sw == 2 {
+                    // SAFETY: yc 独占；xch/wc 只读且不与之重叠。
+                    unsafe {
+                        crate::arch::depthwise_plane_direct(
+                            yc.as_mut_ptr(),
+                            xch.as_ptr(),
+                            wc.as_ptr(),
+                            h,
+                            wdim,
+                            oh,
+                            ow,
+                            p.sh,
+                            p.sw,
+                            p.ph,
+                            p.pw,
+                            kh,
+                            kw,
+                            bv,
+                            dw_mode.max(2),
+                        )
+                    };
+                } else {
+                    pad_channel(&mut pad, xch, h, wdim, p.ph, p.pw, pheight, pwidth, p.pew);
+                    // SAFETY: yc 是本块独占的通道平面；pad/wc 只读且不与之重叠。
+                    unsafe {
+                        crate::arch::depthwise_plane_padded(
+                            yc.as_mut_ptr(),
+                            pad.as_ptr(),
+                            wc.as_ptr(),
+                            oh,
+                            ow,
+                            pwidth,
+                            kh,
+                            kw,
+                            p.sh,
+                            p.sw,
+                            bv,
+                            dw_mode,
+                        )
+                    };
+                }
             }
         };
         let units = n * c;

@@ -905,9 +905,14 @@ pub unsafe fn depthwise_plane_padded_neon(
     sh: usize,
     sw: usize,
     bias: f32,
+    dw_mode: u8,
 ) {
     let vbias = vdupq_n_f32(bias);
     let vec_ok = (sw == 1 || sw == 2) && ow >= 4;
+    // ZD DET_DW2（默认关）：每发 8/16 列、多个独立累加链，隐藏 FMA 延迟。
+    // 每个输出元素的 tap 顺序与 4 列内核完全相同，逐位一致。
+    let dual = ow >= 8 && dw_mode >= 1;
+    let quad = ow >= 16 && dw_mode >= 2;
     for oy in 0..oh {
         let yrow = yc.add(oy * ow);
         let base = xp.add(oy * sh * pwidth);
@@ -946,13 +951,304 @@ pub unsafe fn depthwise_plane_padded_neon(
             vst1q_f32(yrow.add(ox), vaddq_f32(acc, vbias));
         };
         let mut ox = 0usize;
-        while ox + 4 <= ow {
-            emit(ox);
-            ox += 4;
+        if quad {
+            let emit16 = |ox: usize| {
+                let mut a0 = vdupq_n_f32(0.0);
+                let mut a1 = vdupq_n_f32(0.0);
+                let mut a2 = vdupq_n_f32(0.0);
+                let mut a3 = vdupq_n_f32(0.0);
+                for ky in 0..kh {
+                    let row = base.add(ky * pwidth);
+                    for kx in 0..kw {
+                        let wv = vdupq_n_f32(*wc.add(ky * kw + kx));
+                        let p = row.add(ox * sw + kx);
+                        let (x0, x1, x2, x3) = if sw == 1 {
+                            (
+                                vld1q_f32(p),
+                                vld1q_f32(p.add(4)),
+                                vld1q_f32(p.add(8)),
+                                vld1q_f32(p.add(12)),
+                            )
+                        } else {
+                            (
+                                vuzp1q_f32(vld1q_f32(p), vld1q_f32(p.add(4))),
+                                vuzp1q_f32(vld1q_f32(p.add(8)), vld1q_f32(p.add(12))),
+                                vuzp1q_f32(vld1q_f32(p.add(16)), vld1q_f32(p.add(20))),
+                                vuzp1q_f32(vld1q_f32(p.add(24)), vld1q_f32(p.add(28))),
+                            )
+                        };
+                        a0 = vfmaq_f32(a0, wv, x0);
+                        a1 = vfmaq_f32(a1, wv, x1);
+                        a2 = vfmaq_f32(a2, wv, x2);
+                        a3 = vfmaq_f32(a3, wv, x3);
+                    }
+                }
+                vst1q_f32(yrow.add(ox), vaddq_f32(a0, vbias));
+                vst1q_f32(yrow.add(ox + 4), vaddq_f32(a1, vbias));
+                vst1q_f32(yrow.add(ox + 8), vaddq_f32(a2, vbias));
+                vst1q_f32(yrow.add(ox + 12), vaddq_f32(a3, vbias));
+            };
+            let emit8 = |ox: usize| {
+                let mut a0 = vdupq_n_f32(0.0);
+                let mut a1 = vdupq_n_f32(0.0);
+                for ky in 0..kh {
+                    let row = base.add(ky * pwidth);
+                    for kx in 0..kw {
+                        let wv = vdupq_n_f32(*wc.add(ky * kw + kx));
+                        let p = row.add(ox * sw + kx);
+                        let (x0, x1) = if sw == 1 {
+                            (vld1q_f32(p), vld1q_f32(p.add(4)))
+                        } else {
+                            (
+                                vuzp1q_f32(vld1q_f32(p), vld1q_f32(p.add(4))),
+                                vuzp1q_f32(vld1q_f32(p.add(8)), vld1q_f32(p.add(12))),
+                            )
+                        };
+                        a0 = vfmaq_f32(a0, wv, x0);
+                        a1 = vfmaq_f32(a1, wv, x1);
+                    }
+                }
+                vst1q_f32(yrow.add(ox), vaddq_f32(a0, vbias));
+                vst1q_f32(yrow.add(ox + 4), vaddq_f32(a1, vbias));
+            };
+            while ox + 16 <= ow {
+                emit16(ox);
+                ox += 16;
+            }
+            if ox + 8 <= ow {
+                emit8(ox);
+                ox += 8;
+            }
+            if ox + 4 <= ow {
+                emit(ox);
+                ox += 4;
+            }
+            if ox < ow {
+                emit(ow - 4);
+            }
+        } else if dual {
+            let emit8 = |ox: usize| {
+                let mut a0 = vdupq_n_f32(0.0);
+                let mut a1 = vdupq_n_f32(0.0);
+                for ky in 0..kh {
+                    let row = base.add(ky * pwidth);
+                    for kx in 0..kw {
+                        let wv = vdupq_n_f32(*wc.add(ky * kw + kx));
+                        let p = row.add(ox * sw + kx);
+                        let (x0, x1) = if sw == 1 {
+                            (vld1q_f32(p), vld1q_f32(p.add(4)))
+                        } else {
+                            (
+                                vuzp1q_f32(vld1q_f32(p), vld1q_f32(p.add(4))),
+                                vuzp1q_f32(vld1q_f32(p.add(8)), vld1q_f32(p.add(12))),
+                            )
+                        };
+                        a0 = vfmaq_f32(a0, wv, x0);
+                        a1 = vfmaq_f32(a1, wv, x1);
+                    }
+                }
+                vst1q_f32(yrow.add(ox), vaddq_f32(a0, vbias));
+                vst1q_f32(yrow.add(ox + 4), vaddq_f32(a1, vbias));
+            };
+            while ox + 8 <= ow {
+                emit8(ox);
+                ox += 8;
+            }
+            if ox + 4 <= ow {
+                emit(ox);
+                ox += 4;
+            }
+            if ox < ow {
+                emit(ow - 4);
+            }
+        } else {
+            while ox + 4 <= ow {
+                emit(ox);
+                ox += 4;
+            }
+            if ox < ow {
+                emit(ow - 4);
+            }
         }
-        if ox < ow {
-            emit(ow - 4);
+    }
+}
+
+/// depthwise 零拷贝内核：直接读原始 NCHW 行，不构建 padded 平面。
+///
+/// 横向边界列与越界 tap 用显式 0.0 参与 FMA（不是跳过），因此与 padded
+/// 路径的「加 w·0.0」逐位一致；纵向越界整行指向一行零。内部列按与
+/// padded 内核相同的 16/8/4 列分组和 ky→kx 顺序累加。
+///
+/// # Safety
+///
+/// `yc` 指向 `oh*ow` 个可写元素；`xp` 指向 `h*wdim` 个可读元素；
+/// `wc` 指向 `kh*kw` 个可读元素。
+#[allow(clippy::too_many_arguments)]
+pub unsafe fn depthwise_plane_direct_neon(
+    yc: *mut f32,
+    xp: *const f32,
+    wc: *const f32,
+    h: usize,
+    wdim: usize,
+    oh: usize,
+    ow: usize,
+    sh: usize,
+    sw: usize,
+    ph: usize,
+    pw: usize,
+    kh: usize,
+    kw: usize,
+    bias: f32,
+    dw_mode: u8,
+) {
+    let vbias = vdupq_n_f32(bias);
+    let mut zero = vec![0f32; ow * sw + kw + 32];
+    let zp = zero.as_mut_ptr();
+    let vec_lo = if pw == 0 { 0 } else { (pw + sw - 1) / sw };
+    // 每种分组起始 ox 的上界（含）：保证向量读不越过原行右端。
+    let (max16, max8, max4) = if sw == 1 {
+        let base = wdim as isize + pw as isize - kw as isize;
+        (base - 15, base - 11, base - 3)
+    } else {
+        let base = wdim as isize + pw as isize - kw as isize;
+        (
+            (base - 31).div_euclid(2),
+            (base - 15).div_euclid(2),
+            (base - 7).div_euclid(2),
+        )
+    };
+    let lim16 = if max16 < 0 { 0 } else { max16 as usize };
+    let lim8 = if max8 < 0 { 0 } else { max8 as usize };
+    let lim4 = if max4 < 0 { 0 } else { max4 as usize };
+    let has16 = max16 >= 0;
+    let has8 = max8 >= 0;
+    let has4 = max4 >= 0;
+    for oy in 0..oh {
+        let yrow = yc.add(oy * ow);
+        let rowp = |ky: usize| -> *const f32 {
+            let iy = oy * sh + ky;
+            if iy >= ph && iy - ph < h {
+                xp.add((iy - ph) * wdim)
+            } else {
+                zp
+            }
+        };
+        let emit = |ox: usize| {
+            let mut acc = vdupq_n_f32(0.0);
+            for ky in 0..kh {
+                let row = rowp(ky);
+                for kx in 0..kw {
+                    let wv = vdupq_n_f32(*wc.add(ky * kw + kx));
+                    let p = row.add(ox * sw - pw + kx);
+                    let xv = if sw == 1 {
+                        vld1q_f32(p)
+                    } else {
+                        vuzp1q_f32(vld1q_f32(p), vld1q_f32(p.add(4)))
+                    };
+                    acc = vfmaq_f32(acc, wv, xv);
+                }
+            }
+            vst1q_f32(yrow.add(ox), vaddq_f32(acc, vbias));
+        };
+        let emit8 = |ox: usize| {
+            let mut a0 = vdupq_n_f32(0.0);
+            let mut a1 = vdupq_n_f32(0.0);
+            for ky in 0..kh {
+                let row = rowp(ky);
+                for kx in 0..kw {
+                    let wv = vdupq_n_f32(*wc.add(ky * kw + kx));
+                    let p = row.add(ox * sw - pw + kx);
+                    let (x0, x1) = if sw == 1 {
+                        (vld1q_f32(p), vld1q_f32(p.add(4)))
+                    } else {
+                        (
+                            vuzp1q_f32(vld1q_f32(p), vld1q_f32(p.add(4))),
+                            vuzp1q_f32(vld1q_f32(p.add(8)), vld1q_f32(p.add(12))),
+                        )
+                    };
+                    a0 = vfmaq_f32(a0, wv, x0);
+                    a1 = vfmaq_f32(a1, wv, x1);
+                }
+            }
+            vst1q_f32(yrow.add(ox), vaddq_f32(a0, vbias));
+            vst1q_f32(yrow.add(ox + 4), vaddq_f32(a1, vbias));
+        };
+        let emit16 = |ox: usize| {
+            let mut a0 = vdupq_n_f32(0.0);
+            let mut a1 = vdupq_n_f32(0.0);
+            let mut a2 = vdupq_n_f32(0.0);
+            let mut a3 = vdupq_n_f32(0.0);
+            for ky in 0..kh {
+                let row = rowp(ky);
+                for kx in 0..kw {
+                    let wv = vdupq_n_f32(*wc.add(ky * kw + kx));
+                    let p = row.add(ox * sw - pw + kx);
+                    let (x0, x1, x2, x3) = if sw == 1 {
+                        (
+                            vld1q_f32(p),
+                            vld1q_f32(p.add(4)),
+                            vld1q_f32(p.add(8)),
+                            vld1q_f32(p.add(12)),
+                        )
+                    } else {
+                        (
+                            vuzp1q_f32(vld1q_f32(p), vld1q_f32(p.add(4))),
+                            vuzp1q_f32(vld1q_f32(p.add(8)), vld1q_f32(p.add(12))),
+                            vuzp1q_f32(vld1q_f32(p.add(16)), vld1q_f32(p.add(20))),
+                            vuzp1q_f32(vld1q_f32(p.add(24)), vld1q_f32(p.add(28))),
+                        )
+                    };
+                    a0 = vfmaq_f32(a0, wv, x0);
+                    a1 = vfmaq_f32(a1, wv, x1);
+                    a2 = vfmaq_f32(a2, wv, x2);
+                    a3 = vfmaq_f32(a3, wv, x3);
+                }
+            }
+            vst1q_f32(yrow.add(ox), vaddq_f32(a0, vbias));
+            vst1q_f32(yrow.add(ox + 4), vaddq_f32(a1, vbias));
+            vst1q_f32(yrow.add(ox + 8), vaddq_f32(a2, vbias));
+            vst1q_f32(yrow.add(ox + 12), vaddq_f32(a3, vbias));
+        };
+        let scalar = |a: usize, b: usize| {
+            for ox in a..b {
+                let mut acc = 0.0f32;
+                for ky in 0..kh {
+                    let row = rowp(ky);
+                    for kx in 0..kw {
+                        let ix = (ox * sw + kx) as isize - pw as isize;
+                        let xv = if ix >= 0 && (ix as usize) < wdim {
+                            *row.add(ix as usize)
+                        } else {
+                            0.0
+                        };
+                        acc = (*wc.add(ky * kw + kx)).mul_add(xv, acc);
+                    }
+                }
+                *yrow.add(ox) = acc + bias;
+            }
+        };
+
+        scalar(0, vec_lo.min(ow));
+        let mut ox = vec_lo;
+        if dw_mode >= 2 && has16 {
+            while ox + 16 <= ow && ox <= lim16 {
+                emit16(ox);
+                ox += 16;
+            }
         }
+        if dw_mode >= 1 && has8 {
+            while ox + 8 <= ow && ox <= lim8 {
+                emit8(ox);
+                ox += 8;
+            }
+        }
+        if has4 {
+            while ox + 4 <= ow && ox <= lim4 {
+                emit(ox);
+                ox += 4;
+            }
+        }
+        scalar(ox, ow);
     }
 }
 
