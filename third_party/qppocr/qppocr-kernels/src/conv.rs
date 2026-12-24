@@ -19,13 +19,13 @@ use crate::gemm::sgemm;
 use crate::gemm::sgemm_bptrs_serial;
 use crate::gemm::{im2col, sgemm_serial_res};
 
-/// `ANYDOC_ZD_DET_DW2`：depthwise NEON 列宽实验开关（默认关）。
+/// `ANYDOC_ZD_DET_DW2`：depthwise NEON 列宽开关（默认开）。
 ///
-/// `1`（或 true/on/yes 等）→ 16 列内核；`8` → 8 列；未设 / `0` → 原 4 列。
+/// `1`（或 true/on/yes 等）/ 未设 → 16 列内核；`8` → 8 列；`0` → 原 4 列。
 /// 每个 conv 节点读一次，不放进逐通道平面循环。
 fn depthwise_dw_mode() -> u8 {
     let Ok(raw) = std::env::var("ANYDOC_ZD_DET_DW2") else {
-        return 0;
+        return 2;
     };
     let v = raw.trim().to_ascii_lowercase();
     match v.as_str() {
@@ -35,10 +35,11 @@ fn depthwise_dw_mode() -> u8 {
     }
 }
 
-/// `ANYDOC_ZD_DET_DW0=1`：depthwise 零拷贝（不建 padded 平面），默认关。
+/// `ANYDOC_ZD_DET_DW0`：depthwise 零拷贝（不建 padded 平面），默认开；
+/// 显式 `0`/`false`/`off`/`no` 回滚。
 fn depthwise_dw0_on() -> bool {
     let Ok(raw) = std::env::var("ANYDOC_ZD_DET_DW0") else {
-        return false;
+        return true;
     };
     let v = raw.trim().to_ascii_lowercase();
     !v.is_empty() && !matches!(v.as_str(), "0" | "off" | "false" | "no")

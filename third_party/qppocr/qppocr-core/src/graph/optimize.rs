@@ -769,14 +769,21 @@ pub fn fuse_conv_residual(g: &mut Graph) -> i64 {
     n
 }
 
-/// `ANYDOC_ZD_*` 开关：`1`/`true`/`on`/`yes` 视为开，其余（含未设置）关。
-pub fn zd_env_on(name: &str) -> bool {
+/// `ANYDOC_ZD_*` 开关：缺省取 `default_on`；显式
+/// `0`/`false`/`off`/`no` 关闭，`1`/`true`/`on`/`yes` 打开。
+pub fn zd_env_on(name: &str, default_on: bool) -> bool {
     match std::env::var(name) {
         Ok(v) => {
-            let v = v.trim();
-            v == "1" || v.eq_ignore_ascii_case("true") || v.eq_ignore_ascii_case("on") || v.eq_ignore_ascii_case("yes")
+            let v = v.trim().to_ascii_lowercase();
+            if matches!(v.as_str(), "0" | "off" | "false" | "no" | "") {
+                false
+            } else if matches!(v.as_str(), "1" | "on" | "true" | "yes") {
+                true
+            } else {
+                default_on
+            }
         }
-        Err(_) => false,
+        Err(_) => default_on,
     }
 }
 

@@ -98,7 +98,8 @@ fn zd_d4_on() -> bool {
     }
 }
 
-/// `ANYDOC_ZD_R4`：rec 输出头 `argmax(ev·inv)` 的向量化扫描，**缺省关**。
+/// `ANYDOC_ZD_R4`：rec 输出头 `argmax(ev·inv)` 的向量化扫描，**缺省开**；
+/// 显式 `0`/`false`/`off`/`no` 回滚。
 ///
 /// 只在 aarch64 NEON 行内核里生效；逐位等价性由
 /// `activation::tests::zd_r4_argmax_matches_scalar_scan` 证明。
@@ -112,12 +113,14 @@ pub fn zd_r4_on() -> bool {
         1 => true,
         2 => false,
         _ => {
-            let on = matches!(
-                std::env::var("ANYDOC_ZD_R4")
-                    .map(|v| v.trim().to_ascii_lowercase())
-                    .as_deref(),
-                Ok("1" | "on" | "true" | "yes")
-            );
+            let on = match std::env::var("ANYDOC_ZD_R4")
+                .map(|v| v.trim().to_ascii_lowercase())
+            {
+                Ok(v) if matches!(v.as_str(), "0" | "off" | "false" | "no" | "") => false,
+                Ok(v) if matches!(v.as_str(), "1" | "on" | "true" | "yes") => true,
+                Ok(_) => true,
+                Err(_) => true,
+            };
             ZD_R4.store(if on { 1 } else { 2 }, Ordering::Relaxed);
             on
         }

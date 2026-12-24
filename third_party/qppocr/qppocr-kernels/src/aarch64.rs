@@ -756,7 +756,7 @@ pub unsafe fn softmax_bias_argmax_row_neon(
     }
     let inv = 1.0f32 / sum;
     // 与 ctc_decode 相同的扫描；`ev * inv` 等价于旧 softmax 的 scale pass。
-    // R4（`ANYDOC_ZD_R4`，缺省关）换成逐位等价的向量版两遍扫描。
+    // R4（`ANYDOC_ZD_R4`，缺省开）换成逐位等价的向量版两遍扫描。
     let (best, bestv) = if crate::par::zd_r4_on() {
         argmax_scaled_neon(row, inner, inv)
     } else {
@@ -979,7 +979,7 @@ pub unsafe fn depthwise_plane_padded_neon(
 ) {
     let vbias = vdupq_n_f32(bias);
     let vec_ok = (sw == 1 || sw == 2) && ow >= 4;
-    // ZD DET_DW2（默认关）：每发 8/16 列、多个独立累加链，隐藏 FMA 延迟。
+    // ZD DET_DW2（默认开）：每发 8/16 列、多个独立累加链，隐藏 FMA 延迟。
     // 每个输出元素的 tap 顺序与 4 列内核完全相同，逐位一致。
     let dual = ow >= 8 && dw_mode >= 1;
     let quad = ow >= 16 && dw_mode >= 2;
