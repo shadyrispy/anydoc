@@ -1655,6 +1655,67 @@ impl Engine {
             )])?;
             Ok((deferred, img_w))
         };
+        // ZD REC_HEADBATCH 阶段 1：与 `rec_stage` **同一份 pack**（逐字节），
+        // 只是把 `run_deferred` 换成 `run_trunk`（跑到 FusedClassifier 前）。
+        let rec_trunk = |ord: &[usize]| -> Result<(Tensor, i32)> {
+            let mut max_wh_ratio = self.cfg.rec_min_width as f32 / img_h as f32;
+            for &i in ord {
+                max_wh_ratio = max_wh_ratio.max(wh_ratio[i]);
+            }
+            let mut img_w = (img_h as f32 * max_wh_ratio) as i32;
+            if rec_grain > 1 {
+                img_w = (img_w + rec_grain - 1) / rec_grain * rec_grain;
+            }
+            let bsz = ord.len();
+            let batch_elems = bsz * 3 * (img_h as usize) * (img_w as usize);
+            let mut batch_f32 = if zd_r2 {
+                F32Buf::with_uninit_for_full_write(batch_elems)
+            } else {
+                F32Buf::with_zeroed(batch_elems)
+            };
+            if zd_r2 {
+                REC_SCRATCH.with(|scratch| {
+                    let mut scratch = scratch.borrow_mut();
+                    for (k, &i) in ord.iter().enumerate() {
+                        let c = &line_crop[i];
+                        pack_crop_with_scratch(
+                            c,
+                            img_h,
+                            img_w,
+                            &mut batch_f32[k * 3 * (img_h as usize) * (img_w as usize)..],
+                            crop_pads(c, img_h, self.cfg.rec_pad_min_h),
+                            &mut scratch.scaled,
+                        );
+                    }
+                });
+            } else {
+                for (k, &i) in ord.iter().enumerate() {
+                    let c = &line_crop[i];
+                    pack_crop(
+                        c,
+                        img_h,
+                        img_w,
+                        &mut batch_f32[k * 3 * (img_h as usize) * (img_w as usize)..],
+                        crop_pads(c, img_h, self.cfg.rec_pad_min_h),
+                    );
+                }
+            }
+            let out = self.rec.run_trunk(vec![(
+                self.rec_in.clone(),
+                Tensor {
+                    name: String::new(),
+                    shape: vec![bsz as i64, 3, img_h as i64, img_w as i64],
+                    dtype: DType::F32,
+                    f32: batch_f32,
+                    i64: Vec::new(),
+                },
+            )])?;
+            let a = out
+                .into_iter()
+                .next()
+                .ok_or_else(|| Error::Graph("rec_trunk: 空输出".into()))?;
+            Ok((a, img_w))
+        };
         // 解码（纯 CPU，与设备无关）：argmax 对或概率矩阵 → 文本/置信度/
         // 每字坐标。img_w 是该批的打包宽（时间步→列映射要用）。
         let rec_decode = |out: Vec<Tensor>,
@@ -1825,6 +1886,11 @@ impl Engine {
         //   流权重在权重超出 L3 后是 DRAM 风暴。）
         let squad = qppocr_kernels::par::squad_enabled();
         let shards = if squad { 1 } else { self.cfg.rec_shards };
+        // ZD REC_HEADBATCH（缺省关）：一页所有 batch 先跑 trunk，再**一次**
+        // 页级 head GEMM（W 每页读一次），最后分片解码。只对带
+        // FusedClassifier 的 CPU 会话生效；其它设备/图自动回退。
+        let headbatch =
+            zd_switch("ANYDOC_ZD_REC_HEADBATCH", false) && !squad && self.rec.can_batch_head();
         let outs = if !self.rec.prefers_host_parallelism() {
             // 设备会话：批间流水——pack(k+1)+提交(k+1) 与 GPU(k) 执行
             // 重叠，收账(k-1)（等信号+读回+解码）也与 GPU(k) 重叠。
@@ -1887,6 +1953,41 @@ impl Engine {
             qppocr_kernels::par::set_squad_scope(false);
             seq?;
             outs
+        } else if headbatch {
+            // 阶段 1：trunk（分片并行，行内串行）——与逐行路径同一份 pack。
+            let staged: Vec<(Tensor, i32)> = if shards > 1 {
+                Self::run_batches_sharded(&batches, |b, e| rec_trunk(&order[b..e]), shards)?
+            } else {
+                let mut v = Vec::with_capacity(batches.len());
+                for &(b, e) in &batches {
+                    v.push(rec_trunk(&order[b..e])?);
+                }
+                v
+            };
+            let widths: Vec<i32> = staged.iter().map(|x| x.1).collect();
+            let trunks: Vec<Tensor> = staged.into_iter().map(|x| x.0).collect();
+            // 阶段 2：页级一次 GEMM + 逐行 softmax/argmax（单线程入口，
+            // GEMM 内部按 N 面板并行；W 每块只读一次）。
+            let pairs = self.rec.finish_page_head(trunks)?;
+            // 阶段 3：解码（分片并行）。每批的 pairs 与逐行 head 输出逐位相同。
+            let dec = |b: usize, e: usize| -> Result<Vec<RecLineOut>> {
+                let k = batches
+                    .iter()
+                    .position(|&x| x == (b, e))
+                    .ok_or_else(|| Error::Graph("rec headbatch: 批下标丢失".into()))?;
+                rec_decode(
+                    vec![pairs[k].clone()],
+                    &order[b..e],
+                    &line_crop,
+                    &flipped,
+                    widths[k],
+                )
+            };
+            if shards > 1 {
+                Self::run_batches_sharded(&batches, dec, shards)?
+            } else {
+                Self::run_batches(&batches, dec)?
+            }
         } else if shards > 1 {
             Self::run_batches_sharded(&batches, rec_fn, shards)?
         } else {

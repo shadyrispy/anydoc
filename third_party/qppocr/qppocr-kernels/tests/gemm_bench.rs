@@ -364,3 +364,50 @@ fn rec_head_thread_scaling() {
         );
     }
 }
+
+/// 页级 head 合批的前提：**同一个输出元素不随 M 分块变化**。
+/// 逐行路径是 `sgemm(m=82)`，合批是 `sgemm(m=984)`；把前 82 行逐位对拍
+/// （82 % 4 = 2，正好覆盖 4 行块的尾块内核）。
+#[test]
+fn sgemm_m_row_invariance() {
+    use qppocr_kernels::activation::Activation;
+    let (k, n) = (80usize, 6906usize);
+    let m_small = 82usize;
+    let m_big = 984usize;
+    let a: Vec<f32> = (0..m_big * k)
+        .map(|i| ((i * 37 % 101) as f32 - 50.0) * 1e-3)
+        .collect();
+    let b: Vec<f32> = (0..k * n)
+        .map(|i| ((i * 53 % 89) as f32 - 44.0) * 1e-4)
+        .collect();
+    let mut c_small = vec![0f32; m_small * n];
+    let mut c_big = vec![0f32; m_big * n];
+    sgemm_serial(
+        &a[..m_small * k],
+        &b,
+        &mut c_small,
+        m_small,
+        n,
+        k,
+        n,
+        None,
+        &Activation::default(),
+    );
+    sgemm_serial(&a, &b, &mut c_big, m_big, n, k, n, None, &Activation::default());
+    let mut bad = 0usize;
+    for r in 0..m_small {
+        for c in 0..n {
+            if c_small[r * n + c].to_bits() != c_big[r * n + c].to_bits() {
+                bad += 1;
+                if bad < 4 {
+                    eprintln!(
+                        "mismatch row {r} col {c}: {:08x} vs {:08x}",
+                        c_small[r * n + c].to_bits(),
+                        c_big[r * n + c].to_bits()
+                    );
+                }
+            }
+        }
+    }
+    assert_eq!(bad, 0, "sgemm 输出随 M 分块变化：{bad} 个元素不同");
+}

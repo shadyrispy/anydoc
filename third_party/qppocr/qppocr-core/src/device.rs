@@ -128,6 +128,21 @@ pub trait DeviceSession: Send + Sync {
     /// 跑一遍图。`inputs` 是 (名字, 张量) 列表；返回按图输出顺序排列的
     /// 输出。
     fn run(&self, inputs: Vec<(String, Tensor)>) -> Result<Vec<Tensor>>;
+    /// ZD REC_HEADBATCH：跑到 `FusedClassifier` 之前，返回它的输入
+    /// `A [B,T,K]`。默认未实现——pipeline 回退逐行 head。
+    fn run_trunk(&self, _inputs: Vec<(String, Tensor)>) -> Result<Vec<Tensor>> {
+        Err(crate::error::Error::Graph("run_trunk 不支持".into()))
+    }
+    /// ZD REC_HEADBATCH：一页的 trunk 输出 → 同序 `[B,T,2]` pairs。
+    fn finish_page_head(&self, _trunks: Vec<Tensor>) -> Result<Vec<Tensor>> {
+        Err(crate::error::Error::Graph(
+            "finish_page_head 不支持".into(),
+        ))
+    }
+    /// 是否支持页级 head 合批（`ANYDOC_ZD_REC_HEADBATCH`）。
+    fn can_batch_head(&self) -> bool {
+        false
+    }
     /// 是否受益于**宿主侧**多线程扇出：CPU = true；GPU 内部已并行，
     /// false 时 pipeline 的 cls / rec 批退化为串行提交（省线程 spawn
     /// 与提交争抢）。
@@ -182,6 +197,18 @@ impl DeviceSession for crate::executor::Session {
 
     fn run(&self, inputs: Vec<(String, Tensor)>) -> Result<Vec<Tensor>> {
         crate::executor::Session::run(self, inputs)
+    }
+
+    fn run_trunk(&self, inputs: Vec<(String, Tensor)>) -> Result<Vec<Tensor>> {
+        crate::executor::Session::run_trunk(self, inputs)
+    }
+
+    fn finish_page_head(&self, trunks: Vec<Tensor>) -> Result<Vec<Tensor>> {
+        crate::executor::Session::finish_page_head(self, trunks)
+    }
+
+    fn can_batch_head(&self) -> bool {
+        self.graph.fused_rec_head
     }
 
     fn prefers_host_parallelism(&self) -> bool {
