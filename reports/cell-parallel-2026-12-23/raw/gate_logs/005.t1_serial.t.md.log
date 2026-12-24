@@ -1,0 +1,56 @@
+anydoc INFO: OCR engine: qppocr 0.5.0/tiny
+anydoc INFO: PDF page 1: render (low effective dpi)
+anydoc INFO: PDF page 2: render (low effective dpi)
+anydoc INFO: PDF page 3: render (low effective dpi)
+anydoc INFO: PDF page 4: render (low effective dpi)
+anydoc INFO: PDF page 5: render (low effective dpi)
+anydoc INFO: PDF page 6: render (low effective dpi)
+anydoc INFO: PDF page 7: render (low effective dpi)
+anydoc INFO: PDF page 8: render (low effective dpi)
+anydoc INFO: PDF page 1: render 42.407 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 1: preprocess=30.89ms det=95.13ms rec=33.74ms post=0.00ms ocr=162.67ms total=162.67ms table=0.00ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=163.73ms
+anydoc INFO: PDF page 2: render 41.134 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.12%)
+anydoc INFO: OCR timing page 2: preprocess=29.96ms det=92.89ms rec=34.11ms post=0.00ms ocr=159.54ms total=159.54ms table=0.00ms table_ocr=0.00ms recover=0.14ms recover_ocr=0.00ms wall=160.25ms
+anydoc INFO: PDF page 3: render 41.672 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 3: preprocess=30.36ms det=92.75ms rec=31.81ms post=0.00ms ocr=157.47ms total=157.47ms table=0.00ms table_ocr=0.00ms recover=0.14ms recover_ocr=0.00ms wall=158.18ms
+anydoc INFO: PDF page 4: render 41.58 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 4: preprocess=30.15ms det=93.11ms rec=31.35ms post=0.00ms ocr=157.21ms total=157.21ms table=0.01ms table_ocr=0.00ms recover=0.14ms recover_ocr=0.00ms wall=157.94ms
+anydoc INFO: PDF page 5: render 41.568 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 5: preprocess=30.87ms det=92.94ms rec=34.38ms post=0.00ms ocr=160.77ms total=160.77ms table=0.00ms table_ocr=0.00ms recover=0.14ms recover_ocr=0.00ms wall=161.47ms
+anydoc INFO: PDF page 6: render 41.516 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 6: preprocess=30.27ms det=92.79ms rec=31.02ms post=0.00ms ocr=156.68ms total=156.68ms table=0.00ms table_ocr=0.00ms recover=0.14ms recover_ocr=0.00ms wall=157.39ms
+anydoc INFO: PDF page 7: render 41.755 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 7: preprocess=30.85ms det=92.91ms rec=32.49ms post=0.00ms ocr=158.82ms total=158.82ms table=0.00ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=159.53ms
+anydoc INFO: PDF page 8: render 41.747 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 8: preprocess=30.48ms det=92.83ms rec=33.15ms post=0.00ms ocr=159.08ms total=159.08ms table=0.00ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=159.79ms
+	Command being timed: "/root/engines/engine-0.2.15-cellpar/bin/anydoc /root/real-corpus-2026-12-22/main/005-multipage.pdf -o gate/005.t1_serial.t.md --engine qppocr --ocr-tier tiny --ocr-dpi 300 --threads 1 --timing"
+	User time (seconds): 3.10
+	System time (seconds): 0.05
+	Percent of CPU this job got: 194%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:01.62
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 226388
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 58744
+	Voluntary context switches: 484
+	Involuntary context switches: 1081
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 16
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

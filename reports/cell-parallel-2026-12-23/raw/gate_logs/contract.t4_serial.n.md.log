@@ -1,0 +1,141 @@
+anydoc INFO: OCR engine: qppocr 0.5.0/tiny
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.8% dark 1.2%)
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.6% dark 1.0%)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.2% dark 2.1%)
+anydoc INFO: table: cell sample 118x387 ocr=25.9ms det=Some(22.602) rec=Some(2.024)
+anydoc INFO: table: cell sample 112x381 ocr=23.8ms det=Some(20.772) rec=Some(2.103)
+anydoc INFO: table: cell sample 214x131 ocr=36.6ms det=Some(35.0) rec=Some(0.0)
+anydoc INFO: table: cell sample 208x125 ocr=37.0ms det=Some(35.399) rec=Some(0.0)
+anydoc INFO: table: cell sample 186x63 ocr=22.8ms det=Some(21.797) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x57 ocr=22.5ms det=Some(21.527) rec=Some(0.0)
+anydoc INFO: table: cell sample 118x63 ocr=37.2ms det=Some(35.798) rec=Some(0.0)
+anydoc INFO: table: cell sample 112x57 ocr=32.0ms det=Some(30.804) rec=Some(0.0)
+anydoc INFO: table: cell sample 152x63 ocr=30.9ms det=Some(26.23) rec=Some(3.678)
+anydoc INFO: table: cell sample 146x57 ocr=28.2ms det=Some(24.224) rec=Some(3.124)
+anydoc INFO: table: cell sample 186x63 ocr=21.7ms det=Some(20.974) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x57 ocr=20.8ms det=Some(19.93) rec=Some(0.0)
+anydoc INFO: table: cell sample 118x63 ocr=34.3ms det=Some(30.605) rec=Some(2.442)
+anydoc INFO: table: cell sample 112x57 ocr=33.0ms det=Some(29.136) rec=Some(2.842)
+anydoc INFO: table: cell sample 214x63 ocr=17.7ms det=Some(17.024) rec=Some(0.0)
+anydoc INFO: table: cell sample 208x57 ocr=16.4ms det=Some(15.734) rec=Some(0.0)
+anydoc INFO: table: cell sample 186x63 ocr=19.2ms det=Some(18.533) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x57 ocr=20.2ms det=Some(19.376) rec=Some(0.0)
+anydoc INFO: table: cell sample 154x63 ocr=26.8ms det=Some(24.523) rec=Some(1.239)
+anydoc INFO: table: cell sample 148x57 ocr=26.1ms det=Some(23.551) rec=Some(1.624)
+anydoc INFO: table: cell sample 214x63 ocr=17.9ms det=Some(17.15) rec=Some(0.0)
+anydoc INFO: table: cell sample 208x57 ocr=16.2ms det=Some(15.512) rec=Some(0.0)
+anydoc INFO: table: cell sample 186x128 ocr=39.4ms det=Some(37.842) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x122 ocr=37.1ms det=Some(35.498) rec=Some(0.0)
+anydoc INFO: table: cell sample 154x128 ocr=42.2ms det=Some(38.092) rec=Some(2.374)
+anydoc INFO: table: cell sample 148x122 ocr=42.9ms det=Some(39.246) rec=Some(1.952)
+anydoc INFO: table: cell sample 214x128 ocr=31.1ms det=Some(29.752) rec=Some(0.0)
+anydoc INFO: table: cell sample 208x122 ocr=35.3ms det=Some(34.047) rec=Some(0.0)
+anydoc INFO: table: cell sample 186x128 ocr=38.2ms det=Some(36.664) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x122 ocr=35.6ms det=Some(34.141) rec=Some(0.0)
+anydoc INFO: table: cell sample 186x63 ocr=19.4ms det=Some(18.654) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x57 ocr=19.6ms det=Some(18.909) rec=Some(0.0)
+anydoc INFO: table: cell sample 214x63 ocr=16.7ms det=Some(15.916) rec=Some(0.0)
+anydoc INFO: table: cell sample 208x57 ocr=15.8ms det=Some(15.218) rec=Some(0.0)
+anydoc INFO: table: cell sample 183x63 ocr=21.2ms det=Some(19.107) rec=Some(1.245)
+anydoc INFO: table: cell sample 177x57 ocr=22.0ms det=Some(19.258) rec=Some(1.977)
+anydoc INFO: table: cell sample 186x63 ocr=20.7ms det=Some(19.714) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x57 ocr=21.8ms det=Some(20.999) rec=Some(0.0)
+anydoc INFO: table: cell sample 118x63 ocr=35.6ms det=Some(32.769) rec=Some(1.569)
+anydoc INFO: table: cell sample 112x57 ocr=40.4ms det=Some(34.643) rec=Some(4.436)
+anydoc INFO: table: rebuilt 27x8 grid, 29 row line(s), 48 cell crop(s)
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: table: rebuilt 13x8 grid, 17 row line(s), 48 cell crop(s)
+anydoc INFO: preprocess: skipped binarization on 2481x3507 page (clean, isolated light ink 0.35%)
+anydoc INFO: table: rebuilt 10x7 grid, 24 row line(s), 48 cell crop(s)
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: table: rebuilt 8x3 grid, 39 row line(s), 14 cell crop(s)
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: table: rebuilt 7x4 grid, 9 row line(s), 22 cell crop(s)
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: table: rebuilt 9x4 grid, 16 row line(s), 36 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.4% dark 1.5%)
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3507
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.8% dark 1.6%)
+anydoc INFO: table: rebuilt 7x6 grid, 9 row line(s), 10 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.8% dark 1.5%)
+anydoc INFO: table: rebuilt 5x5 grid, 13 row line(s), 16 cell crop(s)
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: table: rebuilt 2x3 grid, 47 row line(s), 2 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.7% dark 1.5%)
+anydoc INFO: table: rebuilt 8x6 grid, 9 row line(s), 10 cell crop(s)
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2484x3507
+anydoc INFO: table: rebuilt 4x5 grid, 11 row line(s), 8 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.1% dark 1.6%)
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3507
+anydoc INFO: table: rebuilt 7x5 grid, 10 row line(s), 10 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.1% dark 1.7%)
+anydoc INFO: table: rebuilt 7x5 grid, 15 row line(s), 20 cell crop(s)
+anydoc INFO: preprocess: skipped binarization on 2481x3507 page (clean, isolated light ink 0.39%)
+anydoc INFO: table: rebuilt 4x6 grid, 5 row line(s), 2 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.5% dark 1.5%)
+anydoc INFO: table: rebuilt 6x6 grid, 8 row line(s), 16 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 3.9% dark 1.7%)
+anydoc INFO: table: rebuilt 8x6 grid, 9 row line(s), 28 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 3.8% dark 1.7%)
+anydoc INFO: table: rebuilt 8x6 grid, 11 row line(s), 22 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 4.0% dark 1.3%)
+anydoc INFO: table: rebuilt 5x6 grid, 7 row line(s), 18 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.9% dark 1.6%)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 96% midtone 2.8% dark 1.0%)
+anydoc INFO: table: rebuilt 5x6 grid, 6 row line(s), 14 cell crop(s)
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.0% dark 2.0%)
+anydoc INFO: table: rebuilt 10x6 grid, 11 row line(s), 40 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 96% midtone 3.0% dark 1.3%)
+anydoc INFO: table: rebuilt 5x5 grid, 11 row line(s), 18 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.3% dark 1.8%)
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3507
+anydoc INFO: table: rebuilt 7x6 grid, 10 row line(s), 14 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.6% dark 1.5%)
+anydoc INFO: table: rebuilt 6x5 grid, 18 row line(s), 12 cell crop(s)
+anydoc INFO: table: rebuilt 5x6 grid, 6 row line(s), 26 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.8% dark 1.5%)
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3507
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.6% dark 1.9%)
+anydoc INFO: table: rebuilt 6x3 grid, 33 row line(s), 12 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.1% dark 1.5%)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.2% dark 1.5%)
+anydoc INFO: recovery: re-recognized 2 missed line(s) on 2481x3507
+anydoc INFO: table: rebuilt 5x5 grid, 22 row line(s), 6 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.5% dark 1.7%)
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3507
+anydoc INFO: table: rebuilt 14x4 grid, 35 row line(s), 28 cell crop(s)
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 96% midtone 3.3% dark 0.7%)
+anydoc INFO: orientation: page 16 restored (13 lines)
+anydoc INFO: orientation: page 17 restored (47 lines)
+anydoc INFO: watermark: stripped 4 line(s)
+anydoc INFO: furniture: stripped 2 line(s) across 40 page(s)
+	Command being timed: "/root/engines/engine-0.2.15-cellpar/bin/anydoc /root/real-corpus-2026-12-22/main/135-zcy-contract-jinhua.pdf -o gate/contract.t4_serial.n.md --engine qppocr --ocr-tier tiny --ocr-dpi 300 --threads 4"
+	User time (seconds): 83.13
+	System time (seconds): 0.97
+	Percent of CPU this job got: 304%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:27.62
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 522216
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 3
+	Minor (reclaiming a frame) page faults: 229968
+	Voluntary context switches: 284755
+	Involuntary context switches: 53612
+	Swaps: 0
+	File system inputs: 28144
+	File system outputs: 128
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

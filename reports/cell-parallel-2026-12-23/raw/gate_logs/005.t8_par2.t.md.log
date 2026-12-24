@@ -1,0 +1,56 @@
+anydoc INFO: OCR engine: qppocr 0.5.0/tiny
+anydoc INFO: PDF page 1: render (low effective dpi)
+anydoc INFO: PDF page 2: render (low effective dpi)
+anydoc INFO: PDF page 3: render (low effective dpi)
+anydoc INFO: PDF page 4: render (low effective dpi)
+anydoc INFO: PDF page 5: render (low effective dpi)
+anydoc INFO: PDF page 6: render (low effective dpi)
+anydoc INFO: PDF page 7: render (low effective dpi)
+anydoc INFO: PDF page 8: render (low effective dpi)
+anydoc INFO: PDF page 1: render 42.177 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 1: preprocess=9.79ms det=33.68ms rec=31.57ms post=0.00ms ocr=76.17ms total=76.17ms table=0.00ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=77.23ms
+anydoc INFO: PDF page 2: render 41.416 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.12%)
+anydoc INFO: OCR timing page 2: preprocess=8.18ms det=27.53ms rec=30.69ms post=0.00ms ocr=67.17ms total=67.17ms table=0.00ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=67.89ms
+anydoc INFO: PDF page 3: render 42.569 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 3: preprocess=8.00ms det=26.75ms rec=29.96ms post=0.00ms ocr=65.43ms total=65.43ms table=0.00ms table_ocr=0.00ms recover=0.14ms recover_ocr=0.00ms wall=66.17ms
+anydoc INFO: PDF page 4: render 41.657 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 4: preprocess=7.98ms det=26.86ms rec=32.85ms post=0.00ms ocr=68.41ms total=68.41ms table=0.00ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=69.13ms
+anydoc INFO: PDF page 5: render 42.508 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 5: preprocess=8.34ms det=27.51ms rec=34.75ms post=0.00ms ocr=71.41ms total=71.41ms table=0.00ms table_ocr=0.00ms recover=0.16ms recover_ocr=0.00ms wall=72.21ms
+anydoc INFO: PDF page 6: render 42.317 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 6: preprocess=9.42ms det=35.13ms rec=37.04ms post=0.00ms ocr=82.33ms total=82.33ms table=0.00ms table_ocr=0.00ms recover=0.17ms recover_ocr=0.00ms wall=83.16ms
+anydoc INFO: PDF page 7: render 50.647 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 7: preprocess=11.55ms det=34.63ms rec=36.49ms post=0.00ms ocr=83.67ms total=83.67ms table=0.00ms table_ocr=0.00ms recover=0.17ms recover_ocr=0.00ms wall=84.48ms
+anydoc INFO: PDF page 8: render 50.95 ms
+anydoc INFO: preprocess: skipped binarization on 2500x3536 page (clean, isolated light ink 0.11%)
+anydoc INFO: OCR timing page 8: preprocess=10.29ms det=33.71ms rec=32.84ms post=0.00ms ocr=77.77ms total=77.77ms table=0.00ms table_ocr=0.00ms recover=0.16ms recover_ocr=0.00ms wall=78.61ms
+	Command being timed: "/root/engines/engine-0.2.15-cellpar/bin/anydoc /root/real-corpus-2026-12-22/main/005-multipage.pdf -o gate/005.t8_par2.t.md --engine qppocr --ocr-tier tiny --ocr-dpi 300 --threads 8 --timing"
+	User time (seconds): 3.98
+	System time (seconds): 0.09
+	Percent of CPU this job got: 421%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:00.96
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 238020
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 57848
+	Voluntary context switches: 9341
+	Involuntary context switches: 2715
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 144
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

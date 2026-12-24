@@ -1,0 +1,261 @@
+anydoc INFO: OCR engine: qppocr 0.5.0/tiny
+anydoc INFO: PDF page 1: render (filter)
+anydoc INFO: PDF page 2: render (bits per component != 8)
+anydoc INFO: PDF page 3: render (bits per component != 8)
+anydoc INFO: PDF page 4: render (bits per component != 8)
+anydoc INFO: PDF page 5: render (bits per component != 8)
+anydoc INFO: PDF page 6: render (bits per component != 8)
+anydoc INFO: PDF page 7: render (filter)
+anydoc INFO: PDF page 8: render (filter)
+anydoc INFO: PDF page 9: render (bits per component != 8)
+anydoc INFO: PDF page 10: render (filter)
+anydoc INFO: PDF page 11: render (bits per component != 8)
+anydoc INFO: PDF page 12: render (bits per component != 8)
+anydoc INFO: PDF page 13: render (bits per component != 8)
+anydoc INFO: PDF page 14: render (filter)
+anydoc INFO: PDF page 15: render (filter)
+anydoc INFO: PDF page 16: render (filter)
+anydoc INFO: PDF page 17: render (bits per component != 8)
+anydoc INFO: PDF page 18: render (filter)
+anydoc INFO: PDF page 19: render (bits per component != 8)
+anydoc INFO: PDF page 20: render (filter)
+anydoc INFO: PDF page 21: render (filter)
+anydoc INFO: PDF page 22: render (filter)
+anydoc INFO: PDF page 23: render (filter)
+anydoc INFO: PDF page 24: render (filter)
+anydoc INFO: PDF page 25: render (filter)
+anydoc INFO: PDF page 26: render (filter)
+anydoc INFO: PDF page 27: render (filter)
+anydoc INFO: PDF page 28: render (filter)
+anydoc INFO: PDF page 29: render (bits per component != 8)
+anydoc INFO: PDF page 30: render (filter)
+anydoc INFO: PDF page 31: render (filter)
+anydoc INFO: PDF page 32: render (filter)
+anydoc INFO: PDF page 33: render (filter)
+anydoc INFO: PDF page 34: render (filter)
+anydoc INFO: PDF page 35: render (filter)
+anydoc INFO: PDF page 36: render (filter)
+anydoc INFO: PDF page 37: render (filter)
+anydoc INFO: PDF page 38: render (filter)
+anydoc INFO: PDF page 39: render (filter)
+anydoc INFO: PDF page 40: render (filter)
+anydoc INFO: PDF page 1: render 53.231 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.8% dark 1.2%)
+anydoc INFO: OCR timing page 1: preprocess=21.63ms det=96.43ms rec=88.80ms post=0.00ms ocr=209.86ms total=209.86ms table=0.00ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=335.10ms
+anydoc INFO: PDF page 2: render 40.091 ms
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: OCR timing page 2: preprocess=22.81ms det=93.19ms rec=95.78ms post=0.00ms ocr=214.41ms total=214.41ms table=0.00ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=215.46ms
+anydoc INFO: PDF page 3: render 40.144 ms
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: OCR timing page 3: preprocess=21.47ms det=93.90ms rec=84.23ms post=0.00ms ocr=202.31ms total=202.31ms table=0.01ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=203.02ms
+anydoc INFO: PDF page 4: render 39.789 ms
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: OCR timing page 4: preprocess=18.31ms det=90.73ms rec=76.03ms post=0.00ms ocr=187.65ms total=187.65ms table=0.00ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=188.30ms
+anydoc INFO: PDF page 5: render 39.844 ms
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: OCR timing page 5: preprocess=20.47ms det=91.42ms rec=83.94ms post=0.00ms ocr=198.43ms total=198.43ms table=0.01ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=199.13ms
+anydoc INFO: PDF page 6: render 40.305 ms
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: OCR timing page 6: preprocess=23.57ms det=91.38ms rec=95.63ms post=0.00ms ocr=213.18ms total=213.18ms table=0.00ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=213.91ms
+anydoc INFO: PDF page 7: render 50.713 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.6% dark 1.0%)
+anydoc INFO: OCR timing page 7: preprocess=15.98ms det=90.71ms rec=53.24ms post=0.00ms ocr=162.53ms total=162.53ms table=0.00ms table_ocr=0.00ms recover=0.15ms recover_ocr=0.00ms wall=293.06ms
+anydoc INFO: PDF page 8: render 50.03 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.2% dark 2.1%)
+anydoc INFO: table: cell sample 118x387 ocr=45.7ms det=Some(41.737) rec=Some(2.522)
+anydoc INFO: table: cell sample 112x381 ocr=45.6ms det=Some(41.665) rec=Some(2.486)
+anydoc INFO: table: cell sample 214x131 ocr=78.7ms det=Some(76.151) rec=Some(0.0)
+anydoc INFO: table: cell sample 208x125 ocr=79.0ms det=Some(76.421) rec=Some(0.0)
+anydoc INFO: table: cell sample 186x63 ocr=43.1ms det=Some(41.681) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x57 ocr=42.9ms det=Some(41.503) rec=Some(0.0)
+anydoc INFO: table: cell sample 118x63 ocr=70.5ms det=Some(68.278) rec=Some(0.0)
+anydoc INFO: table: cell sample 112x57 ocr=65.0ms det=Some(62.816) rec=Some(0.0)
+anydoc INFO: table: cell sample 152x63 ocr=53.2ms det=Some(50.183) rec=Some(1.366)
+anydoc INFO: table: cell sample 146x57 ocr=53.3ms det=Some(50.223) rec=Some(1.377)
+anydoc INFO: table: cell sample 186x63 ocr=42.9ms det=Some(41.455) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x57 ocr=43.1ms det=Some(41.713) rec=Some(0.0)
+anydoc INFO: table: cell sample 118x63 ocr=71.1ms det=Some(67.723) rec=Some(1.154)
+anydoc INFO: table: cell sample 112x57 ocr=66.9ms det=Some(63.418) rec=Some(1.369)
+anydoc INFO: table: cell sample 214x63 ocr=38.7ms det=Some(37.415) rec=Some(0.0)
+anydoc INFO: table: cell sample 208x57 ocr=34.1ms det=Some(33.005) rec=Some(0.0)
+anydoc INFO: table: cell sample 186x63 ocr=42.8ms det=Some(41.38) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x57 ocr=43.7ms det=Some(42.346) rec=Some(0.0)
+anydoc INFO: table: cell sample 154x63 ocr=55.9ms det=Some(52.764) rec=Some(1.476)
+anydoc INFO: table: cell sample 148x57 ocr=58.2ms det=Some(54.319) rec=Some(2.106)
+anydoc INFO: table: cell sample 214x63 ocr=38.9ms det=Some(37.616) rec=Some(0.0)
+anydoc INFO: table: cell sample 208x57 ocr=34.5ms det=Some(33.385) rec=Some(0.0)
+anydoc INFO: table: cell sample 186x128 ocr=90.7ms det=Some(87.705) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x122 ocr=86.3ms det=Some(83.493) rec=Some(0.0)
+anydoc INFO: table: cell sample 154x128 ocr=96.8ms det=Some(91.698) rec=Some(2.072)
+anydoc INFO: table: cell sample 148x122 ocr=96.7ms det=Some(91.462) rec=Some(2.137)
+anydoc INFO: table: cell sample 214x128 ocr=76.8ms det=Some(74.34) rec=Some(0.0)
+anydoc INFO: table: cell sample 208x122 ocr=77.3ms det=Some(74.802) rec=Some(0.0)
+anydoc INFO: table: cell sample 186x128 ocr=89.8ms det=Some(86.878) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x122 ocr=85.5ms det=Some(82.723) rec=Some(0.0)
+anydoc INFO: table: cell sample 186x63 ocr=42.8ms det=Some(41.446) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x57 ocr=42.7ms det=Some(41.334) rec=Some(0.0)
+anydoc INFO: table: cell sample 214x63 ocr=38.6ms det=Some(37.311) rec=Some(0.0)
+anydoc INFO: table: cell sample 208x57 ocr=34.2ms det=Some(33.069) rec=Some(0.0)
+anydoc INFO: table: cell sample 183x63 ocr=44.7ms det=Some(41.742) rec=Some(1.533)
+anydoc INFO: table: cell sample 177x57 ocr=45.0ms det=Some(41.877) rec=Some(1.71)
+anydoc INFO: table: cell sample 186x63 ocr=42.8ms det=Some(41.44) rec=Some(0.0)
+anydoc INFO: table: cell sample 180x57 ocr=43.2ms det=Some(41.814) rec=Some(0.0)
+anydoc INFO: table: cell sample 118x63 ocr=71.9ms det=Some(68.132) rec=Some(1.531)
+anydoc INFO: table: cell sample 112x57 ocr=66.8ms det=Some(63.346) rec=Some(1.358)
+anydoc INFO: table: rebuilt 27x8 grid, 29 row line(s), 48 cell crop(s)
+anydoc INFO: OCR timing page 8: preprocess=13.18ms det=90.75ms rec=62.26ms post=0.00ms ocr=168.82ms total=168.82ms table=2708.24ms table_ocr=2636.89ms recover=7.14ms recover_ocr=0.00ms wall=3002.59ms
+anydoc INFO: PDF page 9: render 38.814 ms
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: table: rebuilt 13x8 grid, 17 row line(s), 48 cell crop(s)
+anydoc INFO: OCR timing page 9: preprocess=8.49ms det=89.93ms rec=31.90ms post=0.00ms ocr=132.91ms total=132.91ms table=2410.04ms table_ocr=2314.73ms recover=38.89ms recover_ocr=31.79ms wall=2582.34ms
+anydoc INFO: PDF page 10: render 50.387 ms
+anydoc INFO: preprocess: skipped binarization on 2481x3507 page (clean, isolated light ink 0.35%)
+anydoc INFO: table: rebuilt 10x7 grid, 24 row line(s), 48 cell crop(s)
+anydoc INFO: OCR timing page 10: preprocess=10.35ms det=90.16ms rec=50.16ms post=0.00ms ocr=153.25ms total=153.25ms table=4687.10ms table_ocr=4604.30ms recover=213.00ms recover_ocr=204.54ms wall=5053.91ms
+anydoc INFO: PDF page 11: render 40.067 ms
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: table: rebuilt 8x3 grid, 39 row line(s), 14 cell crop(s)
+anydoc INFO: OCR timing page 11: preprocess=19.32ms det=92.46ms rec=76.40ms post=0.00ms ocr=190.91ms total=190.91ms table=1110.72ms table_ocr=1018.55ms recover=7.14ms recover_ocr=0.00ms wall=1309.34ms
+anydoc INFO: PDF page 12: render 39.887 ms
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: table: rebuilt 7x4 grid, 9 row line(s), 22 cell crop(s)
+anydoc INFO: OCR timing page 12: preprocess=17.20ms det=92.72ms rec=70.01ms post=0.00ms ocr=182.62ms total=182.62ms table=1873.23ms table_ocr=1779.60ms recover=48.08ms recover_ocr=40.96ms wall=2104.53ms
+anydoc INFO: PDF page 13: render 39.49 ms
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: table: rebuilt 9x4 grid, 16 row line(s), 36 cell crop(s)
+anydoc INFO: OCR timing page 13: preprocess=17.51ms det=91.42ms rec=73.26ms post=0.00ms ocr=184.76ms total=184.76ms table=3182.09ms table_ocr=3072.31ms recover=0.16ms recover_ocr=0.00ms wall=3367.59ms
+anydoc INFO: PDF page 14: render 52.481 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.4% dark 1.5%)
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3507
+anydoc INFO: OCR timing page 14: preprocess=14.78ms det=92.88ms rec=72.92ms post=0.00ms ocr=183.21ms total=183.21ms table=0.01ms table_ocr=0.00ms recover=55.42ms recover_ocr=46.63ms wall=369.17ms
+anydoc INFO: PDF page 15: render 58.253 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.8% dark 1.6%)
+anydoc INFO: table: rebuilt 7x6 grid, 9 row line(s), 10 cell crop(s)
+anydoc INFO: OCR timing page 15: preprocess=17.02ms det=97.78ms rec=64.21ms post=0.00ms ocr=181.86ms total=181.86ms table=948.91ms table_ocr=863.48ms recover=7.09ms recover_ocr=0.00ms wall=1277.35ms
+anydoc INFO: PDF page 16: render 51.236 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.8% dark 1.5%)
+anydoc INFO: table: rebuilt 5x5 grid, 13 row line(s), 16 cell crop(s)
+anydoc INFO: OCR timing page 16: preprocess=16.07ms det=90.89ms rec=59.01ms post=0.00ms ocr=168.57ms total=168.57ms table=751.92ms table_ocr=663.44ms recover=7.10ms recover_ocr=0.00ms wall=1052.21ms
+anydoc INFO: PDF page 17: render 37.617 ms
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: table: rebuilt 2x3 grid, 47 row line(s), 2 cell crop(s)
+anydoc INFO: OCR timing page 17: preprocess=14.78ms det=91.64ms rec=53.43ms post=0.00ms ocr=162.44ms total=162.44ms table=164.62ms table_ocr=77.08ms recover=7.08ms recover_ocr=0.00ms wall=334.71ms
+anydoc INFO: PDF page 18: render 52.177 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.7% dark 1.5%)
+anydoc INFO: table: rebuilt 8x6 grid, 9 row line(s), 10 cell crop(s)
+anydoc INFO: OCR timing page 18: preprocess=15.82ms det=92.57ms rec=58.32ms post=0.00ms ocr=169.35ms total=169.35ms table=951.69ms table_ocr=847.99ms recover=7.23ms recover_ocr=0.00ms wall=1260.48ms
+anydoc INFO: PDF page 19: render 37.835 ms
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2484x3507
+anydoc INFO: table: rebuilt 4x5 grid, 11 row line(s), 8 cell crop(s)
+anydoc INFO: OCR timing page 19: preprocess=8.01ms det=92.44ms rec=26.29ms post=0.00ms ocr=129.32ms total=129.32ms table=701.20ms table_ocr=626.35ms recover=61.71ms recover_ocr=54.23ms wall=892.70ms
+anydoc INFO: PDF page 20: render 52.218 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.1% dark 1.6%)
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3507
+anydoc INFO: table: rebuilt 7x5 grid, 10 row line(s), 10 cell crop(s)
+anydoc INFO: OCR timing page 20: preprocess=19.04ms det=92.06ms rec=70.07ms post=0.00ms ocr=183.80ms total=183.80ms table=1009.39ms table_ocr=908.89ms recover=48.82ms recover_ocr=41.36ms wall=1375.89ms
+anydoc INFO: PDF page 21: render 54.076 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.1% dark 1.7%)
+anydoc INFO: table: rebuilt 7x5 grid, 15 row line(s), 20 cell crop(s)
+anydoc INFO: OCR timing page 21: preprocess=18.46ms det=93.44ms rec=62.39ms post=0.00ms ocr=176.89ms total=176.89ms table=1021.32ms table_ocr=936.06ms recover=7.07ms recover_ocr=0.00ms wall=1325.98ms
+anydoc INFO: PDF page 22: render 51.235 ms
+anydoc INFO: preprocess: skipped binarization on 2481x3507 page (clean, isolated light ink 0.39%)
+anydoc INFO: table: rebuilt 4x6 grid, 5 row line(s), 2 cell crop(s)
+anydoc INFO: OCR timing page 22: preprocess=8.18ms det=90.16ms rec=24.57ms post=0.00ms ocr=125.49ms total=125.49ms table=268.44ms table_ocr=189.79ms recover=0.15ms recover_ocr=0.00ms wall=394.58ms
+anydoc INFO: PDF page 23: render 51.771 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.5% dark 1.5%)
+anydoc INFO: table: rebuilt 6x6 grid, 8 row line(s), 16 cell crop(s)
+anydoc INFO: OCR timing page 23: preprocess=16.31ms det=91.86ms rec=56.33ms post=0.00ms ocr=167.08ms total=167.08ms table=1006.48ms table_ocr=928.25ms recover=7.09ms recover_ocr=0.00ms wall=1299.12ms
+anydoc INFO: PDF page 24: render 50.062 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 3.9% dark 1.7%)
+anydoc INFO: table: rebuilt 8x6 grid, 9 row line(s), 28 cell crop(s)
+anydoc INFO: OCR timing page 24: preprocess=15.36ms det=92.24ms rec=57.81ms post=0.00ms ocr=168.00ms total=168.00ms table=2295.27ms table_ocr=2217.73ms recover=7.10ms recover_ocr=0.00ms wall=2583.40ms
+anydoc INFO: PDF page 25: render 52.322 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 3.8% dark 1.7%)
+anydoc INFO: table: rebuilt 8x6 grid, 11 row line(s), 22 cell crop(s)
+anydoc INFO: OCR timing page 25: preprocess=18.35ms det=93.57ms rec=69.39ms post=0.00ms ocr=184.14ms total=184.14ms table=1598.76ms table_ocr=1518.24ms recover=7.49ms recover_ocr=0.00ms wall=1915.19ms
+anydoc INFO: PDF page 26: render 49.924 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 4.0% dark 1.3%)
+anydoc INFO: table: rebuilt 5x6 grid, 7 row line(s), 18 cell crop(s)
+anydoc INFO: OCR timing page 26: preprocess=15.57ms det=90.68ms rec=63.34ms post=0.00ms ocr=172.19ms total=172.19ms table=1312.83ms table_ocr=1226.10ms recover=49.62ms recover_ocr=42.48ms wall=1651.87ms
+anydoc INFO: PDF page 27: render 51.904 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.9% dark 1.6%)
+anydoc INFO: OCR timing page 27: preprocess=16.95ms det=90.72ms rec=59.69ms post=0.00ms ocr=169.99ms total=169.99ms table=79.15ms table_ocr=0.00ms recover=7.12ms recover_ocr=0.00ms wall=375.65ms
+anydoc INFO: PDF page 28: render 49.005 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 96% midtone 2.8% dark 1.0%)
+anydoc INFO: table: rebuilt 5x6 grid, 6 row line(s), 14 cell crop(s)
+anydoc INFO: OCR timing page 28: preprocess=12.29ms det=90.57ms rec=49.63ms post=0.00ms ocr=155.09ms total=155.09ms table=1312.06ms table_ocr=1227.64ms recover=7.07ms recover_ocr=0.00ms wall=1586.57ms
+anydoc INFO: PDF page 29: render 39.936 ms
+anydoc INFO: preprocess: skipped binarization on 2484x3507 page (clean, isolated light ink 0.00%)
+anydoc INFO: OCR timing page 29: preprocess=22.71ms det=92.38ms rec=75.38ms post=0.00ms ocr=193.05ms total=193.05ms table=86.77ms table_ocr=0.00ms recover=45.35ms recover_ocr=38.12ms wall=325.80ms
+anydoc INFO: PDF page 30: render 51.903 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.0% dark 2.0%)
+anydoc INFO: table: rebuilt 10x6 grid, 11 row line(s), 40 cell crop(s)
+anydoc INFO: OCR timing page 30: preprocess=18.34ms det=90.90ms rec=68.13ms post=0.00ms ocr=179.98ms total=179.98ms table=2364.74ms table_ocr=2285.44ms recover=7.05ms recover_ocr=0.00ms wall=2673.66ms
+anydoc INFO: PDF page 31: render 50.209 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 96% midtone 3.0% dark 1.3%)
+anydoc INFO: table: rebuilt 5x5 grid, 11 row line(s), 18 cell crop(s)
+anydoc INFO: OCR timing page 31: preprocess=11.74ms det=90.96ms rec=46.16ms post=0.00ms ocr=151.43ms total=151.43ms table=1438.29ms table_ocr=1363.49ms recover=7.03ms recover_ocr=0.00ms wall=1709.28ms
+anydoc INFO: PDF page 32: render 52.357 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.3% dark 1.8%)
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3507
+anydoc INFO: table: rebuilt 7x6 grid, 10 row line(s), 14 cell crop(s)
+anydoc INFO: OCR timing page 32: preprocess=17.83ms det=91.48ms rec=67.22ms post=0.00ms ocr=179.12ms total=179.12ms table=1235.02ms table_ocr=1148.58ms recover=43.99ms recover_ocr=36.80ms wall=1578.11ms
+anydoc INFO: PDF page 33: render 49.933 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.6% dark 1.5%)
+anydoc INFO: table: rebuilt 6x5 grid, 18 row line(s), 12 cell crop(s)
+anydoc INFO: OCR timing page 33: preprocess=14.23ms det=90.76ms rec=55.59ms post=0.00ms ocr=163.18ms total=163.18ms table=1025.38ms table_ocr=947.42ms recover=45.46ms recover_ocr=38.31ms wall=1351.45ms
+anydoc INFO: PDF page 34: render 49.802 ms
+anydoc INFO: table: rebuilt 5x6 grid, 6 row line(s), 26 cell crop(s)
+anydoc INFO: OCR timing page 34: preprocess=6.39ms det=89.94ms rec=19.27ms post=0.00ms ocr=118.17ms total=118.17ms table=1553.47ms table_ocr=1480.30ms recover=0.14ms recover_ocr=0.00ms wall=1672.22ms
+anydoc INFO: PDF page 35: render 51.334 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 95% midtone 3.8% dark 1.5%)
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3507
+anydoc INFO: OCR timing page 35: preprocess=15.07ms det=90.61ms rec=54.85ms post=0.00ms ocr=163.12ms total=163.12ms table=79.00ms table_ocr=0.00ms recover=46.86ms recover_ocr=39.65ms wall=407.58ms
+anydoc INFO: PDF page 36: render 50.109 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.6% dark 1.9%)
+anydoc INFO: table: rebuilt 6x3 grid, 33 row line(s), 12 cell crop(s)
+anydoc INFO: OCR timing page 36: preprocess=17.62ms det=91.08ms rec=68.03ms post=0.00ms ocr=179.35ms total=179.35ms table=804.90ms table_ocr=724.85ms recover=42.25ms recover_ocr=35.11ms wall=1139.66ms
+anydoc INFO: PDF page 37: render 52.327 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.1% dark 1.5%)
+anydoc INFO: OCR timing page 37: preprocess=15.77ms det=91.34ms rec=52.44ms post=0.00ms ocr=162.13ms total=162.13ms table=87.82ms table_ocr=0.00ms recover=7.07ms recover_ocr=0.00ms wall=377.64ms
+anydoc INFO: PDF page 38: render 50.599 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.2% dark 1.5%)
+anydoc INFO: recovery: re-recognized 2 missed line(s) on 2481x3507
+anydoc INFO: table: rebuilt 5x5 grid, 22 row line(s), 6 cell crop(s)
+anydoc INFO: OCR timing page 38: preprocess=16.56ms det=91.11ms rec=73.16ms post=0.00ms ocr=183.41ms total=183.41ms table=610.50ms table_ocr=528.25ms recover=45.56ms recover_ocr=38.14ms wall=955.55ms
+anydoc INFO: PDF page 39: render 51.704 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 94% midtone 4.5% dark 1.7%)
+anydoc INFO: recovery: re-recognized 1 missed line(s) on 2481x3507
+anydoc INFO: table: rebuilt 14x4 grid, 35 row line(s), 28 cell crop(s)
+anydoc INFO: OCR timing page 39: preprocess=14.21ms det=91.42ms rec=55.38ms post=0.00ms ocr=163.70ms total=163.70ms table=1013.17ms table_ocr=923.03ms recover=42.22ms recover_ocr=34.85ms wall=1339.21ms
+anydoc INFO: PDF page 40: render 49.433 ms
+anydoc INFO: preprocess: leptonica binarized 2481x3507 page (ink < 140, background 96% midtone 3.3% dark 0.7%)
+anydoc INFO: OCR timing page 40: preprocess=8.89ms det=90.17ms rec=45.12ms post=0.00ms ocr=146.75ms total=146.75ms table=84.66ms table_ocr=0.00ms recover=7.44ms recover_ocr=0.00ms wall=350.90ms
+anydoc INFO: orientation: page 16 restored (13 lines)
+anydoc INFO: orientation: page 17 restored (47 lines)
+anydoc INFO: watermark: stripped 4 line(s)
+anydoc INFO: furniture: stripped 2 line(s) across 40 page(s)
+	Command being timed: "/root/engines/engine-0.2.15-cellpar/bin/anydoc /root/real-corpus-2026-12-22/main/135-zcy-contract-jinhua.pdf -o gate/contract.t1_serial.t.md --engine qppocr --ocr-tier tiny --ocr-dpi 300 --threads 1 --timing"
+	User time (seconds): 71.75
+	System time (seconds): 0.35
+	Percent of CPU this job got: 137%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 0:52.60
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 396248
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 6
+	Minor (reclaiming a frame) page faults: 446437
+	Voluntary context switches: 11772
+	Involuntary context switches: 7756
+	Swaps: 0
+	File system inputs: 38120
+	File system outputs: 224
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0
