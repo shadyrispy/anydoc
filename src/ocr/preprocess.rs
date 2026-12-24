@@ -31,17 +31,26 @@ const MIN_MIDTONE: f64 = 0.002;
 const MAX_MIDTONE: f64 = 0.25;
 /// Dark share below which a page is blank.
 const MIN_DARK: f64 = 0.005;
-/// Share of mid-tone ink above which binarization would erase the page.
+/// Original mid-tone share exemption, retained for zero regression.
 ///
 /// The threshold only helps when the page has solid ink to keep. Small type
 /// captured at low resolution (594×1252 synthetic calibration pages, phone
 /// screenshots) is almost entirely anti-aliased mid-tone: only the stroke
 /// cores fall below 140, so binarizing shreds the glyphs into specks and the
-/// recognizer returns garbage. A watermark page still has solid black body
-/// text and dense table fills, so mid-tone is a minority of its ink (0.24–0.41
-/// on the watermark batch) even when a thin table page reaches 0.85; the
-/// low-resolution calibration page is 0.93.
-const MAX_MIDTONE_SHARE_OF_INK: f64 = 0.70;
+/// recognizer returns garbage. The 594×1252 page-text sample measures 0.926
+/// and must keep this exemption; removing it destroys the recognized text.
+const MIN_MIDTONE_SHARE_OF_INK_ORIGINAL: f64 = 0.70;
+/// Lower mid-tone share accepted only when the page also has dense ink.
+const MIN_MIDTONE_SHARE_OF_INK_DENSE: f64 = 0.60;
+/// Minimum page-wide ink density for the additional low-resolution exemption.
+///
+/// Watermark pages are mostly white paper: only 2–3% of their pixels are ink,
+/// while the degraded screenshot is 29.5% ink and the 300 dpi page-text sample
+/// is 11.4%. The 626×1006 degraded screenshot has share 0.688, just below the
+/// original 0.70 threshold, but 29.5% ink. Requiring a substantial anti-
+/// aliased text field keeps sparse watermark pages (share 0.63–0.66, ink
+/// 2.3–3.95%) on the binarization path.
+const MIN_INK_DENSITY_FOR_ANTIALIASED_TEXT: f64 = 0.12;
 /// Long edge below which a capture is low resolution.
 ///
 /// At 150–200 dpi type is a couple of anti-aliased pixels tall, so the
@@ -166,19 +175,22 @@ fn clean_for_ocr_mode(
     // and graphics are still anti-aliased/flat color, not paper ink.
     let ink = midtone + dark;
     let midtone_share_of_ink = if ink > 0.0 { midtone / ink } else { 0.0 };
-    if midtone_share_of_ink > MAX_MIDTONE_SHARE_OF_INK {
-        let low_resolution = width.max(height) < MIN_LONG_EDGE_FOR_BINARIZATION;
-        let colored_screenshot = chromatic > MAX_CHROMATIC_SHARE;
-        if low_resolution || colored_screenshot {
-            let reason = if colored_screenshot { "colored screenshot" } else { "low resolution" };
-            log::info!(
-                "preprocess: skipped binarization on {width}x{height} page \
-                 ({reason}, midtone {:.0}% of ink, chromatic {:.1}%)",
-                midtone_share_of_ink * 100.0,
-                chromatic * 100.0
-            );
-            return None;
-        }
+    let exemption_shape =
+        width.max(height) < MIN_LONG_EDGE_FOR_BINARIZATION || chromatic > MAX_CHROMATIC_SHARE;
+    let original_exemption = midtone_share_of_ink > MIN_MIDTONE_SHARE_OF_INK_ORIGINAL;
+    let dense_exemption = midtone_share_of_ink > MIN_MIDTONE_SHARE_OF_INK_DENSE
+        && ink > MIN_INK_DENSITY_FOR_ANTIALIASED_TEXT;
+    if exemption_shape && (original_exemption || dense_exemption) {
+        let reason =
+            if chromatic > MAX_CHROMATIC_SHARE { "colored screenshot" } else { "low resolution" };
+        log::info!(
+            "preprocess: skipped binarization on {width}x{height} page \
+             ({reason}, midtone {:.0}% of ink, ink {:.1}%, chromatic {:.1}%)",
+            midtone_share_of_ink * 100.0,
+            ink * 100.0,
+            chromatic * 100.0
+        );
+        return None;
     }
     // Clean scans and already-bitonal pages have no light mark floating away
     // from the glyphs: their mid-tones are anti-aliasing, and binarizing them
@@ -357,8 +369,10 @@ mod tests {
     #[test]
     fn low_resolution_antialiased_text_is_left_alone() {
         // A clean small page whose glyphs are mostly anti-aliased mid-tone,
-        // like the 594×1252 calibration capture: binarizing at 140 would keep
-        // only the stroke cores and shred the text into specks.
+        // like the degraded 626×1006 screenshot: binarizing at 140 would keep
+        // only the stroke cores and shred the text into specks. The anti-
+        // aliased text covers 30% of the page, well above the ink-density
+        // guard, so this stays on the skip path.
         let mut rgb = page(255, &[]);
         for &(x, y) in &[(0usize, 0usize), (8, 4), (16, 8), (24, 12)] {
             let i = (y * 40 + x) * 3;
@@ -389,27 +403,26 @@ mod tests {
     #[test]
     fn high_resolution_midtone_heavy_pages_are_still_binarized() {
         // The same ink statistics at 300 dpi size (dense table page with a
-        // watermark): glyph strokes are thick, so cleanup must still run.
-        let (w, h) = (2000usize, 40usize);
+        // watermark): glyph strokes are thick, so cleanup must still run even
+        // when mid-tone ink dominates and density is above the low-resolution
+        // guard.
+        let (w, h) = (2000usize, 400usize);
         let mut rgb = vec![255u8; w * h * 3];
-        let mut put = |x: usize, y: usize, value: u8| {
-            let i = (y * w + x) * 3;
-            rgb[i..i + 3].copy_from_slice(&[value, value, value]);
-        };
-        for k in 0..30 {
-            put((k * 4) % 400, 0, 0);
+        for y in (20..400).step_by(12) {
+            for x in (100..1900).step_by(8) {
+                let i = (y * w + x) * 3;
+                rgb[i..i + 3].copy_from_slice(&[185, 185, 185]);
+            }
         }
-        // A watermark covers area, but it is painted as thin marks: keep the
-        // pixels isolated so rule restoration does not treat the test pattern
-        // as a ruling line.
-        for y in (8..16).step_by(4) {
-            for k in 0..100 {
-                put(1200 + k * 4, y, 185);
+        for y in (4..400).step_by(50) {
+            for x in (100..1900).step_by(8) {
+                let i = (y * w + x) * 3;
+                rgb[i..i + 3].copy_from_slice(&[0, 0, 0]);
             }
         }
         let cleaned =
             clean_for_ocr(w as u32, h as u32, &rgb).expect("300 dpi pages keep watermark cleanup");
-        let i = (8 * w + 1200) * 3;
+        let i = (20 * w + 1200) * 3;
         assert_eq!(&cleaned[i..i + 3], &[255, 255, 255], "watermark must become white");
     }
 
@@ -460,6 +473,86 @@ mod tests {
             clean_for_ocr(w as u32, h as u32, &rgb).is_some(),
             "a colored scan with solid body ink still needs watermark cleanup"
         );
+    }
+
+    #[test]
+    fn colored_screenshots_keep_the_original_threshold_regardless_of_ink_density() {
+        // A 300 dpi colored scan with a 2.4% color accent and sparse dark ink.
+        // The 0.2.15 colored-screenshot path used mid-tone share alone; the
+        // low-resolution ink-density guard must not turn this page into a
+        // binarization candidate.
+        let (w, h) = (2000usize, 400usize);
+        let mut rgb = vec![255u8; w * h * 3];
+        fill(&mut rgb, w, 100, 8, 48, 384, [0, 0, 255]);
+        fill(&mut rgb, w, 100, 200, 800, 8, [0, 0, 0]);
+        assert!(clean_for_ocr(w as u32, h as u32, &rgb).is_none());
+    }
+
+    #[test]
+    fn low_resolution_sparse_watermark_is_still_binarized() {
+        // 6 mid-tone + 3 dark samples out of 100 sampled pixels = 9% ink and
+        // 0.667 mid-tone share: the new branch needs share > 0.60 but rejects
+        // this sparse watermark on ink density.
+        let mut rgb = vec![255u8; 40 * 40 * 3];
+        for &(x, y) in &[(0usize, 0usize), (0, 36), (36, 36)] {
+            let i = (y * 40 + x) * 3;
+            rgb[i..i + 3].copy_from_slice(&[0, 0, 0]);
+        }
+        for &(x, y) in &[(16usize, 4usize), (20, 8), (24, 12), (28, 16), (32, 20), (36, 24)] {
+            let i = (y * 40 + x) * 3;
+            rgb[i..i + 3].copy_from_slice(&[185, 185, 185]);
+        }
+        let cleaned = clean_for_ocr(40, 40, &rgb).expect("sparse watermark page is cleaned");
+        assert_eq!(pixel(&cleaned, 16, 4), (255, 255, 255));
+        assert_eq!(pixel(&cleaned, 0, 0), (0, 0, 0));
+    }
+
+    #[test]
+    fn dense_midtone_below_original_share_uses_the_new_exemption() {
+        // 9 mid-tone + 4 dark samples out of 100 = 13% ink at 0.692 share.
+        // This is the degraded-screenshot regime: below the original 0.70
+        // share, but dense enough for the new exemption.
+        let mut rgb = vec![255u8; 40 * 40 * 3];
+        for &(x, y) in &[(0usize, 0usize), (0, 36), (36, 0), (36, 36)] {
+            let i = (y * 40 + x) * 3;
+            rgb[i..i + 3].copy_from_slice(&[0, 0, 0]);
+        }
+        for &(x, y) in &[
+            (12usize, 12usize),
+            (16, 8),
+            (20, 4),
+            (24, 16),
+            (28, 12),
+            (32, 8),
+            (12, 28),
+            (20, 28),
+            (28, 28),
+        ] {
+            let i = (y * 40 + x) * 3;
+            rgb[i..i + 3].copy_from_slice(&[185, 185, 185]);
+        }
+        assert!(clean_for_ocr(40, 40, &rgb).is_none());
+    }
+
+    #[test]
+    fn original_share_above_070_stays_exempt_with_sparse_ink() {
+        // 3 mid-tone + 1 dark sample out of 50 = 8% ink at 0.75 share. The
+        // original branch must keep this page exempt even though the new
+        // density branch would reject it.
+        let mut rgb = page(255, &[(0, 0)]);
+        for &(x, y) in &[(16usize, 4usize), (24, 12), (32, 16)] {
+            let i = (y * 40 + x) * 3;
+            rgb[i..i + 3].copy_from_slice(&[185, 185, 185]);
+        }
+        assert!(clean_for_ocr(40, 20, &rgb).is_none());
+    }
+
+    #[test]
+    fn zero_sized_and_short_buffers_are_ignored() {
+        assert!(clean_for_ocr(0, 20, &[]).is_none());
+        assert!(clean_for_ocr(40, 0, &[]).is_none());
+        let short = vec![255u8; 40 * 20 * 3 - 1];
+        assert!(clean_for_ocr(40, 20, &short).is_none());
     }
 
     #[test]
