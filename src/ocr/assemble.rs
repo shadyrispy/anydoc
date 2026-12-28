@@ -64,8 +64,19 @@ pub fn assemble_page(
     height: f32,
     strip_furniture: bool,
 ) -> String {
+    assemble_page_with_options(lines, width, height, strip_furniture, true)
+}
+
+/// [`assemble_page`] with an explicit page-number switch.
+pub fn assemble_page_with_options(
+    lines: Vec<OcrLine>,
+    width: f32,
+    height: f32,
+    strip_furniture: bool,
+    strip_page_numbers: bool,
+) -> String {
     let pages = [PageLines { number: 1, width, height, lines }];
-    join_pages(assemble_with(&pages, strip_furniture))
+    join_pages(assemble_with_options(&pages, strip_furniture, strip_page_numbers))
 }
 
 /// Like [`assemble`], with page-furniture stripping switchable. When
@@ -73,6 +84,19 @@ pub fn assemble_page(
 /// exposes this as `--keep-furniture` for consumers that prefer duplicates
 /// over any risk of dropped body lines.
 pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, String)> {
+    assemble_with_options(pages, strip_furniture, true)
+}
+
+/// [`assemble_with`] with an independent page-number switch.
+///
+/// `strip_page_numbers = false` keeps page-number lines even when
+/// `strip_furniture` is true; other running headers and footers still follow
+/// `strip_furniture`.
+pub fn assemble_with_options(
+    pages: &[PageLines],
+    strip_furniture: bool,
+    strip_page_numbers: bool,
+) -> Vec<(u32, String)> {
     if pages.is_empty() {
         return Vec::new();
     }
@@ -103,6 +127,7 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
                     continue;
                 }
                 if line.source == crate::layout::TextSource::Ocr
+                    && strip_page_numbers
                     && is_folio_in_margin(line, page.height)
                 {
                     continue;
@@ -190,7 +215,10 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
         })
         .collect();
 
-    let layout = layout::reconstruct_with(&runs, &layout::LayoutOptions { strip_furniture });
+    let layout = layout::reconstruct_with(
+        &runs,
+        &layout::LayoutOptions { strip_furniture, strip_page_numbers },
+    );
     if !layout.furniture.is_empty() {
         log::info!(
             "furniture: stripped {} line(s) across {} page(s)",
@@ -200,7 +228,7 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
     }
 
     if form_mode {
-        assemble_form(&pages, &normalized, &hidden, &layout, strip_furniture)
+        assemble_form(&pages, &normalized, &hidden, &layout, strip_furniture, strip_page_numbers)
     } else {
         assemble_prose(&pages, &layout)
     }
@@ -213,6 +241,7 @@ fn assemble_form(
     hidden: &[Vec<OcrLine>],
     layout: &layout::Layout,
     strip_furniture: bool,
+    strip_page_numbers: bool,
 ) -> Vec<(u32, String)> {
     let mut furniture: BTreeMap<usize, std::collections::HashSet<String>> = BTreeMap::new();
     for line in &layout.furniture {
@@ -253,6 +282,13 @@ fn assemble_form(
                 kept.into_iter()
                     .zip(isolated)
                     .filter(|(line, isolated)| {
+                        if !strip_page_numbers
+                            && (looks_like_folio(&line.text)
+                                || crate::layout::furniture::parse_page_number(&line.text)
+                                    .is_some())
+                        {
+                            return true;
+                        }
                         let (x0, top, x1, bottom) = bbox(line, page.height);
                         let height = page.height.max(1.0);
                         !crate::layout::furniture::in_edge_band(
@@ -1119,6 +1155,14 @@ pub(crate) fn looks_like_folio(text: &str) -> bool {
         {
             return true;
         }
+    }
+    // Parenthesised, `Page 12 of 30`, full-width-digit and one-glyph-noise
+    // variants ("筑10页共40页") are all page-number-shaped too. Position still
+    // decides where this is allowed.
+    if crate::layout::furniture::parse_page_number(&t)
+        .is_some_and(|label| label.marker || label.noisy_marker || label.total.is_some())
+    {
+        return true;
     }
     false
 }

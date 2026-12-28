@@ -46,7 +46,13 @@ fn render(engine: &dyn LocalOcr, path: &Path, options: &OcrOptions) -> Result<St
         .map_err(|error| OcrError::Image(format!("{}: {error}", path.display())))?;
     let (width, height, lines) =
         recognize_bytes(engine, &bytes, options, &path.display().to_string())?;
-    Ok(assemble::assemble_page(lines, width as f32, height as f32, options.strip_furniture))
+    Ok(assemble::assemble_page_with_options(
+        lines,
+        width as f32,
+        height as f32,
+        options.strip_furniture,
+        options.strip_page_numbers,
+    ))
 }
 
 /// Recognizes one encoded image (turning rotated pages and recovering missed

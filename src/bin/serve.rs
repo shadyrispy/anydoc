@@ -78,6 +78,8 @@ pub(crate) struct ServeRequest {
     pub mnn_parallel: Option<usize>,
     /// Keep repeated heads/footers instead of stripping them.
     pub keep_furniture: bool,
+    /// Keep standalone page numbers instead of stripping them.
+    pub keep_page_numbers: bool,
     /// Never run OCR for this request.
     pub text_only: bool,
     /// Log per-page OCR stage timings.
@@ -114,6 +116,9 @@ struct RawRequest {
     /// Keep repeated heads/footers instead of stripping them.
     #[serde(default)]
     keep_furniture: Option<bool>,
+    /// Keep standalone page numbers instead of stripping them.
+    #[serde(default)]
+    keep_page_numbers: Option<bool>,
     #[serde(default)]
     text_only: Option<bool>,
     /// Render DPI for scanned PDF pages; omitted keeps the default (150).
@@ -1032,11 +1037,12 @@ fn recognize_page(
     }
     let rendered = match params.want {
         Want::Text => render_plain_text(&lines),
-        Want::Markdown => ocr::assemble::assemble_page(
+        Want::Markdown => ocr::assemble::assemble_page_with_options(
             lines,
             width as f32,
             height as f32,
             options.strip_furniture,
+            options.strip_page_numbers,
         ),
     };
     let outcome = match &params.output {
@@ -1142,6 +1148,7 @@ fn handle_raw(raw: RawRequest, config: &ServeConfig) -> Response {
         threads: raw.threads.unwrap_or(0),
         mnn_parallel: raw.mnn_engines.or(config.mnn_parallel),
         keep_furniture: raw.keep_furniture.unwrap_or(false),
+        keep_page_numbers: raw.keep_page_numbers.unwrap_or(false),
         text_only: raw.text_only.unwrap_or(false),
         timing: false,
         models_dir: config.models_dir.clone(),
@@ -1319,6 +1326,7 @@ pub(crate) fn options_for(request: &ServeRequest) -> OcrOptions {
     options.threads = request.threads;
     options.mnn_parallel = request.mnn_parallel;
     options.strip_furniture = !request.keep_furniture;
+    options.strip_page_numbers = !request.keep_page_numbers;
     options.timing |= request.timing;
     if let Some(dir) = &request.models_dir {
         options.models_dir = Some(dir.clone());
@@ -1437,7 +1445,11 @@ fn run_image_batch(
             lines,
         });
     }
-    let assembled = ocr::assemble::assemble_with(&pages, options.strip_furniture);
+    let assembled = ocr::assemble::assemble_with_options(
+        &pages,
+        options.strip_furniture,
+        options.strip_page_numbers,
+    );
     let mut first_error: Option<(PathBuf, ConvertError)> = None;
     for (number, markdown) in assembled {
         let Some(file) = files.get(number as usize - 1) else {

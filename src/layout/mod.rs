@@ -123,11 +123,16 @@ pub struct LayoutOptions {
     /// flow, recording it on [`Layout::furniture`]. Defaults to `true`; when
     /// `false`, furniture lines stay inline in reading position.
     pub strip_furniture: bool,
+    /// Strip standalone page-number lines. Defaults to `true`; when `false`,
+    /// `--no-strip-page-numbers`, even the edge-band page-number rule leaves
+    /// them in place. Header/footer stripping is still controlled by
+    /// [`Self::strip_furniture`].
+    pub strip_page_numbers: bool,
 }
 
 impl Default for LayoutOptions {
     fn default() -> Self {
-        Self { strip_furniture: true }
+        Self { strip_furniture: true, strip_page_numbers: true }
     }
 }
 
@@ -147,8 +152,11 @@ pub fn reconstruct_with(pages: &[PageRuns], options: &LayoutOptions) -> Layout {
     }
 
     // Cross-page furniture detection, then strip (with accounting).
-    let stripped =
-        if options.strip_furniture { furniture::strip(&mut lines, pages) } else { Vec::new() };
+    let stripped = if options.strip_furniture || options.strip_page_numbers {
+        furniture::strip(&mut lines, pages, options.strip_furniture, options.strip_page_numbers)
+    } else {
+        Vec::new()
+    };
 
     // Indent quantization, then paragraph flow (blocks, hyphens, page merge).
     flow::quantize_indents(&mut lines);
@@ -282,7 +290,10 @@ mod tests {
         assert_eq!(stripped.furniture.len(), 4);
         assert!(!stripped.text().contains("RUNNING HEAD"));
 
-        let kept = reconstruct_with(&pages_vec, &LayoutOptions { strip_furniture: false });
+        let kept = reconstruct_with(
+            &pages_vec,
+            &LayoutOptions { strip_furniture: false, strip_page_numbers: true },
+        );
         assert!(kept.furniture.is_empty());
         assert!(kept.text().contains("RUNNING HEAD"));
     }
