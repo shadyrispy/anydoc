@@ -255,16 +255,31 @@ fn remove_embedded(text: &mut String, id: &str) {
     }
 }
 
-#[derive(PartialEq, Eq, Hash, Clone, Copy)]
+#[derive(Debug, PartialEq, Eq, Hash, Clone, Copy, PartialOrd, Ord)]
 enum Band {
     Top,
     Bottom,
 }
 
 /// Remove furniture lines from `lines`, returning them (in reading order).
-pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
+///
+/// `strip_furniture` controls running heads/footers/watermarks;
+/// `strip_page_numbers` independently controls standalone folios.
+pub fn strip(
+    lines: &mut Vec<Line>,
+    pages: &[PageRuns],
+    strip_furniture: bool,
+    strip_page_numbers: bool,
+) -> Vec<Line> {
     let n_pages = pages.len();
     let min_repeat = if n_pages <= 3 { 2 } else { MIN_REPEAT_PAGES };
+    let page_number_keys =
+        if strip_page_numbers { page_number_keys(lines, pages) } else { HashSet::new() };
+    if !strip_furniture {
+        let mut stripped = Vec::new();
+        remove_page_numbers(lines, &page_number_keys, &mut stripped);
+        return stripped;
+    }
 
     let band_of = |line: &Line| -> Option<Band> {
         let page = line.pages.first().copied()?;
@@ -296,6 +311,13 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
 
     let page_of =
         |line: &Line| -> Option<&PageRuns> { line.pages.first().and_then(|page| pages.get(*page)) };
+    // `--no-strip-page-numbers` keeps page-number lines even when they sit in
+    // an edge band or repeat across pages. Headers/footers without a page
+    // token are still stripped by the furniture rules below.
+    let keep_page_number = |line: &Line| -> bool {
+        !strip_page_numbers
+            && (parse_page_number(&line.text).is_some() || has_page_count_token(&line.text))
+    };
     let body_size = {
         let mut sizes: Vec<f32> =
             lines.iter().map(|line| line.font_size).filter(|size| *size > 0.0).collect();
@@ -319,20 +341,7 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
     };
     // A line with no neighbour within 6.5% of the page height is a running
     // head/footer: titles and captions sit directly above the body.
-    let isolated = |line: &Line| -> bool {
-        let Some(page) = page_of(line) else { return false };
-        if page.height <= 0.0 {
-            return false;
-        }
-        let mut nearest = f32::INFINITY;
-        for other in lines.iter() {
-            if std::ptr::eq(other, line) || other.pages.first() != line.pages.first() {
-                continue;
-            }
-            nearest = nearest.min((other.baseline - line.baseline).abs());
-        }
-        nearest.is_finite() && nearest > page.height * 0.065
-    };
+    let isolated = |line: &Line| -> bool { isolated_from_body(line, lines, pages) };
     let isolated_flags: Vec<bool> = lines.iter().map(&isolated).collect();
 
     // Pass 1: how many distinct pages does each banded masked text occur on?
@@ -396,6 +405,9 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
     lines.retain(|line| {
         let is_isolated = isolated_flags[line_index];
         line_index += 1;
+        if keep_page_number(line) {
+            return true;
+        }
         // Edge rule: the header/footer band is removed as a band.
         // Repetition, folio shape and separator lines are not required —
         // per-page headers and the boilerplate that varies page to page must
@@ -465,6 +477,9 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
     keys.dedup();
     if !keys.is_empty() {
         lines.retain(|line| {
+            if keep_page_number(line) {
+                return true;
+            }
             let Some(band) = band_of(line) else {
                 return true;
             };
@@ -483,6 +498,7 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
             }
         });
     }
+    remove_page_numbers(lines, &page_number_keys, &mut stripped);
     if !stripped.is_empty() {
         let mut by_page: BTreeMap<usize, (usize, String)> = BTreeMap::new();
         for line in &stripped {
@@ -495,6 +511,88 @@ pub fn strip(lines: &mut Vec<Line>, pages: &[PageRuns]) -> Vec<Line> {
         }
     }
     stripped
+}
+
+type LineKey = (usize, u32, u32, String);
+
+fn line_key(line: &Line) -> LineKey {
+    (
+        line.pages.first().copied().unwrap_or(usize::MAX),
+        line.baseline.to_bits(),
+        line.x0.to_bits(),
+        line.text.clone(),
+    )
+}
+
+fn isolated_from_body(line: &Line, lines: &[Line], pages: &[PageRuns]) -> bool {
+    let Some(page) = line.pages.first().and_then(|page| pages.get(*page)) else {
+        return false;
+    };
+    if page.height <= 0.0 {
+        return false;
+    }
+    let mut nearest = f32::INFINITY;
+    for other in lines {
+        if std::ptr::eq(other, line) || other.pages.first() != line.pages.first() {
+            continue;
+        }
+        nearest = nearest.min((other.baseline - line.baseline).abs());
+    }
+    nearest.is_finite() && nearest > page.height * 0.065
+}
+
+/// Keys of page-number lines in the header/footer band.
+///
+/// Format + position is sufficient: owner decision 2026-12-28. A single-page
+/// `12` or a broken `7, 2, 9` footer is still a folio. Sequence no longer
+/// gates deletion; it remains a useful diagnostic but not a requirement.
+/// Arabic labels only — roman numerals and explicit `第N页`/`Page`/`N / M`
+/// forms are already handled by the older band/repetition rules, and keeping
+/// this pass narrow avoids reclassifying body roman list markers.
+fn page_number_keys(lines: &[Line], pages: &[PageRuns]) -> HashSet<LineKey> {
+    let mut out = HashSet::new();
+    for line in lines {
+        let Some(label) = parse_page_number(&line.text) else {
+            continue;
+        };
+        if !matches!(label.style, PageNumberStyle::Arabic | PageNumberStyle::Chinese) {
+            continue;
+        }
+        if line_in_folio_band(line, pages) {
+            out.insert(line_key(line));
+        }
+    }
+    out
+}
+
+fn line_in_folio_band(line: &Line, pages: &[PageRuns]) -> bool {
+    let Some(page) = line.pages.first().and_then(|page| pages.get(*page)) else {
+        return false;
+    };
+    if page.height <= 0.0 {
+        return false;
+    }
+    let frac = line.baseline / page.height;
+    frac <= 0.12 || frac >= 0.93
+}
+
+fn remove_page_numbers(lines: &mut Vec<Line>, keys: &HashSet<LineKey>, stripped: &mut Vec<Line>) {
+    if keys.is_empty() {
+        return;
+    }
+    let mut removed = 0usize;
+    lines.retain(|line| {
+        if keys.contains(&line_key(line)) {
+            removed += 1;
+            stripped.push(line.clone());
+            false
+        } else {
+            true
+        }
+    });
+    if removed > 0 {
+        log::info!("page numbers: stripped {removed} line(s)");
+    }
 }
 
 /// Normalize text for cross-page comparison: lowercase, every digit run —
@@ -592,11 +690,408 @@ fn to_roman(mut value: u32) -> String {
     out
 }
 
+/// Numeral system used by a parsed page label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum PageNumberStyle {
+    /// `12`, `- 12 -`, `12 / 30`, `Page 12`, `第 12 页`.
+    Arabic,
+    /// `十二`, `第十二页`, `一百零五`, `第十二页 共三十页`.
+    Chinese,
+    /// `iv`, `(xiv)`, `Page iv`.
+    Roman,
+}
+
+/// One line that is nothing but a page number and its decorations.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PageNumber {
+    /// The number printed on the page.
+    pub current: u32,
+    /// The total when the line states one (`12 / 30`, `第12页 共30页`).
+    pub total: Option<u32>,
+    /// Arabic or roman digits.
+    pub style: PageNumberStyle,
+    /// The line carries a page marker (`第…页`, `Page`, `N/M`, parentheses,
+    /// dashes or leader dots), not just a bare number.
+    pub explicit: bool,
+    /// A textual page marker (`第…页`, `Page`, `of`, `/`) rather than only
+    /// decorative punctuation. Used to avoid treating body list markers such
+    /// as `1、` or `(1)` as folios in the edge/margin heuristics.
+    pub marker: bool,
+    /// One leading CJK glyph is OCR noise for `第`: `筑10页共40页`.
+    pub noisy_marker: bool,
+}
+
+/// Parses a line that consists only of a page number and decorations.
+///
+/// This is the format half of the three-part page-number rule; callers still
+/// decide by position and cross-page sequence. It deliberately accepts bare
+/// arabic digits because a footer can be just `12`; the sequence check is what
+/// separates that from a body year or amount.
+pub(crate) fn parse_page_number(text: &str) -> Option<PageNumber> {
+    let compact = compact_page_label(text);
+    let core = compact.trim_matches(page_decoration);
+    if core.is_empty() || core.chars().count() > 24 {
+        return None;
+    }
+    let decorated = core.len() != compact.len();
+
+    if let Some(label) = parse_cjk_page_number(core, decorated) {
+        return Some(label);
+    }
+
+    // `Page 12`, `p. 12`, `pg 12`. A bare `p12` is common in printed footers.
+    let (body, prefixed) = if let Some(rest) = core.strip_prefix("page ") {
+        (rest, true)
+    } else if let Some(rest) = core.strip_prefix("page") {
+        (rest, true)
+    } else if let Some(rest) = core.strip_prefix("pg ") {
+        (rest, true)
+    } else if let Some(rest) = core.strip_prefix("pg") {
+        (rest, true)
+    } else if let Some(rest) = core.strip_prefix("p. ") {
+        (rest, true)
+    } else if let Some(rest) = core.strip_prefix("p.") {
+        (rest, true)
+    } else if let Some(rest) = core.strip_prefix('p')
+        && rest.chars().next().is_some_and(|c| c.is_ascii_digit())
+    {
+        (rest, true)
+    } else {
+        (core, false)
+    };
+    let body = body.trim_start_matches(|c: char| matches!(c, '.' | '·' | '[' | ']'));
+
+    if let Some((current, rest)) = take_arabic(body, false) {
+        if let Some((total, tail_explicit)) = parse_ascii_page_tail(rest) {
+            return validate_page_number(PageNumber {
+                current,
+                total,
+                style: PageNumberStyle::Arabic,
+                explicit: prefixed || decorated || tail_explicit,
+                marker: prefixed || tail_explicit,
+                noisy_marker: false,
+            });
+        }
+    }
+    if let Some((current, rest)) = take_roman(body) {
+        if let Some((total, tail_explicit)) = parse_ascii_page_tail(rest) {
+            return validate_page_number(PageNumber {
+                current,
+                total,
+                style: PageNumberStyle::Roman,
+                explicit: prefixed || decorated || tail_explicit,
+                marker: prefixed || tail_explicit,
+                noisy_marker: false,
+            });
+        }
+    }
+    None
+}
+
+fn validate_page_number(label: PageNumber) -> Option<PageNumber> {
+    if label.current == 0 {
+        return None;
+    }
+    if let Some(total) = label.total
+        && (total == 0 || label.current > total)
+    {
+        return None;
+    }
+    Some(label)
+}
+
+/// Lower-cases, removes spaces, folds full-width digits and maps the Unicode
+/// roman-numeral block onto ASCII so one parser handles every OCR variant.
+fn compact_page_label(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if ch.is_whitespace() || ch == '\u{3000}' {
+            continue;
+        }
+        match ch {
+            '０'..='９' => {
+                let digit = '0' as u32 + (ch as u32 - '０' as u32);
+                out.push(char::from_u32(digit).unwrap_or('0'));
+            }
+            '．' => out.push('.'),
+            '，' | '、' => out.push(','),
+            '－' | '–' | '—' | 'ー' | '~' | '～' => out.push('-'),
+            '\u{2160}'..='\u{216B}' => {
+                out.push_str(&to_roman(ch as u32 - 0x2160 + 1));
+            }
+            '\u{2170}'..='\u{217B}' => {
+                out.push_str(&to_roman(ch as u32 - 0x2170 + 1));
+            }
+            _ => out.extend(ch.to_lowercase()),
+        }
+    }
+    out
+}
+
+/// Characters that may surround a page number without being part of it.
+fn page_decoration(c: char) -> bool {
+    matches!(
+        c,
+        '-' | '·'
+            | '…'
+            | '.'
+            | ','
+            | '。'
+            | '*'
+            | '_'
+            | '|'
+            | '~'
+            | '一'
+            | '('
+            | ')'
+            | '（'
+            | '）'
+            | '['
+            | ']'
+            | '【'
+            | '】'
+            | '<'
+            | '>'
+            | '《'
+            | '》'
+            | '「'
+            | '」'
+            | '『'
+            | '』'
+            | '"'
+            | '\''
+            | '“'
+            | '”'
+            | '‘'
+            | '’'
+    )
+}
+
+/// `第 12 页`, `第12页 共30页`, `第12页/共30页`, plus one-glyph OCR noise
+/// before the marker when a total is present (`筑10页共40页`).
+fn parse_cjk_page_number(core: &str, decorated: bool) -> Option<PageNumber> {
+    // 小写中文数字：裸 `十二` 或带页标记的 `十二页`。`二〇二四` contains 〇,
+    // which is deliberately not a supported numeral character, so years are
+    // rejected here and stay in the body.
+    if let Some((current, rest)) = take_chinese_number(core) {
+        if rest.is_empty() {
+            return validate_page_number(PageNumber {
+                current,
+                total: None,
+                style: PageNumberStyle::Chinese,
+                explicit: decorated,
+                marker: false,
+                noisy_marker: false,
+            });
+        }
+        if let Some(rest) = rest.strip_prefix('页').or_else(|| rest.strip_prefix('頁')) {
+            let (total, _tail_explicit) = parse_cjk_page_tail(rest)?;
+            return validate_page_number(PageNumber {
+                current,
+                total,
+                style: PageNumberStyle::Chinese,
+                explicit: true,
+                marker: true,
+                noisy_marker: false,
+            });
+        }
+        return None;
+    }
+    let (body, noisy_marker) = if let Some(rest) = core.strip_prefix('第') {
+        (rest, false)
+    } else {
+        let first = core.chars().next()?;
+        if !is_cjk_glyph(first) {
+            return None;
+        }
+        let rest = &core[first.len_utf8()..];
+        if !rest.contains('页') || !rest.contains('共') {
+            return None;
+        }
+        (rest, true)
+    };
+    let body = body.trim_start_matches(|c: char| matches!(c, '.' | '·' | '-' | '[' | ']'));
+    let (current, rest, style) = if let Some((current, rest)) = take_arabic(body, true) {
+        (current, rest, PageNumberStyle::Arabic)
+    } else {
+        let (current, rest) = take_chinese_number(body)?;
+        (current, rest, PageNumberStyle::Chinese)
+    };
+    let rest = rest.strip_prefix('页').or_else(|| rest.strip_prefix('頁'))?;
+    let (total, _tail_explicit) = parse_cjk_page_tail(rest)?;
+    if noisy_marker && total.is_none() {
+        return None;
+    }
+    validate_page_number(PageNumber {
+        current,
+        total,
+        style,
+        explicit: true,
+        marker: true,
+        noisy_marker,
+    })
+}
+
+fn parse_cjk_page_tail(tail: &str) -> Option<(Option<u32>, bool)> {
+    let tail = tail.trim_start_matches(|c: char| matches!(c, ',' | '，' | '、' | '/' | '(' | '（'));
+    if tail.is_empty() {
+        return Some((None, false));
+    }
+    let tail = tail.trim_start_matches(|c: char| matches!(c, '共' | '.' | '·' | '-'));
+    if tail.is_empty() {
+        return None;
+    }
+    let (total, rest) = take_arabic(tail, true).or_else(|| take_chinese_number(tail))?;
+    let rest = rest.strip_prefix('页').or_else(|| rest.strip_prefix('頁'))?;
+    let rest = rest.trim_start_matches(|c: char| matches!(c, ')' | '）' | ']' | '】'));
+    if rest.is_empty() { Some((Some(total), true)) } else { None }
+}
+
+/// Total and explicit marker for ASCII forms: `12 of 30`, `12/30`, `12 (30)`.
+fn parse_ascii_page_tail(tail: &str) -> Option<(Option<u32>, bool)> {
+    if tail.is_empty() {
+        return Some((None, false));
+    }
+    let tail = tail.strip_prefix("of").or_else(|| tail.strip_prefix('/'))?;
+    let tail = tail.trim_start_matches(|c: char| matches!(c, '共' | '(' | '（' | '['));
+    let (total, rest) = take_arabic(tail, false)?;
+    let rest = rest.trim_start_matches(|c: char| matches!(c, ')' | '）' | ']' | '】'));
+    if rest.is_empty() { Some((Some(total), true)) } else { None }
+}
+
+/// Takes up to four arabic digits. In CJK page markers OCR often scatters
+/// separators into the number (`第.9页`, `共·40页`), so those calls allow
+/// separators; body-number parsing does not.
+fn take_arabic(text: &str, allow_separators: bool) -> Option<(u32, &str)> {
+    let mut digits = String::new();
+    let mut end = 0usize;
+    for (offset, ch) in text.char_indices() {
+        if ch.is_ascii_digit() {
+            digits.push(ch);
+            end = offset + ch.len_utf8();
+        } else if allow_separators
+            && !digits.is_empty()
+            && matches!(ch, '.' | '·' | '-' | '[' | ']')
+        {
+            end = offset + ch.len_utf8();
+        } else {
+            break;
+        }
+    }
+    if digits.is_empty() || digits.len() > 4 {
+        return None;
+    }
+    Some((digits.parse().ok()?, &text[end..]))
+}
+
+/// Takes a lowercase Chinese numeral token (`一` … `九十九`, `一百零五`).
+///
+/// Uppercase/financial forms (`壹拾贰`) and the year glyph `〇` are
+/// deliberately unsupported; a line like `二〇二四年` therefore falls through
+/// to body text instead of being treated as a page number.
+fn take_chinese_number(text: &str) -> Option<(u32, &str)> {
+    let end = text
+        .char_indices()
+        .take_while(|(_, c)| {
+            matches!(
+                c,
+                '零' | '一' | '二' | '三' | '四' | '五' | '六' | '七' | '八' | '九' | '十' | '百'
+            )
+        })
+        .map(|(offset, c)| offset + c.len_utf8())
+        .last()?;
+    let token = &text[..end];
+    Some((chinese_value(token)?, &text[end..]))
+}
+
+fn chinese_value(token: &str) -> Option<u32> {
+    if token.is_empty()
+        || !token.chars().all(|c| {
+            matches!(
+                c,
+                '零' | '一' | '二' | '三' | '四' | '五' | '六' | '七' | '八' | '九' | '十' | '百'
+            )
+        })
+    {
+        return None;
+    }
+    if let Some(pos) = token.find('百') {
+        let before = &token[..pos];
+        let after = &token[pos + '百'.len_utf8()..];
+        let hundreds = if before.is_empty() { 1 } else { chinese_digit(before)? };
+        if hundreds == 0 {
+            return None;
+        }
+        let rest = if after.is_empty() {
+            0
+        } else if let Some(after) = after.strip_prefix('零') {
+            if after.is_empty() { 0 } else { chinese_digit(after)? }
+        } else {
+            chinese_below_hundred(after)?
+        };
+        return Some(hundreds * 100 + rest);
+    }
+    chinese_below_hundred(token)
+}
+
+fn chinese_below_hundred(token: &str) -> Option<u32> {
+    if token.is_empty() {
+        return None;
+    }
+    if let Some(pos) = token.find('十') {
+        let before = &token[..pos];
+        let after = &token[pos + '十'.len_utf8()..];
+        let tens = if before.is_empty() { 1 } else { chinese_digit(before)? };
+        let ones = if after.is_empty() { 0 } else { chinese_digit(after)? };
+        if tens == 0 {
+            return None;
+        }
+        return Some(tens * 10 + ones);
+    }
+    chinese_digit(token)
+}
+
+fn chinese_digit(token: &str) -> Option<u32> {
+    Some(match token {
+        "零" => 0,
+        "一" => 1,
+        "二" => 2,
+        "三" => 3,
+        "四" => 4,
+        "五" => 5,
+        "六" => 6,
+        "七" => 7,
+        "八" => 8,
+        "九" => 9,
+        _ => return None,
+    })
+}
+
+fn take_roman(text: &str) -> Option<(u32, &str)> {
+    let end = text
+        .char_indices()
+        .take_while(|(_, c)| matches!(c, 'i' | 'v' | 'x' | 'l' | 'c' | 'd' | 'm'))
+        .map(|(offset, c)| offset + c.len_utf8())
+        .last()?;
+    let token = &text[..end];
+    if !is_roman_numeral(token) {
+        return None;
+    }
+    Some((roman_value(token)?, &text[end..]))
+}
+
+fn is_cjk_glyph(c: char) -> bool {
+    matches!(
+        c,
+        '\u{3400}'..='\u{4DBF}' | '\u{4E00}'..='\u{9FFF}' | '\u{F900}'..='\u{FAFF}'
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::reconstruct;
     use crate::layout::testutil::{body_lines, page, run};
+    use crate::layout::{LayoutOptions, reconstruct, reconstruct_with};
 
     #[test]
     fn fused_document_id_is_removed_from_prose_only() {
@@ -708,6 +1203,206 @@ mod tests {
         assert!(!is_page_number(&mask("Rule 12 continued")));
         assert!(!is_page_number(&mask("mild"))); // roman-lookalike chars, not a numeral
         assert!(!is_page_number(&mask(""))); // the roman branch must not match empty
+    }
+
+    #[test]
+    fn page_number_parser_covers_printed_variants() {
+        for (text, current, total, style) in [
+            ("12", 12, None, PageNumberStyle::Arabic),
+            ("- 12 -", 12, None, PageNumberStyle::Arabic),
+            ("— 12 —", 12, None, PageNumberStyle::Arabic),
+            ("一12一", 12, None, PageNumberStyle::Arabic),
+            ("12 / 30", 12, Some(30), PageNumberStyle::Arabic),
+            ("Page 12", 12, None, PageNumberStyle::Arabic),
+            ("Page 12 of 30", 12, Some(30), PageNumberStyle::Arabic),
+            ("p.12", 12, None, PageNumberStyle::Arabic),
+            ("第 12 页", 12, None, PageNumberStyle::Arabic),
+            ("第12页 共30页", 12, Some(30), PageNumberStyle::Arabic),
+            ("第12页/共30页", 12, Some(30), PageNumberStyle::Arabic),
+            ("第.9页共40页", 9, Some(40), PageNumberStyle::Arabic),
+            ("筑10页共40页", 10, Some(40), PageNumberStyle::Arabic),
+            ("(12)", 12, None, PageNumberStyle::Arabic),
+            ("（12）", 12, None, PageNumberStyle::Arabic),
+            ("...... 12", 12, None, PageNumberStyle::Arabic),
+            ("１２", 12, None, PageNumberStyle::Arabic),
+            ("iv", 4, None, PageNumberStyle::Roman),
+            ("IV", 4, None, PageNumberStyle::Roman),
+            ("Ⅳ", 4, None, PageNumberStyle::Roman),
+            ("Page xiv", 14, None, PageNumberStyle::Roman),
+            ("十二", 12, None, PageNumberStyle::Chinese),
+            ("第十二页", 12, None, PageNumberStyle::Chinese),
+            ("第十二頁", 12, None, PageNumberStyle::Chinese),
+            ("一百零五", 105, None, PageNumberStyle::Chinese),
+            ("九十九", 99, None, PageNumberStyle::Chinese),
+            ("十", 10, None, PageNumberStyle::Chinese),
+            ("(十二)", 12, None, PageNumberStyle::Chinese),
+            ("第十二页 共三十页", 12, Some(30), PageNumberStyle::Chinese),
+            ("第十二页 共 30 页", 12, Some(30), PageNumberStyle::Chinese),
+            ("第12页 共三十页", 12, Some(30), PageNumberStyle::Arabic),
+        ] {
+            let label = parse_page_number(text).unwrap_or_else(|| panic!("rejected {text:?}"));
+            assert_eq!(label.current, current, "{text:?}");
+            assert_eq!(label.total, total, "{text:?}");
+            assert_eq!(label.style, style, "{text:?}");
+        }
+        assert!(parse_page_number("筑10页共40页").unwrap().noisy_marker);
+        assert!(!parse_page_number("(12)").unwrap().marker);
+        assert!(parse_page_number("第12页").unwrap().marker);
+    }
+
+    #[test]
+    fn page_number_parser_rejects_body_numbers() {
+        for text in [
+            "2024年",
+            "1,000.00",
+            "¥1,000.00",
+            "第三条",
+            "3.2",
+            "12.5",
+            "第1页第22行这是一份扫描件正文内容",
+            "共40页",
+            "No. 12",
+            "121212",
+            "2020 05",
+            "11储水式高压水枪",
+            "Rule 12 continued",
+            "mild",
+            "0",
+            "二〇二四年",
+            "二〇二四",
+            "壹拾贰",
+            "第十二页正文",
+            "共三十页",
+        ] {
+            assert!(parse_page_number(text).is_none(), "accepted body text {text:?}");
+        }
+    }
+
+    #[test]
+    fn position_and_format_strip_folios() {
+        let mut pages_vec = Vec::new();
+        for p in 0..3 {
+            let mut runs = body_lines(
+                &["正文第一行，含金额 1,000.00 与年份 2024。", "正文第二行。"],
+                72.0,
+                720.0,
+                12.0,
+                p,
+            );
+            runs.push(run(&format!("- {} -", p + 1), 280.0, 70.0, 10.0, p));
+            pages_vec.push(page(runs));
+        }
+        let stripped = reconstruct_with(
+            &pages_vec,
+            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+        );
+        for p in 1..=3 {
+            assert!(!stripped.text().contains(&format!("- {p} -")), "folio kept");
+        }
+        assert!(stripped.text().contains("1,000.00"));
+        assert!(stripped.text().contains("2024"));
+    }
+
+    #[test]
+    fn bare_digits_in_band_need_no_sequence() {
+        // Single-page bare digit: no cross-page evidence, still a folio.
+        let runs = vec![run("正文内容。", 72.0, 720.0, 10.0, 0), run("12", 300.0, 70.0, 10.0, 0)];
+        let one = reconstruct_with(
+            &[page(runs)],
+            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+        );
+        assert!(!one.text().contains("12"));
+
+        // Broken sequence 7,2,9 is still a footer, not body text.
+        let mut pages_vec = Vec::new();
+        for (p, footer) in ["7", "2", "9"].iter().enumerate() {
+            let mut runs = body_lines(&["正文内容。"], 72.0, 720.0, 12.0, p);
+            runs.push(run(footer, 300.0, 70.0, 10.0, p));
+            pages_vec.push(page(runs));
+        }
+        let broken = reconstruct_with(
+            &pages_vec,
+            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+        );
+        for value in ["7", "2", "9"] {
+            assert!(!broken.text().contains(value), "band bare digit kept: {value}");
+        }
+    }
+
+    #[test]
+    fn body_bare_digits_are_kept_by_position() {
+        let runs = vec![
+            run("正文内容。", 72.0, 720.0, 10.0, 0),
+            run("2024", 300.0, 400.0, 10.0, 0),
+            run("12", 300.0, 300.0, 10.0, 0),
+        ];
+        let kept = reconstruct_with(
+            &[page(runs)],
+            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+        );
+        assert!(kept.text().contains("2024"));
+        assert!(kept.text().contains("12"));
+    }
+
+    #[test]
+    fn chinese_page_numbers_strip_but_body_chinese_year_stays() {
+        let runs =
+            vec![run("正文内容。", 72.0, 720.0, 10.0, 0), run("第十二页", 280.0, 70.0, 10.0, 0)];
+        let label = reconstruct_with(
+            &[page(runs)],
+            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+        );
+        assert!(!label.text().contains("第十二页"));
+
+        let runs = vec![run("正文内容。", 72.0, 720.0, 10.0, 0), run("十二", 300.0, 70.0, 10.0, 0)];
+        let bare = reconstruct_with(
+            &[page(runs)],
+            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+        );
+        assert!(!bare.text().contains("十二"));
+
+        let runs =
+            vec![run("正文内容。", 72.0, 720.0, 10.0, 0), run("二〇二四年", 200.0, 400.0, 10.0, 0)];
+        let year = reconstruct_with(
+            &[page(runs)],
+            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+        );
+        assert!(year.text().contains("二〇二四年"));
+    }
+
+    #[test]
+    fn single_page_cjk_total_strips_and_body_year_stays() {
+        let runs =
+            vec![run("正文内容。", 72.0, 720.0, 10.0, 0), run("第1页 共1页", 250.0, 70.0, 10.0, 0)];
+        let stripped = reconstruct_with(
+            &[page(runs)],
+            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+        );
+        assert!(!stripped.text().contains("第1页"));
+
+        let runs =
+            vec![run("正文内容。", 72.0, 720.0, 10.0, 0), run("2024", 280.0, 400.0, 10.0, 0)];
+        let kept = reconstruct_with(
+            &[page(runs)],
+            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+        );
+        assert!(kept.text().contains("2024"));
+    }
+
+    #[test]
+    fn page_number_switch_keeps_folio_in_bottom_band() {
+        let mut pages_vec = Vec::new();
+        for p in 0..3 {
+            let mut runs = body_lines(&["正文内容。"], 72.0, 720.0, 12.0, p);
+            runs.push(run(&format!("{}", p + 1), 300.0, 70.0, 10.0, p));
+            pages_vec.push(page(runs));
+        }
+        let kept = reconstruct_with(
+            &pages_vec,
+            &LayoutOptions { strip_furniture: true, merge_cross_page: true, strip_page_numbers: false },
+        );
+        assert!(kept.text().contains('1'));
+        assert!(kept.text().contains('3'));
     }
 
     #[test]

@@ -55,7 +55,7 @@ struct Args {
 
     /// Keep repeated running heads/footers and diagonal watermarks instead of
     /// stripping them. Applies to PDF, OFD and image inputs alike; page
-    /// numbers in the page margins are always removed.
+    /// numbers are still removed unless `--no-strip-page-numbers` is given.
     #[arg(long)]
     keep_furniture: bool,
 
@@ -64,6 +64,17 @@ struct Args {
     /// default; `ANYDOC_MERGE_CROSS_PAGE=off` is equivalent.
     #[arg(long)]
     no_merge_cross_page: bool,
+
+    /// Strip standalone page-number lines (default). Position, format and a
+    /// cross-page sequence must all agree, so body years/amounts/clause
+    /// numbers are kept.
+    #[arg(long = "strip-page-numbers", overrides_with = "no_strip_page_numbers")]
+    strip_page_numbers: bool,
+
+    /// Keep standalone page-number lines. Other running heads/footers are
+    /// still stripped unless `--keep-furniture` is also given.
+    #[arg(long = "no-strip-page-numbers", overrides_with = "strip_page_numbers")]
+    no_strip_page_numbers: bool,
 
     /// Never run OCR; PDFs with image-only pages and image inputs then fail
     /// with exit code 3.
@@ -171,6 +182,13 @@ fn main() -> ExitCode {
     }
 
     let input = PathBuf::from(input);
+    let strip_page_numbers = if args.no_strip_page_numbers {
+        false
+    } else if args.strip_page_numbers {
+        true
+    } else {
+        ocr::OcrOptions::from_env().strip_page_numbers
+    };
     let request = serve::ServeRequest {
         input: input.clone(),
         output: args.output.clone().unwrap_or_else(|| PathBuf::from(".")),
@@ -181,6 +199,7 @@ fn main() -> ExitCode {
         mnn_parallel: args.mnn_engines.or_else(|| ocr::OcrOptions::from_env().mnn_parallel),
         keep_furniture: args.keep_furniture,
         no_merge_cross_page: args.no_merge_cross_page,
+        keep_page_numbers: !strip_page_numbers,
         text_only: args.text_only,
         timing: args.timing,
         models_dir: args.models_dir.clone(),

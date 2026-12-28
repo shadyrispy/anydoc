@@ -248,9 +248,12 @@ fn to_markdown_bytes_with_engine(
     let mut markdown_by_page: std::collections::BTreeMap<u32, String> =
         std::collections::BTreeMap::new();
     for run in consecutive_runs(&flow) {
-        for (number, markdown) in
-            assemble::assemble_with_merge(run, options.strip_furniture, options.merge_cross_page)
-        {
+        for (number, markdown) in assemble::assemble_with_options(
+            run,
+            options.strip_furniture,
+            options.merge_cross_page,
+            options.strip_page_numbers,
+        ) {
             markdown_by_page.insert(number, markdown);
         }
     }

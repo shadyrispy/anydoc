@@ -814,6 +814,12 @@ pub struct OcrOptions {
     /// `true`; `--no-merge-cross-page` / `ANYDOC_MERGE_CROSS_PAGE=off` keeps
     /// every page break as a paragraph boundary.
     pub merge_cross_page: bool,
+
+    /// Remove standalone page-number lines (arabic, roman, `Page 12`,
+    /// `第12页 共30页`, dash/parenthesis/leader variants) when position,
+    /// format and cross-page sequence all agree. Defaults to `true`;
+    /// `--no-strip-page-numbers` or `ANYDOC_STRIP_PAGE_NUMBERS=0` keeps them.
+    pub strip_page_numbers: bool,
     /// Record and log per-page stage timings (`--timing`). Purely
     /// observational; it does not change recognition or layout.
     pub timing: bool,
@@ -831,6 +837,7 @@ impl Default for OcrOptions {
             dpi: 150.0,
             strip_furniture: true,
             merge_cross_page: true,
+            strip_page_numbers: true,
             timing: false,
         }
     }
@@ -885,6 +892,10 @@ impl OcrOptions {
         }
         if std::env::var_os("ANYDOC_NO_MERGE_CROSS_PAGE").is_some() {
             options.merge_cross_page = false;
+        }
+        if let Ok(value) = std::env::var("ANYDOC_STRIP_PAGE_NUMBERS") {
+            options.strip_page_numbers =
+                !matches!(value.trim().to_ascii_lowercase().as_str(), "off" | "0" | "false" | "no");
         }
         if let Ok(value) = std::env::var("ANYDOC_TIMING") {
             options.timing =

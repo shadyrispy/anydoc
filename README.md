@@ -37,6 +37,11 @@ Built by [Firecrawl](https://firecrawl.dev) to turn any office document into LLM
 > [docs/cross-page-pipeline.md](docs/cross-page-pipeline.md). On a four-core device the
 > validated split is `--threads 1 --mnn-engines 3` (one detection thread, three recognition
 > engines). Output is byte-identical with the pipeline on or off.
+>
+> Standalone printed page numbers (arabic, roman, lowercase Chinese) are stripped by default
+> using position + format; cross-page sequence is only auxiliary. `--no-strip-page-numbers`
+> (or `ANYDOC_STRIP_PAGE_NUMBERS=0`) keeps them. See
+> [docs/page-numbers.md](docs/page-numbers.md).
 
 **[Try it in your browser](https://firecrawl.github.io/anydoc/)**: the demo page runs the library as WebAssembly, so files are converted locally and never leave your machine.
 

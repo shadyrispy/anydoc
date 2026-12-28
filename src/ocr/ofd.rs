@@ -101,10 +101,11 @@ pub fn to_markdown_with(
     // One pass over the whole document: text and scanned pages share the
     // furniture, cross-page and column logic. `--keep-furniture` must reach
     // this frontend too, not just images and PDFs.
-    Ok(assemble::join_pages(assemble::assemble_with_merge(
+    Ok(assemble::join_pages(assemble::assemble_with_options(
         &page_lines,
         options.strip_furniture,
         options.merge_cross_page,
+        options.strip_page_numbers,
     )))
 }
 
