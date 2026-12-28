@@ -64,8 +64,19 @@ pub fn assemble_page(
     height: f32,
     strip_furniture: bool,
 ) -> String {
+    assemble_page_with(lines, width, height, strip_furniture, true)
+}
+
+/// Like [`assemble_page`], with cross-page paragraph merging switchable.
+pub fn assemble_page_with(
+    lines: Vec<OcrLine>,
+    width: f32,
+    height: f32,
+    strip_furniture: bool,
+    merge_cross_page: bool,
+) -> String {
     let pages = [PageLines { number: 1, width, height, lines }];
-    join_pages(assemble_with(&pages, strip_furniture))
+    join_pages(assemble_with_merge(&pages, strip_furniture, merge_cross_page))
 }
 
 /// Like [`assemble`], with page-furniture stripping switchable. When
@@ -73,6 +84,15 @@ pub fn assemble_page(
 /// exposes this as `--keep-furniture` for consumers that prefer duplicates
 /// over any risk of dropped body lines.
 pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, String)> {
+    assemble_with_merge(pages, strip_furniture, true)
+}
+
+/// Like [`assemble_with`], with cross-page paragraph merging switchable.
+pub fn assemble_with_merge(
+    pages: &[PageLines],
+    strip_furniture: bool,
+    merge_cross_page: bool,
+) -> Vec<(u32, String)> {
     if pages.is_empty() {
         return Vec::new();
     }
@@ -190,7 +210,10 @@ pub fn assemble_with(pages: &[PageLines], strip_furniture: bool) -> Vec<(u32, St
         })
         .collect();
 
-    let layout = layout::reconstruct_with(&runs, &layout::LayoutOptions { strip_furniture });
+    let layout = layout::reconstruct_with(
+        &runs,
+        &layout::LayoutOptions { strip_furniture, merge_cross_page },
+    );
     if !layout.furniture.is_empty() {
         log::info!(
             "furniture: stripped {} line(s) across {} page(s)",

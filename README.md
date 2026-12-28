@@ -16,6 +16,10 @@ Built by [Firecrawl](https://firecrawl.dev) to turn any office document into LLM
 > breaks, bordered tables kept) and `anydoc --serve` (NDJSON worker for a persistent model).
 > **qppocr is the default OCR engine**; `--engine mnn` opts into ocr-rs+MNN and
 > `--engine auto` prefers MNN only when its bridge and models are installed.
+> Cross-page paragraph merging is on by default and conservative about headings, lists, tables,
+> captions and furniture; disable it with `--no-merge-cross-page` or
+> `ANYDOC_MERGE_CROSS_PAGE=off` (rules in
+> [docs/cross-page-pipeline.md](docs/cross-page-pipeline.md)).
 > Local OCR turns on when models are found (`ANYDOC_MODELS` / `OAR_HOME`, tiers
 > `tiny`/`small`/`medium`; `tiny` is the default, `--ocr-tier small` selects the larger
 > pair, `--ocr-tier medium` the largest when its models are present);

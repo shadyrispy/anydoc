@@ -810,6 +810,10 @@ pub struct OcrOptions {
     /// (`--keep-furniture`) favors duplicates over any chance of dropping body
     /// text.
     pub strip_furniture: bool,
+    /// Merge a paragraph interrupted by a page or column break. Defaults to
+    /// `true`; `--no-merge-cross-page` / `ANYDOC_MERGE_CROSS_PAGE=off` keeps
+    /// every page break as a paragraph boundary.
+    pub merge_cross_page: bool,
     /// Record and log per-page stage timings (`--timing`). Purely
     /// observational; it does not change recognition or layout.
     pub timing: bool,
@@ -826,6 +830,7 @@ impl Default for OcrOptions {
             min_confidence: 0.0,
             dpi: 150.0,
             strip_furniture: true,
+            merge_cross_page: true,
             timing: false,
         }
     }
@@ -833,7 +838,9 @@ impl Default for OcrOptions {
 
 impl OcrOptions {
     /// Reads `ANYDOC_OCR_TIER`, `ANYDOC_ENGINE`, `ANYDOC_MODELS`,
-    /// `ANYDOC_THREADS`, `ANYDOC_DPI`, `ANYDOC_TIMING`.
+    /// `ANYDOC_THREADS`, `ANYDOC_DPI`, `ANYDOC_FURNITURE`,
+    /// `ANYDOC_MERGE_CROSS_PAGE`, `ANYDOC_NO_MERGE_CROSS_PAGE`,
+    /// `ANYDOC_TIMING`.
     pub fn from_env() -> Self {
         let mut options = Self::default();
         if let Ok(tier) = std::env::var("ANYDOC_OCR_TIER")
@@ -871,6 +878,13 @@ impl OcrOptions {
                 value.trim().to_ascii_lowercase().as_str(),
                 "off" | "0" | "false" | "keep"
             );
+        }
+        if let Ok(value) = std::env::var("ANYDOC_MERGE_CROSS_PAGE") {
+            options.merge_cross_page =
+                !matches!(value.trim().to_ascii_lowercase().as_str(), "off" | "0" | "false" | "no");
+        }
+        if std::env::var_os("ANYDOC_NO_MERGE_CROSS_PAGE").is_some() {
+            options.merge_cross_page = false;
         }
         if let Ok(value) = std::env::var("ANYDOC_TIMING") {
             options.timing =

@@ -59,6 +59,12 @@ struct Args {
     #[arg(long)]
     keep_furniture: bool,
 
+    /// Keep every page/column break as a paragraph boundary instead of
+    /// merging a paragraph that continues on the next page. Merging is on by
+    /// default; `ANYDOC_MERGE_CROSS_PAGE=off` is equivalent.
+    #[arg(long)]
+    no_merge_cross_page: bool,
+
     /// Never run OCR; PDFs with image-only pages and image inputs then fail
     /// with exit code 3.
     #[arg(long)]
@@ -174,6 +180,7 @@ fn main() -> ExitCode {
         threads: args.threads.unwrap_or_else(|| ocr::OcrOptions::from_env().threads),
         mnn_parallel: args.mnn_engines.or_else(|| ocr::OcrOptions::from_env().mnn_parallel),
         keep_furniture: args.keep_furniture,
+        no_merge_cross_page: args.no_merge_cross_page,
         text_only: args.text_only,
         timing: args.timing,
         models_dir: args.models_dir.clone(),

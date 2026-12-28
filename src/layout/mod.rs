@@ -48,6 +48,8 @@ mod flow;
 pub(crate) mod furniture;
 mod rows;
 
+pub(crate) use flow::indent_tol;
+
 /// A logical line in reading order, with the layout facts Layer 3 needs.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Line {
@@ -123,11 +125,15 @@ pub struct LayoutOptions {
     /// flow, recording it on [`Layout::furniture`]. Defaults to `true`; when
     /// `false`, furniture lines stay inline in reading position.
     pub strip_furniture: bool,
+    /// Merge a paragraph interrupted by a page or column break. Defaults to
+    /// `true`; `false` keeps each page/column break as a paragraph boundary
+    /// (`--no-merge-cross-page`).
+    pub merge_cross_page: bool,
 }
 
 impl Default for LayoutOptions {
     fn default() -> Self {
-        Self { strip_furniture: true }
+        Self { strip_furniture: true, merge_cross_page: true }
     }
 }
 
@@ -152,7 +158,8 @@ pub fn reconstruct_with(pages: &[PageRuns], options: &LayoutOptions) -> Layout {
 
     // Indent quantization, then paragraph flow (blocks, hyphens, page merge).
     flow::quantize_indents(&mut lines);
-    let blocks = flow::into_blocks(lines);
+    let page_sizes: Vec<(f32, f32)> = pages.iter().map(|page| (page.width, page.height)).collect();
+    let blocks = flow::into_blocks_with(lines, options.merge_cross_page, &page_sizes);
 
     Layout { blocks, furniture: stripped }
 }
@@ -282,7 +289,10 @@ mod tests {
         assert_eq!(stripped.furniture.len(), 4);
         assert!(!stripped.text().contains("RUNNING HEAD"));
 
-        let kept = reconstruct_with(&pages_vec, &LayoutOptions { strip_furniture: false });
+        let kept = reconstruct_with(
+            &pages_vec,
+            &LayoutOptions { strip_furniture: false, ..LayoutOptions::default() },
+        );
         assert!(kept.furniture.is_empty());
         assert!(kept.text().contains("RUNNING HEAD"));
     }

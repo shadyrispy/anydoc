@@ -1,6 +1,6 @@
 # anydoc `--serve` 协议 v2
 
-- 状态：随 anydoc 0.2.8 提供；字段随 0.2.9（`ocr_engine`）与 0.2.13（`timings`）、0.2.14（路径请求 `dpi`）增补；0.2.17 起 `ocr_engine` 默认 `qppocr`（字段不变）
+- 状态：随 anydoc 0.2.8 提供；字段随 0.2.9（`ocr_engine`）与 0.2.13（`timings`）、0.2.14（路径请求 `dpi`）、item 291（`no_merge_cross_page`）增补；0.2.17 起 `ocr_engine` 默认 `qppocr`（字段不变）
 - 适用范围：`anydoc --serve` 的 stdin/stdout NDJSON 契约
 - 兼容性：v1 的路径请求字段与响应含义不变；v2 只新增 `hello` 与 `ocr_page`
 
@@ -131,6 +131,7 @@ v2 在同一个流里新增两种请求：
 | `want` | 否 | `text`（默认，逐行纯文本）或 `md`（`text_layout` 渲染） |
 | `output` | 否 | 文件路径；给出时响应带 `out`，不返回 `text` |
 | `min_confidence` | 否 | `0.0..=1.0`，默认 `0.0` |
+| `no_merge_cross_page` | 否 | `true` 时每个分页/分栏边界都保留为段落边界；默认 `false`（跨页段落合并开启） |
 | `timings` | 否 | `true` 时响应带 `timings_ms` 阶段耗时；默认 `false` |
 
 成功响应：
