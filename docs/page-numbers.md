@@ -11,29 +11,36 @@ watermarks, but page numbers are still removed unless
 `--no-strip-page-numbers` keeps page-number lines while ordinary running
 heads/footers are still stripped.
 
-## Three criteria
+## Criteria
 
-A line is removed only when all three agree:
+Deletion needs **position + format**. Cross-page sequence is only an optional
+diagnostic; it is not required (owner decision 2026-12-28).
 
 | Criterion | What qualifies | What is rejected |
 |---|---|---|
-| Position | Baseline/edge in the bottom 10 % or top 10 % of the page; an isolated line in the 10–15 % soft band also qualifies | Body text, table rows, anything near the middle of the page |
-| Format | The whole line is a number plus decorations: bare arabic, dash/parenthesis/leader variants, `12 / 30`, `Page 12`, `Page 12 of 30`, `第12页`, `第12页 共30页`, roman (`iv`, `Ⅳ`), full-width digits | Lines containing body words, units, currency, decimals (`1,000.00`, `3.2`), `2024年`, `第三条`, or `第1页第22行…` |
-| Sequence | Across pages the value advances with the page index (same offset) or by the same step; a stated total may match the document page count; roman numerals follow the same rule | Repeated years/amounts, non-monotonic values (`7, 2, 9`), values far beyond the page count, a lone bare number with no sequence evidence |
+| Position | Baseline in the bottom 12 % or top 7 % of the page (the older 4–6 % edge rule is a subset) | Body text, table rows, anything in the middle text block |
+| Format | The whole line is a number plus decorations: bare arabic/Chinese digits, dash/parenthesis/leader variants, `12 / 30`, `Page 12`, `Page 12 of 30`, `第12页`, `第十二页`, `第十二页 共三十页`, `一百零五`, roman (`iv`, `Ⅳ`), full-width digits | Lines containing body words, units, currency, decimals (`1,000.00`, `3.2`), `2024年`, `二〇二四年`, `第三条`, or `第1页第22行…` |
 
-When any criterion is missing the line stays. The older unconditional
-4–6 % edge rule still treats an obvious folio there as furniture; the
-sequence check applies to the wider bands and to repeated page-number-shaped
-lines.
+A line in the band that is only a page-number-shaped label is removed even as
+a single page (`12`, `十二`) or with a broken order (`7, 2, 9`). Body numbers
+are protected by position: they sit outside the header/footer bands.
+
+## Chinese numerals
+
+Lowercase Chinese numerals are parsed for `一`–`九十九`, `百`, and `零`
+(`十二`, `二十三`, `一百零五`), with optional `第`/`页`/`頁`/`共` and
+decorations. `第十二页 共三十页` is accepted. Uppercase/financial forms
+(`壹拾贰`) and year glyphs (`〇`, as in `二〇二四年`) are not page-number
+labels and remain body text.
 
 ## Limits
 
-- Chinese numerals (`第十二页`) are not parsed; use arabic or roman folios.
+- Uppercase/financial Chinese numerals (`壹拾贰`) and `〇`/`廿` forms are not
+  parsed; only lowercase `一`–`九十九`, `百`, `零` are supported.
 - A page number merged into a table row or body line (same recognized line)
   is not split out, because that would damage the row.
-- A bare number at the very bottom edge of a single-page document is
-  indistinguishable from a page number; the legacy edge rule removes it.
-  Isolated body numbers inside the text block are outside the position bands
-  and are kept.
-- Page numbers at 15–20 % from the edge with no isolation from the body are
-  treated as body text.
+- **Accepted risk:** a bare year or amount in the header/footer band
+  (`2024`, `十二`) is indistinguishable from a folio and is removed. Body
+  numbers inside the text block are kept.
+- Page numbers deeper than 12 % from the edge (with no edge/soft-band
+  qualification) are treated as body text.
