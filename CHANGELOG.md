@@ -2,6 +2,20 @@
 
 本仓库自上游 v0.2.5 fork 后自行递增版本；格式参照 Keep a Changelog。
 
+## Unreleased
+
+### Changed
+
+- 默认 OCR 引擎由 `auto`（有 MNN bridge 与模型时走 ocr-rs+MNN）改为
+  `qppocr`，默认档位保持 `tiny`；显式 `--engine mnn|auto|qppocr` 与
+  `--ocr-tier` 仍可覆盖。`--engine auto` 保留原语义：MNN 可用时优先 MNN，
+  否则回退 qppocr。
+- 默认引擎不再依赖 MNN bridge / `.mnn` 模型。仅 MNN 支持的跨页流水线因此
+  只在显式选择 `mnn` 或 `auto` 时生效；默认 qppocr 逐页处理。
+- `--serve` 的 `hello.ocr_engine` 默认值随之为 `qppocr`，协议字段不变。
+- 未显式指定引擎的调用方（包括见字内嵌）将改用 qppocr tiny；需要 0.2.16
+  的 MNN 默认行为时，请显式传 `--engine mnn` 或 `--engine auto`。
+
 ## 0.2.16 — 2026-12-25
 
 本版在 0.2.15 基础上修复低分辨率截图 OCR 内容丢失。二值化豁免改为 OR

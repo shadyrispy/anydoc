@@ -63,7 +63,8 @@ done
 for f in $TINY_FILES $SMALL_FILES; do
   [ -f "$MODELS/$f" ] && install -m 0644 "$MODELS/$f" "$ROOT/usr/share/anydoc/oar-home/$f"
 done
-# MNN tier 的 .mnn 模型与 ONNX 同目录；有就一并装，避免默认引擎回退到 qppocr。
+# MNN tier 的 .mnn 模型与 ONNX 同目录；有就一并装，供 `--engine mnn` /
+# `--engine auto` 使用（缺省 qppocr 不需要它们）。
 for f in "$MODELS"/*.mnn; do
   [ -f "$f" ] && install -m 0644 "$f" "$ROOT/usr/share/anydoc/oar-home/$(basename "$f")"
 done

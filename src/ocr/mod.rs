@@ -744,18 +744,19 @@ impl From<ModelError> for OcrError {
 
 /// Which local OCR backend to use.
 ///
-/// `Auto` prefers MNN when this build supports it and both the bridge library
-/// and the tier's `.mnn` models are present, otherwise it falls back to the
-/// pure-Rust qppocr engine. `Mnn` and `Qppocr` force a backend; forcing MNN on
-/// a build without the `mnn` feature is an error rather than a silent fallback.
+/// `Qppocr` is the default: pure Rust, with no MNN bridge or `.mnn` models to
+/// install. `Auto` explicitly prefers MNN when this build supports it and both
+/// the bridge library and the tier's `.mnn` models are present, otherwise it
+/// falls back to qppocr. `Mnn` and `Qppocr` force a backend; forcing MNN on a
+/// build without the `mnn` feature is an error rather than a silent fallback.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum EngineChoice {
-    /// MNN when available, qppocr otherwise.
-    #[default]
+    /// MNN when available, qppocr otherwise; opt in explicitly.
     Auto,
     /// Force the MNN engine (ocr-rs in `libanydoc_mnn.so`).
     Mnn,
     /// Force the pure-Rust qppocr engine.
+    #[default]
     Qppocr,
 }
 
@@ -818,7 +819,7 @@ impl Default for OcrOptions {
     fn default() -> Self {
         Self {
             tier: Tier::Tiny,
-            engine: EngineChoice::Auto,
+            engine: EngineChoice::Qppocr,
             threads: 0,
             mnn_parallel: None,
             models_dir: None,
@@ -1079,13 +1080,13 @@ mod tests {
     }
 
     #[test]
-    fn engine_choice_round_trips_and_defaults_to_auto() {
+    fn engine_choice_round_trips_and_defaults_to_qppocr() {
         for choice in [EngineChoice::Auto, EngineChoice::Mnn, EngineChoice::Qppocr] {
             assert_eq!(EngineChoice::parse(choice.as_str()), Some(choice));
             assert_eq!(choice.to_string(), choice.as_str());
         }
-        assert_eq!(EngineChoice::default(), EngineChoice::Auto);
-        assert_eq!(OcrOptions::default().engine, EngineChoice::Auto);
+        assert_eq!(EngineChoice::default(), EngineChoice::Qppocr);
+        assert_eq!(OcrOptions::default().engine, EngineChoice::Qppocr);
     }
 
     #[test]
