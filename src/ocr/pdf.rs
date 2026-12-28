@@ -17,6 +17,21 @@ use crate::ocr::pdf_image::{DirectDocument, DirectPlan};
 use crate::ocr::timing::millis;
 use crate::ocr::{LocalOcr, OcrError, OcrOptions, PagePipelineConfig, assemble};
 
+/// First-line indent of the body text on a page, measured before assembly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PageStart {
+    Flush,
+    Indented,
+    Unknown,
+}
+
+#[derive(Clone, Copy, Debug)]
+struct PageGeometry {
+    start: PageStart,
+    top_left: bool,
+    tail_bottom: bool,
+}
+
 /// Converts a PDF file to Markdown.
 pub fn to_markdown(path: &Path, options: &OcrOptions) -> Result<String, OcrError> {
     let bytes = std::fs::read(path).map_err(|error| OcrError::Image(error.to_string()))?;
@@ -228,6 +243,7 @@ fn to_markdown_bytes_with_engine(
             })
         })
         .collect();
+    let page_geometries = page_geometries(&flow, page_count);
 
     let mut markdown_by_page: std::collections::BTreeMap<u32, String> =
         std::collections::BTreeMap::new();
@@ -259,7 +275,12 @@ fn to_markdown_bytes_with_engine(
             );
         }
     }
-    stitch_page_breaks(&mut markdown_by_page, page_count, options.merge_cross_page);
+    stitch_page_breaks(
+        &mut markdown_by_page,
+        page_count,
+        options.merge_cross_page,
+        &page_geometries,
+    );
 
     let mut out = String::new();
     for number in 1..=page_count {
@@ -296,12 +317,19 @@ fn stitch_page_breaks(
     pages: &mut std::collections::BTreeMap<u32, String>,
     page_count: u32,
     merge_cross_page: bool,
+    page_geometries: &std::collections::BTreeMap<u32, PageGeometry>,
 ) {
     if !merge_cross_page {
         return;
     }
     let repeated = repeated_markdown_lines(pages, page_count);
     for number in 1..page_count {
+        let Some(right_geometry) = page_geometries.get(&(number + 1)) else {
+            continue;
+        };
+        if right_geometry.start != PageStart::Flush || !right_geometry.top_left {
+            continue;
+        }
         let (Some(left), Some(right)) =
             (pages.get(&number).cloned(), pages.get(&(number + 1)).cloned())
         else {
@@ -317,6 +345,10 @@ fn stitch_page_breaks(
         };
         let tail = left_lines[left_index].trim_end();
         let head = right_lines[right_index].trim_start();
+        let left_bottom = page_geometries.get(&number).is_some_and(|g| g.tail_bottom);
+        if !left_bottom && !tail_ends_open(tail) && !tail_ends_hyphen(tail) {
+            continue;
+        }
         if repeated.contains(&crate::layout::furniture::mask(tail))
             || repeated.contains(&crate::layout::furniture::mask(head))
             || !stitchable(tail, head)
@@ -331,6 +363,81 @@ fn stitch_page_breaks(
         pages.insert(number, new_left.join("\n"));
         pages.insert(number + 1, new_right.join("\n"));
     }
+}
+
+/// Measure each flow page's first body line against its modal body margin.
+/// Running heads/folios are skipped by the same repeated/folio evidence the
+/// prose path uses, so the header stripped later does not hide the body line.
+fn page_geometries(
+    pages: &[assemble::PageLines],
+    page_count: u32,
+) -> std::collections::BTreeMap<u32, PageGeometry> {
+    use std::collections::{BTreeMap, HashMap, HashSet};
+    let min_repeat = if page_count <= 3 { 2 } else { 3 };
+    let mut seen: HashMap<String, HashSet<u32>> = HashMap::new();
+    for page in pages {
+        for line in &page.lines {
+            let masked = crate::layout::furniture::mask(line.text.trim());
+            let width = masked.chars().filter(|c| !c.is_whitespace()).count();
+            if (6..=40).contains(&width) {
+                seen.entry(masked).or_default().insert(page.number);
+            }
+        }
+    }
+    let repeated: HashSet<String> = seen
+        .into_iter()
+        .filter(|(_, pages)| pages.len() >= min_repeat)
+        .map(|(key, _)| key)
+        .collect();
+
+    let mut out = BTreeMap::new();
+    for page in pages {
+        let body: Vec<&crate::ocr::OcrLine> = page
+            .lines
+            .iter()
+            .filter(|line| {
+                let masked = crate::layout::furniture::mask(line.text.trim());
+                !repeated.contains(&masked)
+                    && !looks_like_folio(&line.text)
+                    && !bare_field(&line.text)
+            })
+            .collect();
+        let (Some(first), Some(last)) = (body.first(), body.last()) else {
+            out.insert(
+                page.number,
+                PageGeometry { start: PageStart::Unknown, top_left: false, tail_bottom: false },
+            );
+            continue;
+        };
+        let total = body.len();
+        let font = (first.quad[2][1] - first.quad[0][1]).abs().max(1.0);
+        if total < 2 {
+            out.insert(
+                page.number,
+                PageGeometry { start: PageStart::Unknown, top_left: false, tail_bottom: false },
+            );
+            continue;
+        }
+        let body_left = body.iter().map(|line| line_x0(line)).fold(f32::INFINITY, f32::min);
+        let start = if line_x0(first) > body_left + crate::layout::indent_tol(font) {
+            PageStart::Indented
+        } else {
+            PageStart::Flush
+        };
+        let first_top = first.quad.iter().map(|point| point[1]).fold(f32::INFINITY, f32::min);
+        let last_bottom = last.quad.iter().map(|point| point[1]).fold(f32::NEG_INFINITY, f32::max);
+        let top_left = page.width > 0.0
+            && page.height > 0.0
+            && line_x0(first) <= 0.5 * page.width
+            && first_top <= 0.5 * page.height;
+        let tail_bottom = page.height > 0.0 && last_bottom >= 0.85 * page.height;
+        out.insert(page.number, PageGeometry { start, top_left, tail_bottom });
+    }
+    out
+}
+
+fn line_x0(line: &crate::ocr::OcrLine) -> f32 {
+    line.quad.iter().map(|point| point[0]).fold(f32::INFINITY, f32::min)
 }
 
 /// Digit-masked lines repeated on enough pages to be furniture or a repeated
@@ -377,7 +484,14 @@ fn stitchable(tail: &str, head: &str) -> bool {
     // A run of Chinese text does not continue into a Latin one: this layer
     // sees text only (no font size or indent), and a script change at a page
     // break is the reliable sign of a new block rather than a cut sentence.
-    let tail_cjk = tail.chars().rev().find(|c| !c.is_whitespace()).is_some_and(is_cjk);
+    let tail_cjk = tail
+        .chars()
+        .rev()
+        .find(|c| {
+            !c.is_whitespace()
+                && !matches!(c, '-' | '\u{2010}' | '\u{2013}' | '\u{2014}' | '\u{AD}')
+        })
+        .is_some_and(is_cjk);
     let head_cjk = head.chars().find(|c| !c.is_whitespace()).is_some_and(is_cjk);
     if tail_cjk != head_cjk {
         return false;
@@ -395,11 +509,28 @@ fn head_starts_block(head: &str) -> bool {
     let Some(first) = chars.next() else {
         return true;
     };
+    if let Some(rest) = t.strip_prefix('[') {
+        let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+        if !digits.is_empty() && rest[digits.len()..].starts_with(']') {
+            return true;
+        }
+    }
+    if let Some(rest) = t.strip_prefix('注') {
+        if rest.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+            return true;
+        }
+    }
     if first.is_ascii_digit() {
         while chars.clone().next().is_some_and(|c| c.is_ascii_digit()) {
             chars.next();
         }
         if matches!(chars.next(), Some('.' | ')' | '\u{FF0E}' | '\u{FF09}' | '\u{3001}' | ' ')) {
+            return true;
+        }
+    }
+    if first.is_ascii_alphabetic() {
+        let mut rest = chars.clone();
+        if matches!(rest.next(), Some(')' | '.' | '\u{FF0E}' | '\u{FF09}')) {
             return true;
         }
     }
@@ -513,15 +644,43 @@ fn bare_field(t: &str) -> bool {
 }
 
 fn ends_sentence(text: &str) -> bool {
-    text.trim_end().ends_with([
-        '。', '！', '？', '；', '：', '.', '!', '?', ';', ':', '”', '’', '）', ')', '】',
-    ])
+    text.trim_end().ends_with(['。', '！', '？', '.', '!', '?', '”', '’', '）', ')', '】'])
+}
+
+fn tail_ends_open(text: &str) -> bool {
+    text.trim_end().ends_with([',', '\u{FF0C}', '\u{3001}'])
+}
+
+fn tail_ends_hyphen(text: &str) -> bool {
+    text.trim_end().ends_with(['-', '\u{2010}', '\u{2013}', '\u{2014}', '\u{AD}'])
 }
 
 /// Joins two text fragments: no space between CJK, one space otherwise.
 fn join_cjk(tail: &str, head: &str) -> String {
     let previous = tail.chars().last().unwrap_or(' ');
     let next = head.chars().next().unwrap_or(' ');
+    if matches!(previous, '-' | '\u{2010}' | '\u{2013}' | '\u{2014}' | '\u{AD}')
+        && tail
+            .trim_end_matches(['-', '\u{2010}', '\u{2013}', '\u{2014}', '\u{AD}'])
+            .chars()
+            .last()
+            .is_some_and(|c| c.is_ascii_alphabetic())
+        && next.is_ascii_alphabetic()
+    {
+        let prefix = tail.trim_end_matches(['-', '\u{2010}', '\u{2013}', '\u{2014}', '\u{AD}']);
+        let word = prefix
+            .split(|c: char| !c.is_alphabetic())
+            .next_back()
+            .unwrap_or("")
+            .to_ascii_lowercase();
+        let keep =
+            ["self", "non", "cross", "well", "quasi", "anti", "semi", "ex", "half", "all", "co"]
+                .contains(&word.as_str());
+        if keep {
+            return format!("{prefix}-{head}");
+        }
+        return format!("{prefix}{head}");
+    }
     if is_cjk(previous) || is_cjk(next) || previous == '-' {
         format!("{tail}{head}")
     } else {
@@ -1498,6 +1657,20 @@ fn to_rgb(pixels: &[u8], stride: usize, width: u32, height: u32, format: PixelFo
 mod tests {
     use super::*;
 
+    fn all_flush(
+        pages: &std::collections::BTreeMap<u32, String>,
+    ) -> std::collections::BTreeMap<u32, PageGeometry> {
+        pages
+            .keys()
+            .map(|number| {
+                (
+                    *number,
+                    PageGeometry { start: PageStart::Flush, top_left: true, tail_bottom: true },
+                )
+            })
+            .collect()
+    }
+
     fn item(text: &str, x: f32, width: f32, y: f32) -> pdf_inspector::TextItem {
         pdf_inspector::TextItem {
             text: text.to_string(),
@@ -1603,7 +1776,8 @@ mod tests {
         pages.insert(2u32, "求。继续正文。".to_string());
         pages.insert(3u32, "|a|b|\n|1|2|".to_string());
         pages.insert(4u32, "表后正文。".to_string());
-        stitch_page_breaks(&mut pages, 4, true);
+        let starts = all_flush(&pages);
+        stitch_page_breaks(&mut pages, 4, true, &starts);
         assert_eq!(pages[&1], "第一段正文到此为止的特定要求。继续正文。");
         assert_eq!(pages[&2], "");
         // A table at the page edge never absorbs the next page's prose.
@@ -1618,7 +1792,8 @@ mod tests {
         let mut pages = std::collections::BTreeMap::new();
         pages.insert(1u32, "第二页中文内容第5行用于测试无法解码的字体".to_string());
         pages.insert(2u32, "Page three readable body line 1 of the document.".to_string());
-        stitch_page_breaks(&mut pages, 2, true);
+        let starts = all_flush(&pages);
+        stitch_page_breaks(&mut pages, 2, true, &starts);
         assert_eq!(pages[&1], "第二页中文内容第5行用于测试无法解码的字体");
         assert_eq!(pages[&2], "Page three readable body line 1 of the document.");
 
@@ -1626,14 +1801,16 @@ mod tests {
         let mut pages = std::collections::BTreeMap::new();
         pages.insert(1u32, "现将有关事项通知如下，请遵照执行".to_string());
         pages.insert(2u32, "（一）加强组织领导，落实工作责任。".to_string());
-        stitch_page_breaks(&mut pages, 2, true);
+        let starts = all_flush(&pages);
+        stitch_page_breaks(&mut pages, 2, true, &starts);
         assert_eq!(pages[&2], "（一）加强组织领导，落实工作责任。");
 
         // Same script, no terminal punctuation, no list marker: still joined.
         let mut pages = std::collections::BTreeMap::new();
         pages.insert(1u32, "Page one readable body line".to_string());
         pages.insert(2u32, "continues on the next page here.".to_string());
-        stitch_page_breaks(&mut pages, 2, true);
+        let starts = all_flush(&pages);
+        stitch_page_breaks(&mut pages, 2, true, &starts);
         assert_eq!(pages[&1], "Page one readable body line continues on the next page here.");
     }
 
@@ -1649,7 +1826,8 @@ mod tests {
             let mut pages = std::collections::BTreeMap::new();
             pages.insert(1u32, "上一页正文尚未结束".to_string());
             pages.insert(2u32, head.to_string());
-            stitch_page_breaks(&mut pages, 2, true);
+            let starts = all_flush(&pages);
+            stitch_page_breaks(&mut pages, 2, true, &starts);
             assert_eq!(pages[&1], "上一页正文尚未结束", "{head}");
             assert_eq!(pages[&2], head, "{head}");
         }
@@ -1658,7 +1836,8 @@ mod tests {
         pages.insert(1u32, "第1页第12行任意文档识别测试".to_string());
         pages.insert(2u32, "第2页第1行任意文档识别测试".to_string());
         pages.insert(3u32, "第3页第1行任意文档识别测试".to_string());
-        stitch_page_breaks(&mut pages, 3, true);
+        let starts = all_flush(&pages);
+        stitch_page_breaks(&mut pages, 3, true, &starts);
         assert_eq!(pages[&1], "第1页第12行任意文档识别测试");
         assert_eq!(pages[&2], "第2页第1行任意文档识别测试");
     }
@@ -1668,9 +1847,57 @@ mod tests {
         let mut pages = std::collections::BTreeMap::new();
         pages.insert(1u32, "第一段正文到此为止的特定要".to_string());
         pages.insert(2u32, "求。继续正文。".to_string());
-        stitch_page_breaks(&mut pages, 2, false);
+        let starts = all_flush(&pages);
+        stitch_page_breaks(&mut pages, 2, false, &starts);
         assert_eq!(pages[&1], "第一段正文到此为止的特定要");
         assert_eq!(pages[&2], "求。继续正文。");
+    }
+
+    #[test]
+    fn page_break_stitching_requires_a_flush_measured_start() {
+        for start in [PageStart::Indented, PageStart::Unknown] {
+            let mut pages = std::collections::BTreeMap::new();
+            pages.insert(1u32, "第一段正文到此为止的特定要".to_string());
+            pages.insert(2u32, "求。继续正文。".to_string());
+            let mut starts = std::collections::BTreeMap::new();
+            starts.insert(2u32, PageGeometry { start, top_left: true, tail_bottom: true });
+            stitch_page_breaks(&mut pages, 2, true, &starts);
+            assert_eq!(pages[&1], "第一段正文到此为止的特定要", "{start:?}");
+            assert_eq!(pages[&2], "求。继续正文。", "{start:?}");
+        }
+    }
+
+    #[test]
+    fn page_break_stitching_requires_top_left_and_bottom_band() {
+        let mut pages = std::collections::BTreeMap::new();
+        pages.insert(1u32, "上一页正文尚未结束".to_string());
+        pages.insert(2u32, "下一页正文开始。".to_string());
+
+        let mut starts = all_flush(&pages);
+        starts.get_mut(&2).unwrap().top_left = false;
+        stitch_page_breaks(&mut pages, 2, true, &starts);
+        assert_eq!(pages[&1], "上一页正文尚未结束");
+
+        let mut starts = all_flush(&pages);
+        starts.get_mut(&1).unwrap().tail_bottom = false;
+        stitch_page_breaks(&mut pages, 2, true, &starts);
+        assert_eq!(pages[&1], "上一页正文尚未结束");
+    }
+
+    #[test]
+    fn page_break_stitching_repairs_english_hyphen() {
+        for (tail, head, expected) in [
+            ("the provi-", "sion of services", "the provision of services"),
+            ("a self-", "esteem boost", "a self-esteem boost"),
+            ("中文-", "续页", "中文-续页"),
+        ] {
+            let mut pages = std::collections::BTreeMap::new();
+            pages.insert(1u32, tail.to_string());
+            pages.insert(2u32, head.to_string());
+            let starts = all_flush(&pages);
+            stitch_page_breaks(&mut pages, 2, true, &starts);
+            assert_eq!(pages[&1], expected);
+        }
     }
 
     #[test]
