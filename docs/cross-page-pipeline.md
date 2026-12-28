@@ -154,6 +154,9 @@ ANYDOC_MERGE_CROSS_PAGE=off anydoc input.pdf
 ANYDOC_NO_MERGE_CROSS_PAGE=1 anydoc input.pdf
 ```
 
+`ANYDOC_NO_MERGE_CROSS_PAGE` is a presence switch: any value, including
+`0`, disables merging, exactly like `ANYDOC_MERGE_CROSS_PAGE=off`.
+
 `--serve` accepts `"no_merge_cross_page": true`; `assemble_with_merge` and
 `LayoutOptions { merge_cross_page }` expose the same switch to library users.
 The PDF path's second per-page stitching pass (`stitch_page_breaks`) uses the

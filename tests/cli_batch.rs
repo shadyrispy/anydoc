@@ -18,6 +18,16 @@ fn anydoc() -> Command {
 }
 
 #[test]
+fn version_prints_one_token_without_build_suffix() {
+    let output = anydoc().arg("--version").output().unwrap();
+    assert!(output.status.success(), "--version failed: {}", output.status);
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(stdout, format!("anydoc {}\n", env!("CARGO_PKG_VERSION")));
+    assert_eq!(stdout.split_whitespace().count(), 2, "{stdout:?}");
+    assert!(!stdout.contains("dev") && !stdout.contains('+'), "{stdout:?}");
+}
+
+#[test]
 fn directory_input_writes_one_markdown_per_file() {
     let root = scratch("batch");
     let input = root.join("in");

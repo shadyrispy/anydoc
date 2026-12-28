@@ -29,6 +29,7 @@ use super::Line;
 ///
 /// `text`, `width` and `page_width` feed [`edge_band_protects`], so a content
 /// line in the band is not reported as furniture.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn in_edge_band(
     top: f32,
     bottom: f32,
@@ -39,7 +40,31 @@ pub(crate) fn in_edge_band(
     body_size: f32,
     isolated: bool,
 ) -> bool {
-    if edge_band_protects(text, width, page_width, line_size, body_size, isolated) {
+    in_edge_band_with_evidence(
+        top, bottom, text, width, page_width, line_size, body_size, isolated, false,
+    )
+}
+
+pub(crate) fn in_edge_band_with_evidence(
+    top: f32,
+    bottom: f32,
+    text: &str,
+    width: f32,
+    page_width: f32,
+    line_size: f32,
+    body_size: f32,
+    isolated: bool,
+    sequence_evidence: bool,
+) -> bool {
+    if edge_band_protects_with_evidence(
+        text,
+        width,
+        page_width,
+        line_size,
+        body_size,
+        isolated,
+        sequence_evidence,
+    ) {
         return false;
     }
     top <= EDGE_BAND_TOP_PERCENT as f32 / 100.0
@@ -59,6 +84,12 @@ pub(crate) fn in_edge_band(
 /// even when it is long ("光辉公司内部文件 · 机密"), so size is a veto over the
 /// text-shape conditions. Titles and captions at the edge are set at body size
 /// or larger and stay.
+///
+/// URL/date-shaped lines are ambiguous at the edge: they are common footers,
+/// but a short link or date can also be real content. They only count as
+/// furniture when the line also carries a page-number token or when
+/// `sequence_evidence` says the digit-masked line repeats across pages.
+#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) fn edge_band_protects(
     text: &str,
     width: f32,
@@ -66,6 +97,18 @@ pub(crate) fn edge_band_protects(
     line_size: f32,
     body_size: f32,
     isolated: bool,
+) -> bool {
+    edge_band_protects_with_evidence(text, width, page_width, line_size, body_size, isolated, false)
+}
+
+pub(crate) fn edge_band_protects_with_evidence(
+    text: &str,
+    width: f32,
+    page_width: f32,
+    line_size: f32,
+    body_size: f32,
+    isolated: bool,
+    sequence_evidence: bool,
 ) -> bool {
     let text = text.trim();
     if text.is_empty() {
@@ -78,6 +121,9 @@ pub(crate) fn edge_band_protects(
     }
     // Furniture shapes win over the length heuristics: a footer URL or date is
     // long by nature but still furniture.
+    if looks_like_url_or_date(text) && !is_bare_numbering(text) {
+        return !(sequence_evidence || has_page_number_decoration(text));
+    }
     if looks_like_edge_furniture(text) {
         return false;
     }
@@ -109,9 +155,11 @@ fn estimated_width(line: &Line) -> f32 {
     ems * line.font_size.max(0.0)
 }
 
-/// Short furniture shapes the edge band may still drop: folios, URLs, dates
-/// and bare numbering. `looks_like_folio` covers page numbers and roman
-/// numerals; the rest are checked here.
+/// Short furniture shapes the edge band may still drop: folios and bare
+/// numbering. `looks_like_folio` covers page numbers and roman numerals; the
+/// rest are checked here. URLs and dates are handled by
+/// [`looks_like_url_or_date`] because they need page-number or sequence
+/// evidence before an edge line may be dropped.
 fn looks_like_edge_furniture(text: &str) -> bool {
     let compact: String = text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').collect();
     if compact.is_empty() {
@@ -122,6 +170,56 @@ fn looks_like_edge_furniture(text: &str) -> bool {
     }
     if has_page_count_token(&compact) {
         return true;
+    }
+    is_bare_numbering(&compact)
+}
+
+/// Bare page numbering with punctuation: "12", "1.", "(2)", "- 3 -", "4/12".
+/// Three or more digit groups are a date ("2026-01-01"), not a folio.
+fn is_bare_numbering(text: &str) -> bool {
+    let compact: String = text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').collect();
+    if compact.is_empty() {
+        return false;
+    }
+    let allowed = compact.chars().all(|c| {
+        c.is_ascii_digit()
+            || matches!(
+                c,
+                '-' | '—' | '–' | '.' | '/' | '(' | ')' | '（' | '）' | '[' | ']' | '【' | '】'
+            )
+    });
+    if !allowed {
+        return false;
+    }
+    let groups: Vec<&str> =
+        compact.split(|c: char| !c.is_ascii_digit()).filter(|group| !group.is_empty()).collect();
+    // "2026.12" is a date, not a folio; "4/12" stays bare numbering.
+    if groups.len() == 2
+        && groups[0].len() == 4
+        && groups[0].parse::<u32>().is_ok_and(|y| y >= 1900)
+    {
+        return false;
+    }
+    groups.len() <= 2
+}
+
+/// URL/date/time shapes that a printed header or footer often uses, but that
+/// are too ambiguous to drop on position alone.
+fn looks_like_url_or_date(text: &str) -> bool {
+    if url_or_date_shape(text) {
+        return true;
+    }
+    // A date/URL that shares the footer with a page decoration
+    // ("2026-01-01 · Page 5") is still date-shaped after the decoration words
+    // dilute the digit ratio.
+    text.split(|c: char| c.is_whitespace() || matches!(c, '·' | '|' | ',' | '，' | ';' | '；'))
+        .any(|segment| !segment.is_empty() && url_or_date_shape(segment))
+}
+
+fn url_or_date_shape(text: &str) -> bool {
+    let compact: String = text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').collect();
+    if compact.is_empty() {
+        return false;
     }
     let lower = compact.to_ascii_lowercase();
     if lower.starts_with("http") || lower.starts_with("www.") || compact.contains("://") {
@@ -142,20 +240,9 @@ fn looks_like_edge_furniture(text: &str) -> bool {
         }
     }
     let digits = compact.chars().filter(|c| c.is_ascii_digit()).count();
-    if compact.chars().next().is_some_and(|c| c.is_ascii_digit())
+    compact.chars().next().is_some_and(|c| c.is_ascii_digit())
         && digits >= 2
         && numeric * 10 >= compact.chars().count() * 7
-    {
-        return true;
-    }
-    // Bare numbering with punctuation: "1.", "(2)", "- 3 -", "4/12".
-    compact.chars().all(|c| {
-        c.is_ascii_digit()
-            || matches!(
-                c,
-                '-' | '—' | '–' | '.' | '/' | '(' | ')' | '（' | '）' | '[' | ']' | '【' | '】'
-            )
-    })
 }
 
 /// A page count token hidden inside a longer footer: `第 5 页`, `共 6 页`,
@@ -166,6 +253,56 @@ fn has_page_count_token(text: &str) -> bool {
     if chars.len() > 20 {
         return false;
     }
+    page_token_in(&chars)
+}
+
+/// Like [`has_page_count_token`] but without the short-line limit, for a URL
+/// or date whose tail carries an explicit `第N页`/`N/M` marker.
+fn has_page_token_anywhere(text: &str) -> bool {
+    let chars: Vec<char> = text.chars().filter(|c| !c.is_whitespace()).collect();
+    page_token_in(&chars)
+}
+
+/// A URL/date line may carry a separate page-number decoration: `URL · 5`,
+/// `2026-01-01 - 5 -`, `URL (12)`, `URL Page 5`. Split on whitespace and
+/// footer separators (not on `-`/`.`, which are part of dates), strip bracket
+/// and dash decoration, then ask the folio parser about each segment.
+fn has_page_number_decoration(text: &str) -> bool {
+    if has_page_token_anywhere(text) {
+        return true;
+    }
+    let normalized: String = text
+        .chars()
+        .map(|c| match c {
+            '(' | ')' | '（' | '）' | '[' | ']' | '【' | '】' => ' ',
+            other => other,
+        })
+        .collect();
+    normalized
+        .split(|c: char| c.is_whitespace() || matches!(c, '·' | '|' | ',' | '，' | ';' | '；'))
+        .map(|segment| {
+            segment.trim_matches(|c| {
+                matches!(
+                    c,
+                    '-' | '—' | '–' | '.' | '·' | ':' | '：' | '"' | '\'' | '“' | '”' | '‘' | '’'
+                )
+            })
+        })
+        .any(|segment| {
+            if segment.is_empty() || !crate::ocr::assemble::looks_like_folio(segment) {
+                return false;
+            }
+            if looks_like_url_or_date(segment) {
+                // Short bare numbers like `12` also trip the date heuristic;
+                // a four-digit year (`2026`) must not count as decoration.
+                let digits = segment.chars().filter(|c| c.is_ascii_digit()).count();
+                return is_bare_numbering(segment) && digits <= 3;
+            }
+            true
+        })
+}
+
+fn page_token_in(chars: &[char]) -> bool {
     for (index, c) in chars.iter().enumerate() {
         if !matches!(c, '第' | '共') {
             continue;
@@ -179,7 +316,7 @@ fn has_page_count_token(text: &str) -> bool {
             return true;
         }
     }
-    let compact: String = chars.into_iter().collect();
+    let compact: String = chars.iter().copied().collect();
     compact.split_once('/').is_some_and(|(left, right)| {
         !left.is_empty()
             && !right.is_empty()
@@ -417,13 +554,16 @@ pub fn strip(
         if edge_of(line)
             && line.pages.len() == 1
             && !corner_stamp(line)
-            && !edge_band_protects(
+            && !edge_band_protects_with_evidence(
                 &line.text,
                 estimated_width(line),
                 page_of(line).map(|page| page.width).unwrap_or(0.0),
                 line.font_size,
                 body_size,
                 is_isolated,
+                band_of(line)
+                    .and_then(|band| seen.get(&(band, mask(&line.text))))
+                    .is_some_and(|pages| pages.len() >= min_repeat),
             )
         {
             stripped.push(line.clone());
@@ -573,6 +713,12 @@ fn line_in_folio_band(line: &Line, pages: &[PageRuns]) -> bool {
         return false;
     }
     let frac = line.baseline / page.height;
+    // Deliberately wider than the OCR prefilter in
+    // `crate::ocr::assemble::is_folio_in_margin` (bare 6%, dashed 10%): this
+    // pass has already checked the folio shape, while the OCR prefilter must
+    // protect table cells that reach the lower margin. A 10–12% bottom folio
+    // is therefore kept by the prefilter and stripped here; the source-aware
+    // regression test in the `tests` module pins both halves.
     frac <= 0.12 || frac >= 0.93
 }
 
@@ -1122,8 +1268,11 @@ mod tests {
         // Furniture shapes may still go.
         assert!(!edge_band_protects("12", 8.0, 612.0, 10.0, 10.0, false));
         assert!(!edge_band_protects("第 3 页", 40.0, 612.0, 10.0, 10.0, false));
-        assert!(!edge_band_protects("2026-01-01", 60.0, 612.0, 10.0, 10.0, false));
-        assert!(!edge_band_protects(
+        // URL/date shapes are ambiguous without a page token or sequence.
+        assert!(edge_band_protects("2026-01-01", 60.0, 612.0, 10.0, 10.0, false));
+        assert!(edge_band_protects("2026.12", 40.0, 612.0, 10.0, 10.0, false));
+        assert!(!edge_band_protects("4/12", 30.0, 612.0, 10.0, 10.0, false));
+        assert!(edge_band_protects(
             "https://example.com/annual/report",
             220.0,
             612.0,
@@ -1131,6 +1280,41 @@ mod tests {
             10.0,
             false
         ));
+        assert!(!edge_band_protects_with_evidence(
+            "https://example.com/annual/report",
+            220.0,
+            612.0,
+            10.0,
+            10.0,
+            false,
+            true
+        ));
+        assert!(!edge_band_protects(
+            "https://example.com/doc · 第 5 页",
+            220.0,
+            612.0,
+            10.0,
+            10.0,
+            false
+        ));
+        assert!(!edge_band_protects(
+            "https://example.com/doc - 5 -",
+            220.0,
+            612.0,
+            10.0,
+            10.0,
+            false
+        ));
+        assert!(!edge_band_protects("2026-01-01 · Page 5", 120.0, 612.0, 10.0, 10.0, false));
+        assert!(!edge_band_protects(
+            "https://example.com/doc (12)",
+            220.0,
+            612.0,
+            10.0,
+            10.0,
+            false
+        ));
+        assert!(!edge_band_protects("2026-01-01 第 3 页 共 9 页", 90.0, 612.0, 10.0, 10.0, false));
         // Real content at the edge stays.
         assert!(edge_band_protects("电子发票（增值税专用发票）", 180.0, 612.0, 12.0, 10.0, false));
         assert!(edge_band_protects("月度销售统计表", 72.0, 612.0, 12.0, 10.0, false));
@@ -1156,6 +1340,65 @@ mod tests {
     }
 
     #[test]
+    fn edge_and_folio_band_thresholds_are_inclusive() {
+        let guard =
+            |top: f32, bottom: f32| in_edge_band(top, bottom, "3", 6.0, 612.0, 10.0, 10.0, false);
+        // Edge band: top 7%, bottom 6%, both inclusive.
+        assert!(guard(0.07, 0.10));
+        assert!(!guard(0.0701, 0.10));
+        assert!(guard(0.90, 0.94));
+        assert!(!guard(0.90, 0.9399));
+
+        let runs = vec![PageRuns { width: 600.0, height: 1000.0, runs: Vec::new() }];
+        let line = |baseline: f32| Line {
+            text: "17".to_string(),
+            x0: 300.0,
+            baseline,
+            indent: 0,
+            font_size: 10.0,
+            bold: false,
+            centered: false,
+            source: super::super::TextSource::Ocr,
+            column: 0,
+            pages: vec![0],
+        };
+        // Folio band: bottom 12% and top 7%, both inclusive.
+        assert!(line_in_folio_band(&line(120.0), &runs));
+        assert!(!line_in_folio_band(&line(120.01), &runs));
+        assert!(line_in_folio_band(&line(930.0), &runs));
+        assert!(!line_in_folio_band(&line(929.99), &runs));
+    }
+
+    #[test]
+    fn folio_10_to_12_percent_bottom_band_splits_across_pipelines() {
+        // A bare folio whose baseline sits at 10.5% of the page: the OCR
+        // prefilter must keep it (table cells live there), while the layout
+        // pass strips it after checking the folio shape.
+        let page_runs = PageRuns {
+            width: 600.0,
+            height: 1000.0,
+            runs: vec![run("正文内容。", 72.0, 900.0, 12.0, 0), run("17", 300.0, 105.0, 10.0, 0)],
+        };
+        let layout = reconstruct(&[page_runs]);
+        assert!(layout.text().contains("正文内容"), "{}", layout.text());
+        assert!(!layout.text().contains("17"), "layout folio band missed: {}", layout.text());
+
+        let ocr = crate::ocr::OcrLine {
+            text: "17".to_string(),
+            confidence: 1.0,
+            quad: [[300.0, 885.0], [320.0, 885.0], [320.0, 895.0], [300.0, 895.0]],
+            size: Some(10.0),
+            source: super::super::TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
+        };
+        assert!(
+            !crate::ocr::assemble::is_folio_in_margin(&ocr, 1000.0),
+            "OCR prefilter must not claim the 10-12% bottom band"
+        );
+    }
+
+    #[test]
     fn edge_band_strip_keeps_invoice_title_and_corner_stamp() {
         let runs = vec![
             run("电子发票（增值税专用发票）", 72.0, 772.0, 12.0, 0),
@@ -1173,6 +1416,56 @@ mod tests {
             layout.furniture
         );
         assert!(!text.lines().any(|line| line.trim() == "3"), "folio kept: {text}");
+    }
+
+    #[test]
+    fn edge_band_url_and_date_need_page_number_or_sequence_evidence() {
+        // A single short URL/date at the bottom edge is too ambiguous to drop.
+        let runs = vec![
+            run("正文第一行内容。", 72.0, 700.0, 12.0, 0),
+            run("正文第二行内容。", 72.0, 680.0, 12.0, 0),
+            run("2026-01-01", 72.0, 22.0, 8.0, 0),
+            run("https://example.com/annual", 260.0, 12.0, 8.0, 0),
+        ];
+        let layout = reconstruct(&[page(runs)]);
+        let text = layout.text();
+        assert!(text.contains("2026-01-01"), "date dropped without evidence: {text}");
+        assert!(
+            text.contains("https://example.com/annual"),
+            "URL dropped without evidence: {text}"
+        );
+
+        // The same URL with a changing page suffix repeats after masking and is
+        // furniture; a page-number token on one line is evidence on its own.
+        let page_runs = |page_no: usize, url: &str| {
+            page(vec![
+                run("正文第一行内容。", 72.0, 700.0, 12.0, page_no),
+                run("正文第二行内容。", 72.0, 680.0, 12.0, page_no),
+                run(url, 260.0, 12.0, 8.0, page_no),
+            ])
+        };
+        let layout = reconstruct(&[
+            page_runs(0, "https://example.com/report/page/1"),
+            page_runs(1, "https://example.com/report/page/2"),
+        ]);
+        assert!(!layout.text().contains("example.com/report/page"), "{}", layout.text());
+
+        let decorated = page(vec![
+            run("正文第一行内容。", 72.0, 700.0, 12.0, 0),
+            run("正文第二行内容。", 72.0, 680.0, 12.0, 0),
+            run("https://example.com/doc · 第 5 页", 220.0, 12.0, 8.0, 0),
+        ]);
+        let layout = reconstruct(&[decorated]);
+        assert!(!layout.text().contains("example.com/doc"), "{}", layout.text());
+
+        // Pure-folio behaviour is unchanged.
+        let bare = page(vec![
+            run("正文第一行内容。", 72.0, 700.0, 12.0, 0),
+            run("正文第二行内容。", 72.0, 680.0, 12.0, 0),
+            run("17", 300.0, 20.0, 9.0, 0),
+        ]);
+        let layout = reconstruct(&[bare]);
+        assert!(!layout.text().lines().any(|line| line.trim() == "17"), "{}", layout.text());
     }
 
     #[test]
@@ -1235,6 +1528,12 @@ mod tests {
             ("一百零五", 105, None, PageNumberStyle::Chinese),
             ("九十九", 99, None, PageNumberStyle::Chinese),
             ("十", 10, None, PageNumberStyle::Chinese),
+            ("第九十九页", 99, None, PageNumberStyle::Chinese),
+            ("第一百页", 100, None, PageNumberStyle::Chinese),
+            ("第一百零五页", 105, None, PageNumberStyle::Chinese),
+            ("第二十页", 20, None, PageNumberStyle::Chinese),
+            ("一百二十三", 123, None, PageNumberStyle::Chinese),
+            ("第十二页 共一百页", 12, Some(100), PageNumberStyle::Chinese),
             ("(十二)", 12, None, PageNumberStyle::Chinese),
             ("第十二页 共三十页", 12, Some(30), PageNumberStyle::Chinese),
             ("第十二页 共 30 页", 12, Some(30), PageNumberStyle::Chinese),
@@ -1271,6 +1570,13 @@ mod tests {
             "二〇二四年",
             "二〇二四",
             "壹拾贰",
+            "壹佰页",
+            "第〇页",
+            "廿三页",
+            "两百页",
+            "第一百零五条",
+            "第二十条",
+            "第十一章",
             "第十二页正文",
             "共三十页",
         ] {

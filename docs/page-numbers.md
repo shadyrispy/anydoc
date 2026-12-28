@@ -25,6 +25,13 @@ A line in the band that is only a page-number-shaped label is removed even as
 a single page (`12`, `十二`) or with a broken order (`7, 2, 9`). Body numbers
 are protected by position: they sit outside the header/footer bands.
 
+URL/date-only lines in the edge band are ambiguous (a printer footer, or a
+short link/date that is real content). They are kept unless the line also
+carries an explicit page token (`第N页`, `共M页`, `N/M`) or the same
+digit-masked line repeats across pages, which is the sequence evidence used
+for running footers. Bare numbers (`12`, `4/12`) keep the old behaviour and
+are still removed.
+
 ## Chinese numerals
 
 Lowercase Chinese numerals are parsed for `一`–`九十九`, `百`, and `零`

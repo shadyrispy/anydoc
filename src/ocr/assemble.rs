@@ -265,6 +265,21 @@ fn assemble_form(
     strip_furniture: bool,
     strip_page_numbers: bool,
 ) -> Vec<(u32, String)> {
+    let min_repeat = if pages.len() <= 3 { 2 } else { 3 };
+    let mut seen: BTreeMap<String, BTreeSet<u32>> = BTreeMap::new();
+    for page in pages {
+        for line in &page.lines {
+            let text = line.text.trim();
+            if !text.is_empty() {
+                seen.entry(crate::layout::furniture::mask(text)).or_default().insert(page.number);
+            }
+        }
+    }
+    let repeated: BTreeSet<String> = seen
+        .into_iter()
+        .filter(|(_, pages)| pages.len() >= min_repeat)
+        .map(|(key, _)| key)
+        .collect();
     let mut furniture: BTreeMap<usize, std::collections::HashSet<String>> = BTreeMap::new();
     for line in &layout.furniture {
         if let Some(page) = line.pages.first() {
@@ -313,7 +328,7 @@ fn assemble_form(
                         }
                         let (x0, top, x1, bottom) = bbox(line, page.height);
                         let height = page.height.max(1.0);
-                        !crate::layout::furniture::in_edge_band(
+                        !crate::layout::furniture::in_edge_band_with_evidence(
                             top / height,
                             bottom / height,
                             &line.text,
@@ -322,6 +337,7 @@ fn assemble_form(
                             (bottom - top).max(0.0),
                             body_size,
                             *isolated,
+                            repeated.contains(&crate::layout::furniture::mask(line.text.trim())),
                         )
                     })
                     .map(|(line, _)| line)
@@ -631,6 +647,11 @@ fn is_cjk(c: char) -> bool {
 /// 扫描件底部留白大时这类页码会落到 8%–10%（item 88 F2 的 “一1一” 在
 /// 8.8%），但纯数字格子（表格的“7”“6”列）也常常落在底边 6%–10%，放宽
 /// 会误删正文/表格内容。
+///
+/// 版面管线在识别后另有 `furniture::line_in_folio_band`（底 12%、顶 7%）；
+/// 那里已经校验过 folio 形态，所以 10%–12% 底带的页码由版面层删除，这里的
+/// 预过滤保持更窄，避免误删同高度的表格数字。两处行为由 furniture 测试
+/// `folio_10_to_12_percent_bottom_band_splits_across_pipelines` 钉住。
 const FOLIO_MARGIN: f32 = 0.06;
 const FOLIO_DASH_MARGIN: f32 = 0.10;
 

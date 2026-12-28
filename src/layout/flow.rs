@@ -1088,12 +1088,12 @@ fn cross_page_continues(
     let next_top_left =
         page_sizes.get(cur.pages[0]).filter(|_| page_break).and_then(|(width, height)| {
             (*width > 0.0 && *height > 0.0)
-                .then(|| cur.x0 <= 0.5 * *width && cur.baseline >= 0.5 * *height)
+                .then(|| starts_top_left_quadrant(cur.x0, cur.baseline, *width, *height))
         });
-    let tail_at_bottom = page_sizes
-        .get(prev_page)
-        .filter(|_| page_break)
-        .and_then(|(_, height)| (*height > 0.0).then(|| prev.baseline <= 0.15 * height));
+    let tail_at_bottom =
+        page_sizes.get(prev_page).filter(|_| page_break).and_then(|(_, height)| {
+            (*height > 0.0).then(|| ends_in_bottom_band(prev.baseline, *height))
+        });
     let semicolon = ends_semicolon(&prev.text);
     let colon = ends_colon(&prev.text);
 
@@ -1114,6 +1114,19 @@ fn cross_page_continues(
         spacing_break: None,
     };
     signals.continues()
+}
+
+/// Page-start geometry: the line begins in the left half and at or below the
+/// vertical midpoint. The 50% thresholds are empirical (see
+/// `docs/cross-page-pipeline.md`) and inclusive; boundary tests pin them.
+fn starts_top_left_quadrant(x0: f32, baseline: f32, width: f32, height: f32) -> bool {
+    x0 <= 0.5 * width && baseline >= 0.5 * height
+}
+
+/// Page-end geometry: the previous line's baseline sits in the bottom 15% of
+/// the page. The threshold is inclusive and pinned by boundary tests.
+fn ends_in_bottom_band(baseline: f32, height: f32) -> bool {
+    baseline <= 0.15 * height
 }
 
 /// Heading-like line: clause numbers ("4.2 …", "3 …"), chapter/annex forms.
@@ -1709,6 +1722,21 @@ mod tests {
         ));
         let layout = reconstruct(&[p1, p2]);
         assert!(!boundary_merged(&layout, "标点", "下一页从半页开始"), "{}", layout.text());
+    }
+
+    #[test]
+    fn cross_page_geometry_thresholds_are_inclusive() {
+        let (width, height) = (612.0, 792.0);
+        assert!(starts_top_left_quadrant(0.5 * width, 0.5 * height, width, height));
+        assert!(!starts_top_left_quadrant(0.5 * width + 0.01, 0.5 * height, width, height));
+        assert!(!starts_top_left_quadrant(0.5 * width, 0.5 * height - 0.01, width, height));
+        assert!(ends_in_bottom_band(0.15 * height, height));
+        assert!(!ends_in_bottom_band(0.15 * height + 0.01, height));
+
+        // Narrow cross-column pages must take half of their own width, not a
+        // full-page left-half boundary.
+        assert!(starts_top_left_quadrant(100.0, 400.0, 200.0, 800.0));
+        assert!(!starts_top_left_quadrant(100.01, 400.0, 200.0, 800.0));
     }
 
     #[test]

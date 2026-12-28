@@ -1888,6 +1888,66 @@ mod tests {
     }
 
     #[test]
+    fn page_geometry_50_and_85_percent_boundaries_are_inclusive() {
+        fn geometries(
+            width: f32,
+            height: f32,
+            start_x0: f32,
+            first_top: f32,
+            last_bottom: f32,
+        ) -> std::collections::BTreeMap<u32, PageGeometry> {
+            let pages = vec![
+                assemble::PageLines {
+                    number: 1,
+                    width,
+                    height,
+                    lines: vec![
+                        box_line("上一页开头正文内容", 20.0, 50.0, width - 20.0, 60.0),
+                        box_line(
+                            "上一页末行正文内容",
+                            20.0,
+                            last_bottom - 10.0,
+                            width - 20.0,
+                            last_bottom,
+                        ),
+                    ],
+                },
+                assemble::PageLines {
+                    number: 2,
+                    width,
+                    height,
+                    lines: vec![
+                        box_line(
+                            "下一页首行正文内容",
+                            start_x0,
+                            first_top,
+                            start_x0 + 100.0,
+                            first_top + 10.0,
+                        ),
+                        box_line("下一页第二行正文", start_x0, 200.0, start_x0 + 100.0, 210.0),
+                    ],
+                },
+            ];
+            page_geometries(&pages, 2)
+        }
+
+        let exact = geometries(612.0, 800.0, 306.0, 400.0, 680.0);
+        assert!(exact[&2].top_left, "x0 == 50% width and top == 50% height");
+        assert!(exact[&1].tail_bottom, "bottom == 85% height");
+
+        let outside = geometries(612.0, 800.0, 306.1, 400.1, 679.9);
+        assert!(!outside[&2].top_left, "just past the 50% quadrant boundary");
+        assert!(!outside[&1].tail_bottom, "just above the 85% bottom band");
+
+        // Narrow cross-column variant: half of the column page width, in
+        // points that would be well inside the left half of a full page.
+        let narrow = geometries(200.0, 800.0, 100.0, 400.0, 680.0);
+        assert!(narrow[&2].top_left, "narrow column uses half of its own width");
+        let narrow_outside = geometries(200.0, 800.0, 100.1, 400.0, 680.0);
+        assert!(!narrow_outside[&2].top_left, "narrow column boundary is inclusive");
+    }
+
+    #[test]
     fn page_break_stitching_repairs_english_hyphen() {
         for (tail, head, expected) in [
             ("the provi-", "sion of services", "the provision of services"),

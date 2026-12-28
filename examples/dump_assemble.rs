@@ -49,6 +49,8 @@ fn main() {
                 font: None,
                 page: i,
                 source: anydoc::layout::TextSource::Ocr,
+                fill_color: l.fill_color,
+                alpha: l.alpha,
             })
             .collect();
         pages.push(anydoc::layout::PageRuns { width: w as f32, height: h as f32, runs });

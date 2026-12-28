@@ -20,6 +20,8 @@ Built by [Firecrawl](https://firecrawl.dev) to turn any office document into LLM
 > captions and furniture; disable it with `--no-merge-cross-page` or
 > `ANYDOC_MERGE_CROSS_PAGE=off` (rules in
 > [docs/cross-page-pipeline.md](docs/cross-page-pipeline.md)).
+> `ANYDOC_NO_MERGE_CROSS_PAGE=1` is the equivalent presence switch: any value,
+> including `0`, disables merging.
 > Local OCR turns on when models are found (`ANYDOC_MODELS` / `OAR_HOME`, tiers
 > `tiny`/`small`/`medium`; `tiny` is the default, `--ocr-tier small` selects the larger
 > pair, `--ocr-tier medium` the largest when its models are present);
