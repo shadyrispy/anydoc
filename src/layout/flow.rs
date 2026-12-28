@@ -194,7 +194,42 @@ fn page_capacities(lines: &[Line]) -> std::collections::HashMap<usize, usize> {
     buckets.into_iter().map(|(page, counts)| (page, robust_capacity(counts))).collect()
 }
 
+/// Digit-masked texts repeated on enough distinct pages to be running
+/// furniture (headers/footers/watermarks) that the band-based pass left
+/// inline. Merging across such a line would fuse a watermark or page number
+/// into body text, so they are bars in the cross-break rule.
+fn repeated_texts(lines: &[Line]) -> std::collections::HashSet<String> {
+    use std::collections::{HashMap, HashSet};
+    let n_pages =
+        lines.iter().flat_map(|line| line.pages.iter().copied()).max().map_or(1, |page| page + 1);
+    let min_repeat = if n_pages <= 3 { 2 } else { 3 };
+    let mut seen: HashMap<String, HashSet<usize>> = HashMap::new();
+    for line in lines {
+        let masked = super::furniture::mask(line.text.trim());
+        let width = masked.chars().filter(|c| !c.is_whitespace()).count();
+        // Running furniture and watermarks are short. Long repeated body
+        // paragraphs (a fixture that repeats the same paragraph on every page)
+        // must still merge across the break.
+        if !(6..=40).contains(&width) {
+            continue;
+        }
+        let pages = seen.entry(masked).or_default();
+        for page in &line.pages {
+            pages.insert(*page);
+        }
+    }
+    seen.into_iter()
+        .filter(|(_, pages)| pages.len() >= min_repeat)
+        .map(|(masked, _)| masked)
+        .collect()
+}
+
 pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
+    into_blocks_with(lines, true)
+}
+
+/// Like [`into_blocks`], with cross-page/column paragraph merging switchable.
+pub fn into_blocks_with(lines: Vec<Line>, merge_cross_page: bool) -> Vec<super::Block> {
     if std::env::var_os("ANYDOC_DEBUG_LINES").is_some() {
         for l in &lines {
             eprintln!(
@@ -212,6 +247,7 @@ pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
     let body_size = document_body_size(&lines);
     let page_caps = page_capacities(&lines);
     let table_rows = table_row_lines(&lines, &page_caps);
+    let repeated = repeated_texts(&lines);
 
     let mut previous_index: Option<usize> = None;
     for (index, line) in lines.into_iter().enumerate() {
@@ -230,6 +266,8 @@ pub fn into_blocks(lines: Vec<Line>) -> Vec<super::Block> {
                 body_size,
                 &page_caps,
                 table_row,
+                &repeated,
+                merge_cross_page,
             ),
         };
         if start_new {
@@ -398,6 +436,8 @@ fn is_block_break(
     body_size: f32,
     page_caps: &std::collections::HashMap<usize, usize>,
     table_row: bool,
+    repeated: &std::collections::HashSet<String>,
+    merge_cross_page: bool,
 ) -> bool {
     // A merged line's last page is where the flow currently stands.
     let prev_page = prev.pages.last().copied().unwrap_or(0);
@@ -405,7 +445,7 @@ fn is_block_break(
     let capacity = capacities.get(&(cur.pages[0], cur.column)).copied().unwrap_or(28);
     // A detected table row never merges with the next row: the right column
     // of a spec table has no punctuation to stop the paragraph rule.
-    if table_row && same_flow {
+    if table_row {
         return true;
     }
     // A wrapping clause line ("第十条 坚持…") also starts with a heading
@@ -423,13 +463,56 @@ fn is_block_break(
         let page_cap = page_caps.get(&prev_page).copied().unwrap_or(28);
         let prev_short = is_cjk(&prev.text) && prev.text.trim().chars().count() * 5 <= page_cap * 4;
         let year_entry = starts_year(&cur.text) && starts_year(&prev.text);
-        let continues = !ends_terminal(&prev.text)
+        let prev_open = ends_open(&prev.text);
+        let cur_open = ends_open(&cur.text);
+        let prev_bare = bare_numeric(&prev.text);
+        let cur_bare = bare_numeric(&cur.text);
+        let prev_folio = looks_like_page_folio(&prev.text);
+        let cur_folio = looks_like_page_folio(&cur.text);
+        let cur_marker = starts_list_item(&cur.text)
+            || starts_numbered_item(&cur.text)
+            || starts_bullet(&cur.text)
+            || is_heading_like(&cur.text)
+            || is_clause_line(&cur.text)
+            || starts_note(&cur.text)
+            || starts_caption(&cur.text)
+            || starts_english_heading(&cur.text);
+        let prev_repeated = repeated.contains(&super::furniture::mask(prev.text.trim()));
+        let cur_repeated = repeated.contains(&super::furniture::mask(cur.text.trim()));
+        // A column break of the same page keeps the inset's left edge (a
+        // magazine intro can continue at a different x from the column body);
+        // a page break must land on the new page's modal body margin.
+        let column_break = prev_page == cur.pages[0] && prev.column != cur.column;
+        let body_left = lefts.get(&(cur.pages[0], cur.column)).copied().unwrap_or(cur.x0);
+        let tol = indent_tol(cur.font_size);
+        let at_margin = cur.x0 <= body_left + tol;
+        let aligned_with_prev = (cur.x0 - prev.x0).abs() <= tol;
+        let flush = at_margin || (column_break && aligned_with_prev);
+        let latin = !is_cjk(&prev.text) && !is_cjk(&cur.text);
+        let latin_continues = !latin
+            || prev_open
+            || cur_open
+            || starts_lowercase_ascii(&cur.text)
+            || (!line_short(&prev.text, page_cap) && !line_short(&cur.text, capacity));
+        // A short CJK line is usually a label, but an open comma on either
+        // side ("澎思科技" + "是一家…，") is decisive continuation evidence.
+        let short_continues = !prev_short || prev_open || cur_open;
+        let continues = merge_cross_page
+            && !ends_terminal(&prev.text)
             && !heading_line
-            && !prev_short
             && !year_entry
             && !cur.centered
-            && cur.indent == 0
-            && (cur.font_size - prev.font_size).abs() <= 0.7;
+            && flush
+            && (cur.font_size - prev.font_size).abs() <= 0.7
+            && !cur_marker
+            && !prev_bare
+            && !cur_bare
+            && !prev_folio
+            && !cur_folio
+            && !prev_repeated
+            && !cur_repeated
+            && latin_continues
+            && short_continues;
         return !continues;
     }
     if (cur.font_size - prev.font_size).abs() > SIZE_BREAK {
@@ -673,6 +756,149 @@ fn ends_terminal(text: &str) -> bool {
     )
 }
 
+/// An unfinished line: a comma/tick/dash before any closing quote or bracket.
+/// A paragraph ending this way is continued on the next page/column even when
+/// the line itself is short.
+fn ends_open(text: &str) -> bool {
+    let trimmed = text.trim_end();
+    let Some(last) = trimmed.chars().rev().find(|c| !is_closer(*c)) else {
+        return false;
+    };
+    matches!(
+        last,
+        ',' | '\u{FF0C}' | '\u{3001}' | '-' | '\u{2010}' | '\u{2013}' | '\u{2014}' | '\u{AD}'
+    )
+}
+
+fn is_closer(c: char) -> bool {
+    matches!(
+        c,
+        '"' | '\''
+            | '\u{2019}'
+            | '\u{201D}'
+            | ')'
+            | ']'
+            | '}'
+            | '\u{FF09}'
+            | '\u{3011}'
+            | '\u{300B}'
+            | '\u{300D}'
+            | '\u{300F}'
+            | '\u{3009}'
+            | '\u{3015}'
+            | '\u{FF3D}'
+    )
+}
+
+/// A line with no letters or CJK: page numbers, invoice amounts, bare counts,
+/// dates. Such a line is a field or furniture, never a wrapped paragraph.
+fn bare_numeric(text: &str) -> bool {
+    let t = text.trim();
+    !t.is_empty()
+        && t.chars().any(|c| c.is_ascii_digit())
+        && t.chars().all(|c| {
+            c.is_ascii_digit()
+                || c.is_whitespace()
+                || matches!(
+                    c,
+                    '.' | ','
+                        | '/'
+                        | '-'
+                        | '\u{2013}'
+                        | '\u{2014}'
+                        | '·'
+                        | ':'
+                        | '%'
+                        | '¥'
+                        | '$'
+                        | '€'
+                        | '£'
+                        | '('
+                        | ')'
+                        | '\u{FF08}'
+                        | '\u{FF09}'
+                        | '+'
+                        | '#'
+                        | '*'
+                        | '\''
+                )
+        })
+}
+
+/// A page folio in any of the forms OCR leaves inline: `第 5 页`, `共 12 页`,
+/// `Page 5`, `p. 5`, `- 5 -` (the last is already [`bare_numeric`]).
+fn looks_like_page_folio(text: &str) -> bool {
+    let t = text.trim();
+    if t.is_empty() || t.chars().count() > 24 || !t.chars().any(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    if t.contains('页') {
+        return true;
+    }
+    let lower = t.to_ascii_lowercase();
+    ["page", "pg.", "pg ", "p.", "p "].iter().any(|prefix| {
+        lower.strip_prefix(prefix).is_some_and(|rest| {
+            rest.chars().any(|c| c.is_ascii_digit())
+                && rest.chars().all(|c| {
+                    c.is_ascii_digit() || c.is_whitespace() || matches!(c, '/' | 'o' | 'f')
+                })
+        })
+    })
+}
+
+fn line_short(text: &str, capacity: usize) -> bool {
+    text.trim().chars().count() * 5 <= capacity * 4
+}
+
+/// Bullet markers (`-`, `*`, `•`) followed by whitespace.
+fn starts_bullet(text: &str) -> bool {
+    let t = text.trim_start();
+    let mut chars = t.chars();
+    matches!(chars.next(), Some('-' | '*' | '•' | '·'))
+        && chars.next().is_some_and(char::is_whitespace)
+}
+
+/// Figure/table/formula captions ("图1 …", "表 2-1 …", "Figure 3 …",
+/// "Table 4 …", "公式(2)"). A caption never continues the previous paragraph.
+fn starts_caption(text: &str) -> bool {
+    let t = text.trim_start();
+    for prefix in ["图", "表", "公式"] {
+        if let Some(rest) = t.strip_prefix(prefix) {
+            let rest = rest.trim_start();
+            if rest
+                .chars()
+                .next()
+                .is_some_and(|c| c.is_ascii_digit() || ('\u{FF10}'..='\u{FF19}').contains(&c))
+            {
+                return true;
+            }
+        }
+    }
+    let lower = t.to_ascii_lowercase();
+    for prefix in ["figure", "fig.", "fig", "table"] {
+        if let Some(rest) = lower.strip_prefix(prefix) {
+            let rest = rest.trim_start_matches(|c: char| c == '.' || c.is_whitespace());
+            if rest.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+fn starts_english_heading(text: &str) -> bool {
+    let lower = text.trim_start().to_ascii_lowercase();
+    ["chapter", "section", "part", "article", "appendix", "annex"].iter().any(|word| {
+        lower.strip_prefix(word).is_some_and(|rest| {
+            rest.chars().next().is_some_and(|c| c.is_whitespace() || c.is_ascii_digit())
+        })
+    })
+}
+
+fn starts_lowercase_ascii(text: &str) -> bool {
+    text.chars().find(|c| c.is_alphabetic()).is_some_and(|c| c.is_ascii_lowercase())
+}
+
 /// True when the text contains CJK characters or full-width punctuation.
 fn is_cjk(text: &str) -> bool {
     text.chars().any(|c| {
@@ -900,6 +1126,22 @@ fn starts_list_item(text: &str) -> bool {
     false
 }
 
+/// Numbered items with the ideographic comma (`67、`) or a multi-digit run
+/// followed by a full stop (`12.`), which `starts_list_item`'s two-character
+/// peek does not cover. Used only by the cross-page guard so same-page block
+/// assembly keeps its existing treatment.
+fn starts_numbered_item(text: &str) -> bool {
+    let t = text.trim_start();
+    let mut chars = t.chars();
+    if !chars.next().is_some_and(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    while chars.clone().next().is_some_and(|c| c.is_ascii_digit()) {
+        chars.next();
+    }
+    matches!(chars.next(), Some(')' | '.' | '\u{FF0E}' | '\u{3001}'))
+}
+
 /// Word sets harvested from the whole document, driving the hyphen cascade.
 struct Vocab {
     words: HashSet<String>,
@@ -1019,8 +1261,8 @@ fn dehyphenate_pair(lines: &mut Vec<Line>, i: usize, vocab: &Vocab) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::layout::reconstruct;
     use crate::layout::testutil::{body_lines, page, run};
+    use crate::layout::{LayoutOptions, reconstruct, reconstruct_with};
 
     fn all_lines(layout: &crate::layout::Layout) -> Vec<&Line> {
         layout.blocks.iter().flat_map(|b| &b.lines).collect()
@@ -1127,6 +1369,183 @@ mod tests {
         assert!(text.contains("consideration"), "got: {text}");
         let first = &layout.blocks[0].lines[0];
         assert_eq!(first.pages, vec![0, 1], "merged line spans both pages");
+    }
+
+    fn crossed_pages(second: &[&str], second_x: f32) -> crate::layout::Layout {
+        let p1 = page(body_lines(
+            &["甲方应当按照合同约定提供保洁服务并", "保证服务人员按时到场完成约定工作"],
+            72.0,
+            120.0,
+            12.0,
+            0,
+        ));
+        let p2 = page(body_lines(second, second_x, 700.0, 12.0, 1));
+        reconstruct(&[p1, p2])
+    }
+
+    #[test]
+    fn chinese_paragraph_merges_across_pages() {
+        let layout = crossed_pages(&["范围内的全部内容。"], 72.0);
+        assert_eq!(layout.blocks.len(), 1, "one paragraph: {}", layout.text());
+        assert!(layout.text().contains("范围内的全部内容"), "{}", layout.text());
+    }
+
+    #[test]
+    fn cross_page_heading_is_not_merged() {
+        let layout = crossed_pages(&["第十二条 知识产权归属"], 72.0);
+        assert_eq!(layout.blocks.len(), 2, "heading starts a new block: {}", layout.text());
+    }
+
+    #[test]
+    fn cross_page_list_item_is_not_merged() {
+        for item in [
+            "（1）乙方应当提交报告",
+            "1. 乙方应当提交报告",
+            "67、乙方应当提交报告",
+            "①乙方应当提交报告",
+        ] {
+            let layout = crossed_pages(&[item], 72.0);
+            assert_eq!(layout.blocks.len(), 2, "{item} starts a list item: {}", layout.text());
+        }
+    }
+
+    #[test]
+    fn cross_page_caption_is_not_merged() {
+        for caption in ["图 1 系统架构示意", "表2-1 设备清单", "Figure 3 shows the flow"]
+        {
+            let layout = crossed_pages(&[caption], 72.0);
+            assert_eq!(layout.blocks.len(), 2, "{caption} is a caption: {}", layout.text());
+        }
+    }
+
+    #[test]
+    fn cross_page_table_row_is_not_merged() {
+        let line = |text: &str, page: usize| Line {
+            text: text.into(),
+            x0: 72.0,
+            baseline: 700.0,
+            indent: 0,
+            font_size: 10.0,
+            bold: false,
+            centered: false,
+            source: crate::layout::TextSource::TextLayer,
+            column: 0,
+            pages: vec![page],
+        };
+        let mut leading = LeadingEstimate::default();
+        let mut page_caps = std::collections::HashMap::new();
+        page_caps.insert(0, 20);
+        assert!(is_block_break(
+            &line("以下为本次采购的设备明细", 0),
+            &line("设备名称", 1),
+            &mut leading,
+            &Default::default(),
+            &Default::default(),
+            &Default::default(),
+            10.0,
+            &page_caps,
+            true,
+            &std::collections::HashSet::new(),
+            true,
+        ));
+    }
+
+    #[test]
+    fn column_break_merges_a_continued_english_paragraph() {
+        let mut runs = Vec::new();
+        for (i, text) in [
+            "this column ends with a sentence that",
+            "keeps going because the paragraph is",
+            "not finished at the bottom of this",
+            "column and must continue in the next",
+            "column without a paragraph break at",
+            "all in the middle of the sentence and",
+        ]
+        .iter()
+        .enumerate()
+        {
+            runs.push(run(text, 72.0, 700.0 - i as f32 * 12.0, 10.0, 0));
+        }
+        for (i, text) in [
+            "the paragraph carries on right here.",
+            "a second paragraph starts after this.",
+            "its body is long enough to fill the",
+            "column measure for the layout pass",
+            "and keep the right column plausible",
+            "for gutter detection in this test.",
+        ]
+        .iter()
+        .enumerate()
+        {
+            runs.push(run(text, 330.0, 700.0 - i as f32 * 12.0, 10.0, 0));
+        }
+        let layout = reconstruct(&[page(runs)]);
+        assert!(
+            layout.blocks[0].lines.iter().any(|l| l.text.contains("carries on")),
+            "column continuation must merge: {}",
+            layout.text()
+        );
+    }
+
+    #[test]
+    fn cross_page_indented_paragraph_is_not_merged() {
+        let p1 = page(body_lines(
+            &["甲方应当按照合同约定提供保洁服务并", "保证服务人员按时到场完成约定工作"],
+            72.0,
+            120.0,
+            12.0,
+            0,
+        ));
+        let mut p2_runs = body_lines(&["这是另起一段的正文内容。"], 96.0, 700.0, 12.0, 1);
+        p2_runs.extend(body_lines(&["下一行回到版心左缘继续排版。"], 72.0, 688.0, 12.0, 1));
+        p2_runs.extend(body_lines(&["再下一行仍在版心左缘。"], 72.0, 676.0, 12.0, 1));
+        let layout = reconstruct(&[p1, page(p2_runs)]);
+        assert!(
+            !layout.blocks.iter().any(|b| {
+                b.lines.iter().any(|l| l.text.contains("约定工作"))
+                    && b.lines.iter().any(|l| l.text.contains("另起一段"))
+            }),
+            "first-line indent = new paragraph: {}",
+            layout.text()
+        );
+    }
+
+    #[test]
+    fn cross_page_footer_is_not_merged() {
+        let p1 = page(body_lines(
+            &["甲方应当按照合同约定提供保洁服务并", "第 5 页 共 12 页"],
+            72.0,
+            120.0,
+            12.0,
+            0,
+        ));
+        let p2 = page(body_lines(&["保证服务人员按时到场。"], 72.0, 700.0, 12.0, 1));
+        let layout = reconstruct(&[p1, p2]);
+        assert!(
+            !layout.blocks.iter().any(|b| {
+                b.lines.iter().any(|l| l.text.contains("共 12 页"))
+                    && b.lines.iter().any(|l| l.text.contains("保证服务人员"))
+            }),
+            "folio is a barrier: {}",
+            layout.text()
+        );
+    }
+
+    #[test]
+    fn cross_page_merge_can_be_disabled() {
+        let p1 = page(body_lines(
+            &["甲方应当按照合同约定提供保洁服务并", "保证服务人员按时到场完成约定工作"],
+            72.0,
+            120.0,
+            12.0,
+            0,
+        ));
+        let p2 = page(body_lines(&["范围内的全部内容。"], 72.0, 700.0, 12.0, 1));
+        let layout = reconstruct_with(
+            &[p1, p2],
+            &LayoutOptions { merge_cross_page: false, ..LayoutOptions::default() },
+        );
+        assert_eq!(layout.blocks.len(), 2, "switch off keeps the page break");
     }
 
     #[test]

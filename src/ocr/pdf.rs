@@ -232,7 +232,9 @@ fn to_markdown_bytes_with_engine(
     let mut markdown_by_page: std::collections::BTreeMap<u32, String> =
         std::collections::BTreeMap::new();
     for run in consecutive_runs(&flow) {
-        for (number, markdown) in assemble::assemble_with(run, options.strip_furniture) {
+        for (number, markdown) in
+            assemble::assemble_with_merge(run, options.strip_furniture, options.merge_cross_page)
+        {
             markdown_by_page.insert(number, markdown);
         }
     }
@@ -257,7 +259,7 @@ fn to_markdown_bytes_with_engine(
             );
         }
     }
-    stitch_page_breaks(&mut markdown_by_page, page_count);
+    stitch_page_breaks(&mut markdown_by_page, page_count, options.merge_cross_page);
 
     let mut out = String::new();
     for number in 1..=page_count {
@@ -287,9 +289,18 @@ fn to_markdown_bytes_with_engine(
 /// Both halves are Markdown already (a text page may carry a table), so the
 /// join works on lines: when a page's last content line does not end a
 /// sentence and the next page opens with body text, the next page's first line
-/// is appended to the previous page's last line. Tables and headings stop the
-/// join.
-fn stitch_page_breaks(pages: &mut std::collections::BTreeMap<u32, String>, page_count: u32) {
+/// is appended to the previous page's last line. Tables, headings, list
+/// items, captions, folios, bare fields and repeated (masked) lines stop the
+/// join; `--no-merge-cross-page` skips this pass entirely.
+fn stitch_page_breaks(
+    pages: &mut std::collections::BTreeMap<u32, String>,
+    page_count: u32,
+    merge_cross_page: bool,
+) {
+    if !merge_cross_page {
+        return;
+    }
+    let repeated = repeated_markdown_lines(pages, page_count);
     for number in 1..page_count {
         let (Some(left), Some(right)) =
             (pages.get(&number).cloned(), pages.get(&(number + 1)).cloned())
@@ -306,7 +317,10 @@ fn stitch_page_breaks(pages: &mut std::collections::BTreeMap<u32, String>, page_
         };
         let tail = left_lines[left_index].trim_end();
         let head = right_lines[right_index].trim_start();
-        if !stitchable(tail, head) {
+        if repeated.contains(&crate::layout::furniture::mask(tail))
+            || repeated.contains(&crate::layout::furniture::mask(head))
+            || !stitchable(tail, head)
+        {
             continue;
         }
         let joined = join_cjk(tail, head);
@@ -319,9 +333,34 @@ fn stitch_page_breaks(pages: &mut std::collections::BTreeMap<u32, String>, page_
     }
 }
 
+/// Digit-masked lines repeated on enough pages to be furniture or a repeated
+/// test line. The prose path has the same guard; this second pass needs it
+/// because it sees only Markdown text.
+fn repeated_markdown_lines(
+    pages: &std::collections::BTreeMap<u32, String>,
+    page_count: u32,
+) -> std::collections::HashSet<String> {
+    use std::collections::{HashMap, HashSet};
+    let min_repeat = if page_count <= 3 { 2 } else { 3 };
+    let mut seen: HashMap<String, HashSet<u32>> = HashMap::new();
+    for (number, markdown) in pages {
+        for line in markdown.lines() {
+            let masked = crate::layout::furniture::mask(line.trim());
+            let width = masked.chars().filter(|c| !c.is_whitespace()).count();
+            if (6..=40).contains(&width) {
+                seen.entry(masked).or_default().insert(*number);
+            }
+        }
+    }
+    seen.into_iter().filter(|(_, pages)| pages.len() >= min_repeat).map(|(text, _)| text).collect()
+}
+
 /// Whether a page-final line continues into a page-opening line.
 fn stitchable(tail: &str, head: &str) -> bool {
     if tail.is_empty() || head.is_empty() {
+        return false;
+    }
+    if tail_is_field(tail) {
         return false;
     }
     // Tables and their separators are block boundaries.
@@ -332,22 +371,7 @@ fn stitchable(tail: &str, head: &str) -> bool {
     {
         return false;
     }
-    // A new numbered clause starts a block of its own.
-    if head.starts_with(|c: char| c.is_ascii_digit()) {
-        let digits: String = head.chars().take_while(|c| c.is_ascii_digit()).collect();
-        if head[digits.len()..].starts_with('.') || head[digits.len()..].starts_with(' ') {
-            return false;
-        }
-    }
-    if head.starts_with("——") || head.starts_with('-') || head.starts_with('•') {
-        return false;
-    }
-    // A Chinese numbered item ("一、", "（一）", "（三）") starts a block of
-    // its own, like the ASCII-numbered clause above.
-    let mut head_chars = head.chars();
-    if matches!(head_chars.next(), Some('（' | '('))
-        && head_chars.next().is_some_and(|c| "一二三四五六七八九十".contains(c))
-    {
+    if head_starts_block(head) {
         return false;
     }
     // A run of Chinese text does not continue into a Latin one: this layer
@@ -359,6 +383,133 @@ fn stitchable(tail: &str, head: &str) -> bool {
         return false;
     }
     !ends_sentence(tail)
+}
+
+/// Text-only block-start signals for the per-page Markdown second pass. This
+/// is deliberately a subset of `layout::flow`'s geometry-aware rules; it
+/// keeps headings, clauses, list items, captions and folios from being
+/// absorbed into the previous page.
+fn head_starts_block(head: &str) -> bool {
+    let t = head.trim_start();
+    let mut chars = t.chars();
+    let Some(first) = chars.next() else {
+        return true;
+    };
+    if first.is_ascii_digit() {
+        while chars.clone().next().is_some_and(|c| c.is_ascii_digit()) {
+            chars.next();
+        }
+        if matches!(chars.next(), Some('.' | ')' | '\u{FF0E}' | '\u{FF09}' | '\u{3001}' | ' ')) {
+            return true;
+        }
+    }
+    if matches!(first, '①'..='⑳') {
+        return true;
+    }
+    if matches!(first, '（' | '(')
+        && chars.next().is_some_and(|c| "一二三四五六七八九十".contains(c))
+    {
+        return true;
+    }
+    if matches!(first, '—' | '-' | '•' | '*') {
+        return true;
+    }
+    if t.starts_with('第') {
+        let rest = &t['第'.len_utf8()..];
+        let mut saw = false;
+        for c in rest.chars() {
+            if "一二三四五六七八九十百零〇0123456789".contains(c) {
+                saw = true;
+                continue;
+            }
+            if saw && matches!(c, '条' | '款' | '项' | '章' | '节') {
+                return true;
+            }
+            break;
+        }
+    }
+    for prefix in ["图", "表", "公式", "注：", "注:", "备注：", "备注:"] {
+        if let Some(rest) = t.strip_prefix(prefix) {
+            let rest = rest.trim_start();
+            if matches!(prefix, "注：" | "注:" | "备注：" | "备注:")
+                || rest
+                    .chars()
+                    .next()
+                    .is_some_and(|c| c.is_ascii_digit() || ('\u{FF10}'..='\u{FF19}').contains(&c))
+            {
+                return true;
+            }
+        }
+    }
+    let lower = t.to_ascii_lowercase();
+    if [
+        "figure", "fig.", "fig", "table", "chapter", "section", "part", "article", "appendix",
+        "annex",
+    ]
+    .iter()
+    .any(|prefix| {
+        lower.strip_prefix(prefix).is_some_and(|rest| {
+            rest.chars().next().is_some_and(|c| c.is_ascii_digit() || c.is_whitespace() || c == '.')
+        })
+    }) {
+        return true;
+    }
+    looks_like_folio(t) || bare_field(t)
+}
+
+fn tail_is_field(tail: &str) -> bool {
+    let t = tail.trim_end();
+    looks_like_folio(t) || bare_field(t)
+}
+
+fn looks_like_folio(t: &str) -> bool {
+    if t.is_empty() || t.chars().count() > 24 || !t.chars().any(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    if t.contains('页') {
+        return true;
+    }
+    let lower = t.to_ascii_lowercase();
+    ["page", "pg.", "pg ", "p.", "p "].iter().any(|prefix| {
+        lower.strip_prefix(prefix).is_some_and(|rest| {
+            rest.chars().any(|c| c.is_ascii_digit())
+                && rest.chars().all(|c| {
+                    c.is_ascii_digit() || c.is_whitespace() || matches!(c, '/' | 'o' | 'f')
+                })
+        })
+    })
+}
+
+fn bare_field(t: &str) -> bool {
+    !t.is_empty()
+        && t.chars().any(|c| c.is_ascii_digit())
+        && t.chars().all(|c| {
+            c.is_ascii_digit()
+                || c.is_whitespace()
+                || matches!(
+                    c,
+                    '.' | ','
+                        | '/'
+                        | '-'
+                        | '\u{2013}'
+                        | '\u{2014}'
+                        | '·'
+                        | ':'
+                        | '%'
+                        | '¥'
+                        | '$'
+                        | '€'
+                        | '£'
+                        | '('
+                        | ')'
+                        | '\u{FF08}'
+                        | '\u{FF09}'
+                        | '+'
+                        | '#'
+                        | '*'
+                        | '\''
+                )
+        })
 }
 
 fn ends_sentence(text: &str) -> bool {
@@ -1452,7 +1603,7 @@ mod tests {
         pages.insert(2u32, "求。继续正文。".to_string());
         pages.insert(3u32, "|a|b|\n|1|2|".to_string());
         pages.insert(4u32, "表后正文。".to_string());
-        stitch_page_breaks(&mut pages, 4);
+        stitch_page_breaks(&mut pages, 4, true);
         assert_eq!(pages[&1], "第一段正文到此为止的特定要求。继续正文。");
         assert_eq!(pages[&2], "");
         // A table at the page edge never absorbs the next page's prose.
@@ -1467,7 +1618,7 @@ mod tests {
         let mut pages = std::collections::BTreeMap::new();
         pages.insert(1u32, "第二页中文内容第5行用于测试无法解码的字体".to_string());
         pages.insert(2u32, "Page three readable body line 1 of the document.".to_string());
-        stitch_page_breaks(&mut pages, 2);
+        stitch_page_breaks(&mut pages, 2, true);
         assert_eq!(pages[&1], "第二页中文内容第5行用于测试无法解码的字体");
         assert_eq!(pages[&2], "Page three readable body line 1 of the document.");
 
@@ -1475,15 +1626,51 @@ mod tests {
         let mut pages = std::collections::BTreeMap::new();
         pages.insert(1u32, "现将有关事项通知如下，请遵照执行".to_string());
         pages.insert(2u32, "（一）加强组织领导，落实工作责任。".to_string());
-        stitch_page_breaks(&mut pages, 2);
+        stitch_page_breaks(&mut pages, 2, true);
         assert_eq!(pages[&2], "（一）加强组织领导，落实工作责任。");
 
         // Same script, no terminal punctuation, no list marker: still joined.
         let mut pages = std::collections::BTreeMap::new();
         pages.insert(1u32, "Page one readable body line".to_string());
         pages.insert(2u32, "continues on the next page here.".to_string());
-        stitch_page_breaks(&mut pages, 2);
+        stitch_page_breaks(&mut pages, 2, true);
         assert_eq!(pages[&1], "Page one readable body line continues on the next page here.");
+    }
+
+    #[test]
+    fn page_break_stitching_stops_at_caption_folio_and_repeated_line() {
+        for head in [
+            "图 1 系统架构示意",
+            "表2-1 设备清单",
+            "第 5 页 共 12 页",
+            "¥156.00",
+            "①乙方应当提交报告",
+        ] {
+            let mut pages = std::collections::BTreeMap::new();
+            pages.insert(1u32, "上一页正文尚未结束".to_string());
+            pages.insert(2u32, head.to_string());
+            stitch_page_breaks(&mut pages, 2, true);
+            assert_eq!(pages[&1], "上一页正文尚未结束", "{head}");
+            assert_eq!(pages[&2], head, "{head}");
+        }
+
+        let mut pages = std::collections::BTreeMap::new();
+        pages.insert(1u32, "第1页第12行任意文档识别测试".to_string());
+        pages.insert(2u32, "第2页第1行任意文档识别测试".to_string());
+        pages.insert(3u32, "第3页第1行任意文档识别测试".to_string());
+        stitch_page_breaks(&mut pages, 3, true);
+        assert_eq!(pages[&1], "第1页第12行任意文档识别测试");
+        assert_eq!(pages[&2], "第2页第1行任意文档识别测试");
+    }
+
+    #[test]
+    fn page_break_stitching_can_be_disabled() {
+        let mut pages = std::collections::BTreeMap::new();
+        pages.insert(1u32, "第一段正文到此为止的特定要".to_string());
+        pages.insert(2u32, "求。继续正文。".to_string());
+        stitch_page_breaks(&mut pages, 2, false);
+        assert_eq!(pages[&1], "第一段正文到此为止的特定要");
+        assert_eq!(pages[&2], "求。继续正文。");
     }
 
     #[test]

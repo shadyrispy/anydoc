@@ -65,3 +65,89 @@ windows 2–4. 1/2-page documents and a 5-page document with `MIN_PAGES` raised
 above its page count confirm the serial fallback; table, vertical and rotated
 pages confirm no layout regression. Every corpus produced one MD5
 across all configurations, repeats, and both glibc versions.
+
+## Paragraph merge across page and column breaks
+
+The prose path (`layout::flow`) already assembles blocks from recognized lines.
+A paragraph that runs past the bottom of a page, or past a column gutter, is
+merged back into one block before Markdown assembly. This is **on by default**
+(item 291): the gap it fixes is a paragraph split by the page edge.
+
+### Positive rule
+
+Merge the previous flow's last line with the next flow's first line only when
+all of these hold:
+
+- the previous line does not end in terminal punctuation (`.` `?` `!` or the
+  CJK `。！？…`; `;`/`:` and their full-width forms also end a block);
+- punctuation is a continuation signal rather than a terminator: the previous
+  or current line ends in `,` `，` `、` or a hyphen (`-` `‐` `–` `—` `\u{AD}`);
+- the current line starts at the body margin of its page/column (modal
+  line-start x), not at a first-line indent; for a same-page column break an
+  inset may continue at the previous line's x even when that differs from the
+  column body;
+- font size matches within 0.7 pt;
+- neither line looks like furniture (see below);
+- for Latin text, one of: open punctuation, a lowercase first word, a trailing
+  hyphen, or both lines are full-measure. A short standalone Latin line is not
+  merged just because it lacks a period.
+- for CJK text, a short previous line (a label) is merged only when either side
+  has open punctuation. This is what joins `澎思科技` + `是一家…，` while
+  leaving `核心优势` + `全自研…` as separate display labels.
+
+When the previous line ends in a real hyphen and both fragments are alphabetic,
+the existing de-hyphenation cascade still decides whether the hyphen survives;
+the merged paragraph preserves one ASCII space between English words and no
+space between CJK characters.
+
+### Negative rule (any signal blocks the merge)
+
+- heading/subheading (`is_heading_like`, display-size headings, English
+  `Chapter/Section/Part/Article/Appendix/Annex` starts);
+- list item (`a)` `1.` `1)` `1、` `（1）` `①`, or `-`/`*`/`•` bullets);
+- clause/article starts (`第十二条`, `第三条 …`) and note lines (`注：`);
+- figure/table/formula captions (`图 1`, `表2-1`, `Figure 3`, `Table 4`,
+  `公式(2)`);
+- a detected table row (`table_row_lines`);
+- a page folio (`第 5 页`, `共 12 页`, `Page 5`, `p. 5`, `- 5 -`) or a bare
+  numeric/currency line (`1`, `¥156.00`, `2025.10.24`);
+- digit-masked text repeated on three or more pages (two for documents of at
+  most three pages) and at most 40 characters wide: running heads, footers,
+  watermarks that the band pass left inline. Long repeated body paragraphs are
+  deliberately not treated as furniture;
+- first-line indent at the start of the new page/column;
+- a previous line that already ends in terminal punctuation;
+- a centered line (titles and centered captions).
+
+### Switch
+
+Merging is enabled by default. Disable it per run with:
+
+```sh
+anydoc --no-merge-cross-page input.pdf
+# or
+ANYDOC_MERGE_CROSS_PAGE=off anydoc input.pdf
+# equivalent explicit form
+ANYDOC_NO_MERGE_CROSS_PAGE=1 anydoc input.pdf
+```
+
+`--serve` accepts `"no_merge_cross_page": true`; `assemble_with_merge` and
+`LayoutOptions { merge_cross_page }` expose the same switch to library users.
+The PDF path's second per-page stitching pass (`stitch_page_breaks`) uses the
+same switch and a text-only subset of the negative rules (headings, clauses,
+list items, captions, folios, bare fields, repeated masked lines), so disabling
+the feature also disables that pass.
+
+### Limits
+
+- The form frontend (pages with a column gutter, `assemble_form`) keeps its
+  own per-page column layout; the prose merge rules do not apply there.
+- A running head that the band-based furniture pass misses and that is longer
+  than 40 characters can still sit between two halves of a paragraph. The
+  repeated-text guard prevents it from being merged into body text, but the
+  paragraph stays split. Prefer fixing the furniture band rather than loosening
+  this rule.
+- “Unfinished” is punctuation + geometry, not language understanding. A short
+  label that genuinely wraps without a comma cannot be distinguished with full
+  confidence from a heading; the rule stays conservative and reports such
+  cases in the evidence report rather than guessing.
