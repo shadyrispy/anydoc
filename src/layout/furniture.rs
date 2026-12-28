@@ -206,17 +206,6 @@ fn is_bare_numbering(text: &str) -> bool {
 /// URL/date/time shapes that a printed header or footer often uses, but that
 /// are too ambiguous to drop on position alone.
 fn looks_like_url_or_date(text: &str) -> bool {
-    if url_or_date_shape(text) {
-        return true;
-    }
-    // A date/URL that shares the footer with a page decoration
-    // ("2026-01-01 · Page 5") is still date-shaped after the decoration words
-    // dilute the digit ratio.
-    text.split(|c: char| c.is_whitespace() || matches!(c, '·' | '|' | ',' | '，' | ';' | '；'))
-        .any(|segment| !segment.is_empty() && url_or_date_shape(segment))
-}
-
-fn url_or_date_shape(text: &str) -> bool {
     let compact: String = text.chars().filter(|c| !c.is_whitespace() && *c != '\u{3000}').collect();
     if compact.is_empty() {
         return false;
@@ -233,7 +222,7 @@ fn url_or_date_shape(text: &str) -> bool {
         if c.is_ascii_digit()
             || matches!(
                 c,
-                '年' | '月' | '日' | '-' | '—' | '–' | '/' | '.' | ':' | '：' | ',' | '，'
+                '年' | '月' | '日' | '-' | '—' | '–' | '/' | '.' | ':' | '：' | ',' | '，' | '·'
             )
         {
             numeric += 1;
@@ -242,7 +231,7 @@ fn url_or_date_shape(text: &str) -> bool {
     let digits = compact.chars().filter(|c| c.is_ascii_digit()).count();
     compact.chars().next().is_some_and(|c| c.is_ascii_digit())
         && digits >= 2
-        && numeric * 10 >= compact.chars().count() * 7
+        && numeric * 100 >= compact.chars().count() * 65
 }
 
 /// A page count token hidden inside a longer footer: `第 5 页`, `共 6 页`,
@@ -1315,6 +1304,11 @@ mod tests {
             false
         ));
         assert!(!edge_band_protects("2026-01-01 第 3 页 共 9 页", 90.0, 612.0, 10.0, 10.0, false));
+        // Regression: a long English body line ending in a digit run is not a
+        // URL/date, and `PAGE 3` inside it is not a page decoration.
+        let body = "PORTRAIT PAGE 3 line 04 The quick brown fox jumps over the lazy dog 0123456789";
+        assert!(edge_band_protects(body, 500.5, 604.0, 13.0, 13.0, false), "{body}");
+        assert!(!looks_like_url_or_date(body), "{body}");
         // Real content at the edge stays.
         assert!(edge_band_protects("电子发票（增值税专用发票）", 180.0, 612.0, 12.0, 10.0, false));
         assert!(edge_band_protects("月度销售统计表", 72.0, 612.0, 12.0, 10.0, false));
@@ -1396,6 +1390,26 @@ mod tests {
             !crate::ocr::assemble::is_folio_in_margin(&ocr, 1000.0),
             "OCR prefilter must not claim the 10-12% bottom band"
         );
+    }
+
+    #[test]
+    fn bottom_edge_keeps_wordy_body_but_drops_bare_folio() {
+        let runs = vec![
+            run("正文第一行内容。", 72.0, 700.0, 12.0, 0),
+            run(
+                "PORTRAIT PAGE 3 line 04 The quick brown fox jumps over the lazy dog 0123456789",
+                72.0,
+                28.0,
+                13.0,
+                0,
+            ),
+            run("12", 300.0, 12.0, 10.0, 0),
+        ];
+        let layout = reconstruct(&[page(runs)]);
+        let text = layout.text();
+        assert!(text.contains("PORTRAIT PAGE 3 line 04"), "body line dropped: {text}");
+        assert!(text.contains("0123456789"), "body digit run dropped: {text}");
+        assert!(!text.lines().any(|line| line.trim() == "12"), "bare folio kept: {text}");
     }
 
     #[test]

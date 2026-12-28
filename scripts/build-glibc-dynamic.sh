@@ -163,8 +163,7 @@ chmod +x "$CC_WRAPPER"
 
 # ---- 3) 构建 ----
 # 可选：MNN 桥接 cdylib 与 anydoc 用同一个 buster sysroot/链接器，运行时靠
-# $ORIGIN 找同目录的 libMNN.so；缺省引擎是 qppocr，显式 `--engine auto`
-# 在 MNN 不可用时也会回退 qppocr。
+# $ORIGIN 找同目录的 libMNN.so；缺失时 anydoc 的 auto 模式会回退 qppocr。
 if [ -n "$BRIDGE_MANIFEST" ]; then
   [ -n "${MNN_LIB_DIR:-}" ] && [ -n "${MNN_INCLUDE_DIR:-}" ] \
     || die "构建桥接库需要 MNN_LIB_DIR 与 MNN_INCLUDE_DIR"

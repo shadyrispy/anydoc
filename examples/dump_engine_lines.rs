@@ -15,8 +15,8 @@ use firecrawl_pdfium::{Pdfium, RenderConfig};
 
 fn main() {
     let mut args = std::env::args().skip(1);
-    let mut engine = EngineChoice::Qppocr;
-    let mut tier = Tier::Tiny;
+    let mut engine = EngineChoice::Auto;
+    let mut tier = Tier::Small;
     let mut threads = 0usize;
     let mut page_no = 1u32;
     let mut dpi = 150u32;

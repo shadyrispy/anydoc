@@ -7,11 +7,10 @@ as soon as that page is detected, so page N's recognition overlaps page N+1's
 render and detection. Recognition results are still assembled per page in page
 order, so Markdown is byte-identical to the page-at-a-time path.
 
-The pipeline is **on by default for the MNN backend with at least five scanned
-pages** (`ANYDOC_CROSS_PAGE=auto`). It requires `--engine mnn` or
-`--engine auto`; the default qppocr backend does not support cross-page and
-stays page-at-a-time. Short MNN documents, a window over the memory budget, or
-a streaming error also keep the page-at-a-time path. Set
+The pipeline is **on by default for documents with at least five scanned
+pages** (`ANYDOC_CROSS_PAGE=auto`). Short documents, engines without cross-page
+support, a window over the memory budget, or a streaming error keep the
+page-at-a-time path, so small jobs behave exactly as before. Set
 `ANYDOC_CROSS_PAGE=off` to force the serial path or `on` to opt in explicitly.
 
 ## Switches
@@ -52,8 +51,7 @@ never mixes outputs from two runs.
 - Applies to the PDF front-end (CLI and any library path that converts a PDF).
 - Does not change `--serve` request/response fields or per-image OCR; a
   single-image request has no pages to overlap.
-- Does not change the engine version or CLI contract; with the 0.2.17 default
-  qppocr engine it is inactive unless MNN is selected explicitly.
+- Does not change the engine version, CLI contract, or default output.
 
 ## Evidence
 

@@ -36,7 +36,7 @@ struct Args {
     #[arg(long = "ocr-dpi", value_name = "DPI", value_parser = parse_dpi)]
     ocr_dpi: Option<f32>,
 
-    /// OCR engine: qppocr (default), mnn, or auto (MNN when available).
+    /// OCR engine: auto (MNN when available), mnn, or qppocr.
     #[arg(long = "engine", value_parser = parse_engine)]
     ocr_engine: Option<EngineChoice>,
 
@@ -149,7 +149,7 @@ fn main() -> ExitCode {
         }
     }
 
-    // The flag wins; otherwise `ANYDOC_ENGINE`, whose default is `qppocr`.
+    // The flag wins; otherwise `ANYDOC_ENGINE`, whose default is `auto`.
     let engine = args.ocr_engine.unwrap_or_else(|| ocr::OcrOptions::from_env().engine);
 
     if args.timing {

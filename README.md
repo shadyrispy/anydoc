@@ -14,8 +14,8 @@ Built by [Firecrawl](https://firecrawl.dev) to turn any office document into LLM
 > [qppocr](https://crates.io/crates/qppocr) engine (no ONNX Runtime, no network), **OFD** input,
 > document-level assembly (running heads/folios removed, Chinese paragraphs joined across page
 > breaks, bordered tables kept) and `anydoc --serve` (NDJSON worker for a persistent model).
-> **qppocr is the default OCR engine**; `--engine mnn` opts into ocr-rs+MNN and
-> `--engine auto` prefers MNN only when its bridge and models are installed.
+> `--engine qppocr` selects the pure-Rust qppocr backend explicitly; the
+> default remains `auto` (ocr-rs+MNN when its bridge and models are installed).
 > Cross-page paragraph merging is on by default and conservative about headings, lists, tables,
 > captions and furniture; disable it with `--no-merge-cross-page` or
 > `ANYDOC_MERGE_CROSS_PAGE=off` (rules in
@@ -28,12 +28,10 @@ Built by [Firecrawl](https://firecrawl.dev) to turn any office document into LLM
 > the hosted-OCR options documented below are upstream behaviour and are not used by this
 > fork's CLI. Consumer: [ocrscan](https://github.com/shadyrispy/ocrscan).
 >
-> With `--engine mnn` (or `--engine auto` on a MNN-capable deployment), scanned PDFs with
-> five or more OCR pages overlap one page's recognition with the next page's detection
-> through a bounded window; this is enabled by default for that backend
-> (`ANYDOC_CROSS_PAGE=auto`). The default qppocr backend does not support cross-page and
-> stays page-at-a-time. Shorter documents also stay page-at-a-time. Set
-> `ANYDOC_CROSS_PAGE=off` to force the serial path or `on` to select it explicitly.
+> Scanned PDFs with five or more OCR pages overlap one page's recognition with the next
+> page's detection through a bounded window; this is the default (`ANYDOC_CROSS_PAGE=auto`).
+> Shorter documents stay page-at-a-time. Set `ANYDOC_CROSS_PAGE=off` to force the serial
+> path or `on` to select it explicitly.
 > `ANYDOC_CROSS_PAGE_WINDOW` (3, clamped 2–4),
 > `ANYDOC_CROSS_PAGE_MIN_PAGES` (5) and `ANYDOC_CROSS_PAGE_BUDGET_MB` (192) tune it; see
 > [docs/cross-page-pipeline.md](docs/cross-page-pipeline.md). On a four-core device the
