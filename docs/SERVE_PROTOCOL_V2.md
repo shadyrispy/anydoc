@@ -1,6 +1,6 @@
 # anydoc `--serve` 协议 v2
 
-- 状态：随 anydoc 0.2.8 提供；字段随 0.2.9（`ocr_engine`）与 0.2.13（`timings`）、0.2.14（路径请求 `dpi`）增补
+- 状态：随 anydoc 0.2.8 提供；字段随 0.2.9（`ocr_engine`）与 0.2.13（`timings`）、0.2.14（路径请求 `dpi`）增补；0.2.17 起 `ocr_engine` 默认 `qppocr`（字段不变）
 - 适用范围：`anydoc --serve` 的 stdin/stdout NDJSON 契约
 - 兼容性：v1 的路径请求字段与响应含义不变；v2 只新增 `hello` 与 `ocr_page`
 
@@ -58,7 +58,7 @@ v2 在同一个流里新增两种请求：
   "memory_bytes": 268435456,
   "max_frame_bytes": 134217728,
   "engine": "anydoc",
-  "ocr_engine": "auto",
+  "ocr_engine": "qppocr",
   "build": "0.2.16",
   "elapsed_ms": 0
 }
@@ -75,7 +75,7 @@ v2 在同一个流里新增两种请求：
 | `memory_bytes` | 在途帧的总字节预算 |
 | `max_frame_bytes` | 单帧字节上限（`min(128 MiB, memory_bytes)`） |
 | `engine` | 进程标识，固定为 `anydoc` |
-| `ocr_engine` | 默认 OCR 后端选择（`auto`/`mnn`/`qppocr`，来自 `--engine` 或 `ANYDOC_ENGINE`） |
+| `ocr_engine` | 默认 OCR 后端选择（`auto`/`mnn`/`qppocr`，来自 `--engine` 或 `ANYDOC_ENGINE`；默认 `qppocr`） |
 | `build` | 构建号，来自 `ANYDOC_BUILD_ID`（`--version` 不再输出构建号） |
 | `elapsed_ms` | 处理 `hello` 的墙钟时间（通常为 `0`） |
 
@@ -274,7 +274,7 @@ stdin EOF 后：停止读取 → 关闭队列 → 已入队任务执行完 → f
 
 - v1 请求/响应字段一个不改；旧客户端不需要感知 v2。
 - 旧引擎不认 `hello` 或 `ocr_page` 时返回 `code:2`，客户端回退路径模式。
-- `--version` 输出 `anydoc <crate版本>` 单行；构建号见 `hello.build`。0.2.14 只增补路径请求 `dpi`，0.2.15/0.2.16 无字段变化。
+- `--version` 输出 `anydoc <crate版本>` 单行；构建号见 `hello.build`。0.2.14 只增补路径请求 `dpi`，0.2.15/0.2.16 无字段变化；0.2.17 仅改默认引擎为 `qppocr`，无字段变化。
 
 ---
 
