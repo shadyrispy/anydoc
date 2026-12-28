@@ -2,7 +2,7 @@
 # dynamic version), so bump it together with the workspace release version.
 [package]
 name = "anydoc-python"
-version = "0.2.16"
+version = "0.2.17"
 edition = "2024"
 description = "Python bindings for anydoc"
 license = "MIT"

@@ -59,7 +59,7 @@ v2 在同一个流里新增两种请求：
   "max_frame_bytes": 134217728,
   "engine": "anydoc",
   "ocr_engine": "qppocr",
-  "build": "0.2.16",
+  "build": "0.2.17",
   "elapsed_ms": 0
 }
 ```
