@@ -88,12 +88,7 @@ pub fn assemble_page_with_options(
     strip_page_numbers: bool,
 ) -> String {
     let pages = [PageLines { number: 1, width, height, lines }];
-    join_pages(assemble_with_options(
-        &pages,
-        strip_furniture,
-        merge_cross_page,
-        strip_page_numbers,
-    ))
+    join_pages(assemble_with_options(&pages, strip_furniture, merge_cross_page, strip_page_numbers))
 }
 
 /// Like [`assemble`], with page-furniture stripping switchable. When

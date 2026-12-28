@@ -1294,7 +1294,11 @@ mod tests {
         }
         let stripped = reconstruct_with(
             &pages_vec,
-            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+            &LayoutOptions {
+                strip_furniture: false,
+                merge_cross_page: true,
+                strip_page_numbers: true,
+            },
         );
         for p in 1..=3 {
             assert!(!stripped.text().contains(&format!("- {p} -")), "folio kept");
@@ -1309,7 +1313,11 @@ mod tests {
         let runs = vec![run("正文内容。", 72.0, 720.0, 10.0, 0), run("12", 300.0, 70.0, 10.0, 0)];
         let one = reconstruct_with(
             &[page(runs)],
-            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+            &LayoutOptions {
+                strip_furniture: false,
+                merge_cross_page: true,
+                strip_page_numbers: true,
+            },
         );
         assert!(!one.text().contains("12"));
 
@@ -1322,7 +1330,11 @@ mod tests {
         }
         let broken = reconstruct_with(
             &pages_vec,
-            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+            &LayoutOptions {
+                strip_furniture: false,
+                merge_cross_page: true,
+                strip_page_numbers: true,
+            },
         );
         for value in ["7", "2", "9"] {
             assert!(!broken.text().contains(value), "band bare digit kept: {value}");
@@ -1338,7 +1350,11 @@ mod tests {
         ];
         let kept = reconstruct_with(
             &[page(runs)],
-            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+            &LayoutOptions {
+                strip_furniture: false,
+                merge_cross_page: true,
+                strip_page_numbers: true,
+            },
         );
         assert!(kept.text().contains("2024"));
         assert!(kept.text().contains("12"));
@@ -1350,14 +1366,22 @@ mod tests {
             vec![run("正文内容。", 72.0, 720.0, 10.0, 0), run("第十二页", 280.0, 70.0, 10.0, 0)];
         let label = reconstruct_with(
             &[page(runs)],
-            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+            &LayoutOptions {
+                strip_furniture: false,
+                merge_cross_page: true,
+                strip_page_numbers: true,
+            },
         );
         assert!(!label.text().contains("第十二页"));
 
         let runs = vec![run("正文内容。", 72.0, 720.0, 10.0, 0), run("十二", 300.0, 70.0, 10.0, 0)];
         let bare = reconstruct_with(
             &[page(runs)],
-            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+            &LayoutOptions {
+                strip_furniture: false,
+                merge_cross_page: true,
+                strip_page_numbers: true,
+            },
         );
         assert!(!bare.text().contains("十二"));
 
@@ -1365,7 +1389,11 @@ mod tests {
             vec![run("正文内容。", 72.0, 720.0, 10.0, 0), run("二〇二四年", 200.0, 400.0, 10.0, 0)];
         let year = reconstruct_with(
             &[page(runs)],
-            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+            &LayoutOptions {
+                strip_furniture: false,
+                merge_cross_page: true,
+                strip_page_numbers: true,
+            },
         );
         assert!(year.text().contains("二〇二四年"));
     }
@@ -1376,7 +1404,11 @@ mod tests {
             vec![run("正文内容。", 72.0, 720.0, 10.0, 0), run("第1页 共1页", 250.0, 70.0, 10.0, 0)];
         let stripped = reconstruct_with(
             &[page(runs)],
-            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+            &LayoutOptions {
+                strip_furniture: false,
+                merge_cross_page: true,
+                strip_page_numbers: true,
+            },
         );
         assert!(!stripped.text().contains("第1页"));
 
@@ -1384,7 +1416,11 @@ mod tests {
             vec![run("正文内容。", 72.0, 720.0, 10.0, 0), run("2024", 280.0, 400.0, 10.0, 0)];
         let kept = reconstruct_with(
             &[page(runs)],
-            &LayoutOptions { strip_furniture: false, merge_cross_page: true, strip_page_numbers: true },
+            &LayoutOptions {
+                strip_furniture: false,
+                merge_cross_page: true,
+                strip_page_numbers: true,
+            },
         );
         assert!(kept.text().contains("2024"));
     }
@@ -1399,7 +1435,11 @@ mod tests {
         }
         let kept = reconstruct_with(
             &pages_vec,
-            &LayoutOptions { strip_furniture: true, merge_cross_page: true, strip_page_numbers: false },
+            &LayoutOptions {
+                strip_furniture: true,
+                merge_cross_page: true,
+                strip_page_numbers: false,
+            },
         );
         assert!(kept.text().contains('1'));
         assert!(kept.text().contains('3'));

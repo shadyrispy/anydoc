@@ -592,8 +592,7 @@ fn recover_rows_parallel(
                 let confidence =
                     recognized.iter().map(|line| line.confidence).fold(0.0f32, f32::max);
                 let found_text = !candidate.is_empty();
-                if found_text
-                    && best.as_ref().is_none_or(|(_, best_conf)| confidence > *best_conf)
+                if found_text && best.as_ref().is_none_or(|(_, best_conf)| confidence > *best_conf)
                 {
                     best = Some((candidate, confidence));
                 }
@@ -776,9 +775,7 @@ fn run_cell_jobs(
             elapsed[index] = ms;
         }
         if drift > 0 {
-            log::warn!(
-                "table: cell parallel drift on {drift}/{count} reads; using serial results"
-            );
+            log::warn!("table: cell parallel drift on {drift}/{count} reads; using serial results");
         }
     }
 
@@ -1101,10 +1098,7 @@ mod tests {
         // crops, so the quota cuts it at MAX_CELL_CROPS in row-major order.
         let (w, h) = (300usize, 250usize);
         let rgb = blank(w, h);
-        let grid = Grid {
-            xs: (0..=13).map(|index| index * 20).collect(),
-            ys: vec![0, 100, 200],
-        };
+        let grid = Grid { xs: (0..=13).map(|index| index * 20).collect(), ys: vec![0, 100, 200] };
         let (plans, jobs, crops) = build_cell_plans(&rgb, w as u32, &grid, &[]);
         assert_eq!(plans.len(), 2);
         assert_eq!(crops, MAX_CELL_CROPS);
@@ -1155,12 +1149,7 @@ mod tests {
             Ok(vec![OcrLine {
                 text: format!("w{width}h{height}s{checksum}"),
                 confidence,
-                quad: [
-                    [1.0, 1.0],
-                    [2.0, 1.0],
-                    [2.0, 2.0],
-                    [1.0, 2.0],
-                ],
+                quad: [[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]],
                 size: Some(10.0),
                 source: crate::layout::TextSource::Ocr,
                 fill_color: None,
@@ -1173,23 +1162,11 @@ mod tests {
     fn parallel_rows_match_the_serial_rows() {
         let (w, h) = (300usize, 250usize);
         let rgb = blank(w, h);
-        let grid = Grid {
-            xs: (0..=5).map(|index| index * 50).collect(),
-            ys: vec![0, 100, 200],
-        };
+        let grid = Grid { xs: (0..=5).map(|index| index * 50).collect(), ys: vec![0, 100, 200] };
         let (x0, x1) = (grid.xs[0], *grid.xs.last().unwrap());
         let mut timing = SegmentTimings::default();
-        let (serial_rows, serial_crops) = recover_rows_serial(
-            &EchoOcr,
-            &rgb,
-            w as u32,
-            &grid,
-            &[],
-            x0,
-            x1,
-            None,
-            &mut timing,
-        );
+        let (serial_rows, serial_crops) =
+            recover_rows_serial(&EchoOcr, &rgb, w as u32, &grid, &[], x0, x1, None, &mut timing);
         let (parallel_rows, parallel_crops, _) =
             recover_rows_parallel(&EchoOcr, &rgb, w as u32, &grid, &[], x0, x1, 4);
         assert_eq!(serial_rows, parallel_rows);
