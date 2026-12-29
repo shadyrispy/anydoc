@@ -479,7 +479,7 @@ fn join_wrapped_rows(rows: Vec<Row>, height: f32) -> String {
             && aligned
             && continuation
             && gap <= 1.2 * height
-            && !starts_list_item(&row.text);
+            && marker_role(&acc.text, &row.text) != MarkerRole::Item;
         if joinable {
             join_text(&mut acc.text, &row.text);
             // 判据看"上一行"本身的右缘/底缘，而不是整段的最大值：否则
@@ -512,22 +512,79 @@ fn ends_soft_punct(text: &str) -> bool {
     matches!(last, '，' | '、' | ',')
 }
 
-/// 列表项起始（a) / （1） / ①）：各自成段，不并入上一行。
-fn starts_list_item(text: &str) -> bool {
+/// Format of a line-leading list marker (`a)` / `（1）` / `①`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MarkerKind {
+    None,
+    Circled,
+    Other,
+}
+
+/// Same-page structural role of a marker. Only `Item` blocks a join; `Inline`
+/// is a mid-paragraph enumeration and `None` is not a marker at all.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MarkerRole {
+    None,
+    Item,
+    Inline,
+}
+
+/// Format of the list marker at the start of `text`.
+fn marker_kind(text: &str) -> MarkerKind {
     let t = text.trim_start();
     let mut chars = t.chars();
     let Some(first) = chars.next() else {
-        return false;
+        return MarkerKind::None;
     };
     if first.is_ascii_alphabetic() || first.is_ascii_digit() {
         let rest: String = chars.take(2).collect();
-        return rest.starts_with(')') || rest.starts_with('.') || rest.starts_with('）');
+        return if rest.starts_with(')') || rest.starts_with('.') || rest.starts_with('）') {
+            MarkerKind::Other
+        } else {
+            MarkerKind::None
+        };
     }
     if matches!(first, '（' | '(') {
         let rest: String = chars.take(4).collect();
-        return rest.contains('）') || rest.contains(')');
+        return if rest.contains('）') || rest.contains(')') {
+            MarkerKind::Other
+        } else {
+            MarkerKind::None
+        };
     }
-    ('\u{2460}'..='\u{2473}').contains(&first)
+    if ('\u{2460}'..='\u{2473}').contains(&first) {
+        return MarkerKind::Circled;
+    }
+    MarkerKind::None
+}
+
+/// Role of the marker at the start of `cur`, given the line it would join to.
+/// `；①②③` folded to a new line is inline; a real page list item keeps its
+/// own line. Without a soft separator before it a circled marker is treated
+/// conservatively as an item, preserving the pre-323 behavior.
+fn marker_role(prev: &str, cur: &str) -> MarkerRole {
+    match marker_kind(cur) {
+        MarkerKind::None => MarkerRole::None,
+        MarkerKind::Other => MarkerRole::Item,
+        MarkerKind::Circled => {
+            if ends_soft_boundary(prev) {
+                MarkerRole::Inline
+            } else {
+                MarkerRole::Item
+            }
+        }
+    }
+}
+
+/// Line ends on soft punctuation that an enumeration can continue past.
+fn ends_soft_boundary(text: &str) -> bool {
+    let Some(last) = text.trim_end().chars().last() else {
+        return false;
+    };
+    matches!(
+        last,
+        '，' | '、' | ',' | '；' | ';' | '：' | ':' | '-' | '\u{2014}' | '\u{2013}'
+    )
 }
 
 /// Joins two wrapped halves: CJK joins without a space, Latin keeps one.

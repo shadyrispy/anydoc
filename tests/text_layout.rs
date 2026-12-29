@@ -82,3 +82,18 @@ fn empty_input_renders_empty() {
     assert_eq!(to_markdown(&lines, 1000.0, 1000.0), "");
     assert_eq!(to_markdown(&[], 1000.0, 1000.0), "");
 }
+
+#[test]
+fn ocr_wrapped_line_starting_with_circled_joins_previous_row() {
+    // §8.2 #3: `；②…` was wrapped to the next OCR row but the sentence has not
+    // ended, so the row must join its predecessor rather than start a new one.
+    let lines = vec![
+        line("本条规定：①申请人应当提交完整材料；", 50.0, 100.0, 560.0, 130.0),
+        line("②受理机关应当当场审查并作出决定；", 50.0, 145.0, 560.0, 175.0),
+        line("③审查通过的予以登记并向社会公开；", 50.0, 190.0, 560.0, 220.0),
+        line("④其他事项依照相关规定办理。", 50.0, 235.0, 560.0, 265.0),
+    ];
+    let markdown = to_markdown(&lines, 1000.0, 1000.0);
+    assert_eq!(markdown.lines().count(), 1, "{markdown}");
+    assert!(markdown.contains("；②受理机关"), "{markdown}");
+}
