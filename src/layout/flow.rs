@@ -273,6 +273,7 @@ pub fn into_blocks_with(
     let page_caps = page_capacities(&lines);
     let table_rows = table_row_lines(&lines, &page_caps);
     let repeated = repeated_texts(&lines);
+    let heading_evidence = page_start_heading_evidence(&lines, body_size, &page_caps);
 
     let mut previous_index: Option<usize> = None;
     for (index, line) in lines.into_iter().enumerate() {
@@ -293,6 +294,7 @@ pub fn into_blocks_with(
                 table_row,
                 &repeated,
                 &left_support,
+                heading_evidence[index],
                 page_sizes,
                 merge_cross_page,
             ),
@@ -465,6 +467,7 @@ fn is_block_break(
     table_row: bool,
     repeated: &std::collections::HashSet<String>,
     left_support: &std::collections::HashMap<(usize, u8), (usize, usize)>,
+    cur_heading: Option<HeadingEvidence>,
     page_sizes: &[(f32, f32)],
     merge_cross_page: bool,
 ) -> bool {
@@ -492,6 +495,7 @@ fn is_block_break(
             page_caps,
             repeated,
             heading_line,
+            cur_heading,
             body_size,
             page_sizes,
             merge_cross_page,
@@ -984,8 +988,133 @@ struct CrossBreakSignals {
     spacing_break: Option<bool>,
 }
 
+/// Outcome of a cross-page/column paragraph decision.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Decision {
+    Continue,
+    Break,
+}
+
+/// Tunable weights for [`CrossBreakSignals::decide`]. The defaults reproduce
+/// the pre-323 boolean chain exactly; `default_policy_matches_legacy` proves it
+/// by brute-forcing the whole signal domain.
+#[derive(Clone, Copy, Debug)]
+struct MergeWeights {
+    /// First line flush with the body margin. Only reached once the hard gates
+    /// (`block_protected`, geometry, indent, terminal) have all passed.
+    indent_flush: i32,
+    /// Aggregate continuation cue: open punctuation, lowercase start, trailing
+    /// hyphen, or both measures full. This is the `continuation_evidence`
+    /// field, weighted as one term so a single cue always outweighs the two
+    /// no-evidence penalties below.
+    continuation: i32,
+    /// Short previous line; votes only when there is no continuation cue.
+    prev_short: i32,
+    /// Fully-Latin boundary; votes only when there is no continuation cue.
+    latin: i32,
+    /// A page/column-start list-item marker.
+    cur_list_item: i32,
+}
+
+impl Default for MergeWeights {
+    fn default() -> Self {
+        Self { indent_flush: 2, continuation: 3, prev_short: 2, latin: 2, cur_list_item: 4 }
+    }
+}
+
+/// Decision thresholds. `title_veto_at` is in [`HeadingEvidence`] points.
+#[derive(Clone, Copy, Debug)]
+struct MergePolicy {
+    weights: MergeWeights,
+    continue_at: i32,
+    title_veto_at: u8,
+}
+
+impl Default for MergePolicy {
+    fn default() -> Self {
+        Self { weights: MergeWeights::default(), continue_at: 2, title_veto_at: 5 }
+    }
+}
+
+/// Pre-scanned title evidence for a line that starts a page or column (§5.5).
+/// Only consulted at those boundaries; page-interior short lines are left to
+/// the existing same-page rules.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct HeadingEvidence {
+    score: u8,
+}
+
+impl HeadingEvidence {
+    fn vetoes(&self, policy: &MergePolicy) -> bool {
+        self.score >= policy.title_veto_at
+    }
+}
+
 impl CrossBreakSignals {
-    fn continues(&self) -> bool {
+    /// Weighted decision. The hard barriers are the legacy early returns,
+    /// kept verbatim so the default policy is byte-identical to the old chain.
+    /// `heading` and `marker` are the two new signals; both are inert when
+    /// absent (`None` / `MarkerRole::None`).
+    fn decide(&self, heading: Option<HeadingEvidence>, list_item: bool) -> Decision {
+        let policy = MergePolicy::default();
+        if self.block_protected || !self.size_ok || self.spacing_break == Some(true) {
+            return Decision::Break;
+        }
+        if self.next_top_left == Some(false) {
+            return Decision::Break;
+        }
+        if self.tail_at_bottom == Some(false) && !self.hyphen_break && !self.open_punct {
+            return Decision::Break;
+        }
+        // A hyphen is the strongest continuation signal: the word itself was
+        // cut, so punctuation/measure heuristics must not stop the join.
+        if self.hyphen_break {
+            return if self.indent == IndentSignal::Indented {
+                Decision::Break
+            } else {
+                Decision::Continue
+            };
+        }
+        if self.indent != IndentSignal::Flush {
+            return Decision::Break;
+        }
+        // Strong sentence ends still close a paragraph. The semicolon is the
+        // deliberate exception: legal/technical Chinese uses it inside a
+        // paragraph, so a page ending on `；` is continued.
+        if self.terminal && !self.semicolon && !self.colon {
+            return Decision::Break;
+        }
+        // A page/column-start line that scores as a title is a hard veto: the
+        // previous page's body must not swallow it.
+        if heading.is_some_and(|evidence| evidence.vetoes(&policy)) {
+            return Decision::Break;
+        }
+        let weights = policy.weights;
+        let mut score = weights.indent_flush;
+        if self.continuation_evidence {
+            score += weights.continuation;
+        } else {
+            if self.prev_short {
+                score -= weights.prev_short;
+            }
+            if self.latin {
+                score -= weights.latin;
+            }
+        }
+        if list_item {
+            score -= weights.cur_list_item;
+        }
+        if score >= policy.continue_at {
+            Decision::Continue
+        } else {
+            Decision::Break
+        }
+    }
+
+    /// Frozen copy of the pre-323 boolean chain, used only to prove the
+    /// default policy is equivalent.
+    #[cfg(test)]
+    fn legacy_continues(&self) -> bool {
         if self.block_protected || !self.size_ok || self.spacing_break == Some(true) {
             return false;
         }
@@ -995,17 +1124,12 @@ impl CrossBreakSignals {
         if self.tail_at_bottom == Some(false) && !self.hyphen_break && !self.open_punct {
             return false;
         }
-        // A hyphen is the strongest continuation signal: the word itself was
-        // cut, so punctuation/measure heuristics must not stop the join.
         if self.hyphen_break {
             return self.indent != IndentSignal::Indented;
         }
         if self.indent != IndentSignal::Flush {
             return false;
         }
-        // Strong sentence ends still close a paragraph. The semicolon is the
-        // deliberate exception: legal/technical Chinese uses it inside a
-        // paragraph, so a page ending on `；` is continued.
         if self.terminal && !self.semicolon && !self.colon {
             return false;
         }
@@ -1029,6 +1153,7 @@ fn cross_page_continues(
     page_caps: &std::collections::HashMap<usize, usize>,
     repeated: &std::collections::HashSet<String>,
     heading_line: bool,
+    heading: Option<HeadingEvidence>,
     body_size: f32,
     page_sizes: &[(f32, f32)],
     merge_cross_page: bool,
@@ -1113,7 +1238,98 @@ fn cross_page_continues(
         tail_at_bottom,
         spacing_break: None,
     };
-    signals.continues()
+    signals.decide(heading, false) == Decision::Continue
+}
+
+/// Pre-scan title evidence for every line that starts a page or column.
+/// `None` elsewhere: page-interior lines keep the same-page rules untouched.
+fn page_start_heading_evidence(
+    lines: &[Line],
+    body_size: f32,
+    page_caps: &std::collections::HashMap<usize, usize>,
+) -> Vec<Option<HeadingEvidence>> {
+    let mut out = Vec::with_capacity(lines.len());
+    for (index, line) in lines.iter().enumerate() {
+        let starts_flow = index == 0 || {
+            let prev = &lines[index - 1];
+            prev.pages.last() != Some(&line.pages[0]) || prev.column != line.column
+        };
+        if starts_flow {
+            let capacity = page_caps.get(&line.pages[0]).copied().unwrap_or(28);
+            out.push(Some(heading_evidence_for(
+                line,
+                lines.get(index + 1),
+                body_size,
+                capacity,
+            )));
+        } else {
+            out.push(None);
+        }
+    }
+    out
+}
+
+/// §5.5 title score for a line that starts a page or column. Only the strong
+/// (`>= title_veto_at`) case is acted on. TextLayer font size/bold/centred are
+/// used when present; OCR lines fall back to text shape because a uniform
+/// recognition size carries no heading signal.
+fn heading_evidence_for(
+    cur: &Line,
+    next: Option<&Line>,
+    body_size: f32,
+    capacity: usize,
+) -> HeadingEvidence {
+    let text = cur.text.trim();
+    let len = text.chars().count();
+    let measure = capacity.max(16);
+    let mut score: i32 = 0;
+    if is_heading_like(text) || is_clause_line(text) || starts_english_heading(text) {
+        score += 4;
+    }
+    if body_size > 0.0 && cur.font_size >= 1.15 * body_size {
+        score += 3;
+    }
+    if cur.bold {
+        score += 2;
+    }
+    if cur.centered {
+        score += 2;
+    }
+    let terminal = ends_terminal(text);
+    let short = len * 5 <= measure * 3;
+    if short && !terminal {
+        score += 1;
+    }
+    let next_body = next.is_some_and(|n| {
+        let nlen = n.text.trim().chars().count();
+        nlen > len
+            && !is_heading_like(&n.text)
+            && !is_clause_line(&n.text)
+            && !starts_note(&n.text)
+            && !starts_caption(&n.text)
+            && !starts_footnote(&n.text)
+            && !looks_like_page_folio(&n.text)
+            && !starts_list_item(&n.text)
+    });
+    // A short, non-terminal line at a page/column start that introduces a
+    // longer body line reads as a one-line paragraph of its own.
+    let standalone = short && !terminal && next_body;
+    if standalone {
+        score += 2;
+    }
+    if next_body {
+        score += 2;
+    }
+    let upperish = !is_cjk(text)
+        && text.chars().any(|c| c.is_uppercase())
+        && !text.chars().any(|c| c.is_lowercase());
+    if upperish {
+        score += 1;
+    }
+    if ends_open(text) || ends_semicolon(text) || ends_colon(text) {
+        score -= 2;
+    }
+    HeadingEvidence { score: score.clamp(0, 255) as u8 }
 }
 
 /// Page-start geometry: the line begins in the left half and at or below the
@@ -1797,6 +2013,7 @@ mod tests {
             true,
             &std::collections::HashSet::new(),
             &Default::default(),
+            None,
             &[],
             true,
         ));
@@ -2478,5 +2695,165 @@ mod tests {
         ];
         let texts = block_texts(&into_blocks(lines));
         assert_eq!(texts.len(), 2, "short labels merged: {texts:?}");
+    }
+
+    fn two_page_lines(p1: &[&str], p2: &[&str]) -> crate::layout::Layout {
+        let page1 = page(body_lines(p1, 72.0, 120.0, 12.0, 0));
+        let page2 = page(body_lines(p2, 72.0, 700.0, 12.0, 1));
+        reconstruct(&[page1, page2])
+    }
+
+    #[test]
+    fn default_policy_reproduces_legacy_cross_page_decisions() {
+        // Brute-force the whole finite signal domain (3 indents, 3^3 options,
+        // 2^10 booleans) and demand the weighted policy match the frozen
+        // legacy chain exactly. This is what "default weights reproduce the
+        // old decisions" is pinned to.
+        let option = |n: u8| match n {
+            0 => None,
+            1 => Some(false),
+            _ => Some(true),
+        };
+        let mut checked: u64 = 0;
+        for indent in [IndentSignal::Flush, IndentSignal::Indented, IndentSignal::Unknown] {
+            for bits in 0u32..(1 << 10) {
+                for spacing in 0..3u8 {
+                    for next_tl in 0..3u8 {
+                        for tail in 0..3u8 {
+                            let signals = CrossBreakSignals {
+                                indent,
+                                block_protected: bits & 1 != 0,
+                                size_ok: bits & 2 != 0,
+                                terminal: bits & 4 != 0,
+                                semicolon: bits & 8 != 0,
+                                colon: bits & 16 != 0,
+                                prev_short: bits & 32 != 0,
+                                continuation_evidence: bits & 64 != 0,
+                                open_punct: bits & 128 != 0,
+                                latin: bits & 256 != 0,
+                                hyphen_break: bits & 512 != 0,
+                                next_top_left: option(next_tl),
+                                tail_at_bottom: option(tail),
+                                spacing_break: option(spacing),
+                            };
+                            let expected = signals.legacy_continues();
+                            let got = signals.decide(None, false) == Decision::Continue;
+                            assert_eq!(got, expected, "signals={signals:?}");
+                            checked += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked > 80_000, "only enumerated {checked}");
+    }
+
+    #[test]
+    fn plain_title_at_page_top_not_merged() {
+        let layout = two_page_lines(
+            &["本项目的建设目标是提升治理能力水平并", "完善制度体系与运行机制的若干关键环节"],
+            &["项目概况", "本项目围绕数字治理展开覆盖多个业务领域和关键环节"],
+        );
+        assert!(
+            !boundary_merged(&layout, "完善制度体系与运行机制的若干关键环节", "项目概况"),
+            "{}",
+            layout.text()
+        );
+        // The title is a block of its own, neither trailing the previous page
+        // nor glued to the body below it.
+        let title_block = layout
+            .blocks
+            .iter()
+            .find(|block| block.lines.iter().any(|line| line.text.contains("项目概况")))
+            .expect("title block");
+        assert_eq!(title_block.lines.len(), 1, "{}", layout.text());
+    }
+
+    #[test]
+    fn body_continuation_still_merges() {
+        let layout = two_page_lines(
+            &["本项目的建设目标是提升治理能力水平并", "完善制度体系与运行机制的若干关键环节"],
+            &[
+                "范围内的全部内容需要继续按照本条规定处理",
+                "并做好相关记录与归档工作确保全过程可追溯",
+            ],
+        );
+        assert!(
+            boundary_merged(
+                &layout,
+                "完善制度体系与运行机制的若干关键环节",
+                "范围内的全部内容需要继续按照本条规定处理"
+            ),
+            "{}",
+            layout.text()
+        );
+    }
+
+    #[test]
+    fn plain_title_uniform_ocr_font_not_merged() {
+        // §8.2 #2: with a uniform OCR font size the size/bold/centred signals
+        // are silent; the text shape alone (short + standalone + next body)
+        // must still reach title_veto_at.
+        let title = Line {
+            text: "项目概况".into(),
+            x0: 72.0,
+            baseline: 700.0,
+            indent: 0,
+            font_size: 10.0,
+            bold: false,
+            centered: false,
+            source: crate::layout::TextSource::Ocr,
+            column: 0,
+            pages: vec![1],
+        };
+        let next = Line {
+            text: "本项目围绕数字治理展开覆盖多个业务领域和关键环节".into(),
+            x0: 72.0,
+            baseline: 688.0,
+            indent: 0,
+            font_size: 10.0,
+            bold: false,
+            centered: false,
+            source: crate::layout::TextSource::Ocr,
+            column: 0,
+            pages: vec![1],
+        };
+        let evidence = heading_evidence_for(&title, Some(&next), 10.0, 24);
+        assert!(evidence.vetoes(&MergePolicy::default()), "score={}", evidence.score);
+    }
+
+    #[test]
+    fn merge_cross_page_false_keeps_page_boundaries() {
+        let p1 = page(body_lines(
+            &["本项目的建设目标是提升治理能力水平并", "完善制度体系与运行机制的若干关键环节"],
+            72.0,
+            120.0,
+            12.0,
+            0,
+        ));
+        let p2 = page(body_lines(
+            &["项目概况", "本项目围绕数字治理展开覆盖多个业务领域和关键环节"],
+            72.0,
+            700.0,
+            12.0,
+            1,
+        ));
+        let disabled = crate::layout::LayoutOptions {
+            merge_cross_page: false,
+            ..crate::layout::LayoutOptions::default()
+        };
+        let merged = reconstruct_with(&[p1.clone(), p2.clone()], &disabled);
+        // Every block stays within one page: no page boundary is crossed.
+        for block in &merged.blocks {
+            let pages: std::collections::BTreeSet<usize> =
+                block.lines.iter().flat_map(|line| line.pages.iter().copied()).collect();
+            assert_eq!(pages.len(), 1, "block crosses pages: {:?}", block.lines);
+        }
+        // Byte-exact golden: the disabled path never joins across the page
+        // break (title and body stay in separate blocks).
+        assert_eq!(
+            merged.text(),
+            "本项目的建设目标是提升治理能力水平并\n完善制度体系与运行机制的若干关键环节\n\n项目概况\n\n本项目围绕数字治理展开覆盖多个业务领域和关键环节\n"
+        );
     }
 }
