@@ -104,8 +104,31 @@ fn body_lefts(lines: &[Line]) -> std::collections::HashMap<(usize, u8), f32> {
     counts
         .into_iter()
         .map(|(key, buckets)| {
-            let (x, _) =
-                buckets.into_iter().max_by_key(|(_, count)| *count).expect("non-empty buckets");
+            // Ties in the modal x must resolve deterministically: HashMap
+            // iteration order otherwise made the same page segment
+            // differently across runs (independent verifier B2). Among equally
+            // frequent buckets take the one nearest the page's median left:
+            // OCR jitter spreads a single body margin over a few adjacent
+            // buckets, and the centre of that cluster is the margin. The
+            // final x0 tie-break keeps the choice total.
+            let median = {
+                let mut all: Vec<i32> =
+                    buckets.iter().flat_map(|(x, count)| std::iter::repeat_n(*x, *count)).collect();
+                all.sort_unstable();
+                all[all.len() / 2]
+            };
+            let (x, _) = buckets
+                .into_iter()
+                .max_by(|(xa, ca), (xb, cb)| {
+                    ca.cmp(cb)
+                        .then_with(|| {
+                            let da = (i64::from(*xa) - i64::from(median)).abs();
+                            let db = (i64::from(*xb) - i64::from(median)).abs();
+                            db.cmp(&da)
+                        })
+                        .then_with(|| xb.cmp(xa))
+                })
+                .expect("non-empty buckets");
             (key, x as f32)
         })
         .collect()
@@ -3127,5 +3150,52 @@ mod tests {
         ];
         let layout = reconstruct(&[page(runs)]);
         assert_eq!(layout.blocks.len(), 1, "{}", layout.text());
+    }
+
+    #[test]
+    fn modal_body_left_ties_resolve_deterministically() {
+        // Verifier B2: equal modal buckets used to resolve in HashMap order, so
+        // one binary produced different Markdown for one input. Six body lines
+        // split evenly between two buckets, plus a low-x folio.
+        let mut lines = Vec::new();
+        for (index, x) in [193.0, 203.0, 193.0, 203.0, 193.0, 203.0].iter().enumerate() {
+            lines.push(make_line("正文内容", *x, 700.0 - index as f32 * 12.0, 10.0, false));
+        }
+        lines.push(make_line("第 3 页", 50.0, 40.0, 8.0, false));
+        let first = body_lefts(&lines);
+        for _ in 0..100 {
+            assert_eq!(body_lefts(&lines), first, "body_lefts must be deterministic");
+        }
+        assert_eq!(first[&(0usize, 0u8)], 193.0, "the tie follows the clause median");
+    }
+
+    #[test]
+    fn modal_body_left_tie_follows_the_ocr_jitter_cluster() {
+        // A scanned page spreads one bullet margin over four adjacent buckets
+        // and puts the section heading far left. The smallest x0 is the
+        // heading - choosing it turns every body line into an "indented"
+        // continuation - so the clause median decides instead.
+        let mut lines = Vec::new();
+        for (index, x) in [259.0, 261.0, 263.0, 265.0, 182.0].iter().enumerate() {
+            lines.push(make_line(
+                "一识别从组织获得价值的直接顾客和间接顾客",
+                *x,
+                700.0 - index as f32 * 12.0,
+                10.0,
+                false,
+            ));
+        }
+        let lefts = body_lefts(&lines);
+        assert_eq!(lefts[&(0usize, 0u8)], 261.0);
+    }
+
+    #[test]
+    fn modal_body_left_keeps_a_clear_majority() {
+        // No tie: the median clause must not override the most frequent x.
+        let mut lines = Vec::new();
+        for (index, x) in [193.0, 203.0, 193.0, 193.0].iter().enumerate() {
+            lines.push(make_line("正文内容", *x, 700.0 - index as f32 * 12.0, 10.0, false));
+        }
+        assert_eq!(body_lefts(&lines)[&(0usize, 0u8)], 193.0);
     }
 }
