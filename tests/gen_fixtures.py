@@ -8,6 +8,12 @@ unified recovery policy in the filename: `name--recovers.ext`, `name--skips.ext`
 `name--ignores.ext`, `name--errors.ext`. Files under abuse/ are resource-abuse
 shapes and are excluded from the baseline snapshot run.
 
+One file is captured rather than generated: `pdf/page-start-plain-title.pdf` is
+printed from `fixture-src/page-start-plain-title.html` with headless Chrome
+(`--headless --print-to-pdf`) because its line breaking - the page ending
+mid-sentence and the next page opening on a short unnumbered title - is the
+whole point of the fixture. Refresh it the same way when the HTML changes.
+
 Usage: python tests/gen_fixtures.py [--skip-office]
 """
 

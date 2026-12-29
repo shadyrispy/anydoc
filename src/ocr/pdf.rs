@@ -348,6 +348,18 @@ fn stitch_page_breaks(
         };
         let tail = left_lines[left_index].trim_end();
         let head = right_lines[right_index].trim_start();
+        // Independent verifier B1: the layout layer already separates a
+        // page-top plain title, but this text-only stitch pass used to rejoin
+        // it. Mirror the short-line + followed-by-body evidence before the
+        // generic stitchable check.
+        let next_body = right_lines
+            .iter()
+            .skip(right_index + 1)
+            .map(|line| line.trim())
+            .find(|line| !line.is_empty());
+        if head_is_plain_title(head, next_body) {
+            continue;
+        }
         let left_bottom = page_geometries.get(&number).is_some_and(|g| g.tail_bottom);
         if !left_bottom && !tail_ends_open(tail) && !tail_ends_hyphen(tail) {
             continue;
@@ -500,6 +512,56 @@ fn stitchable(tail: &str, head: &str) -> bool {
         return false;
     }
     !ends_sentence(tail)
+}
+
+/// Text-only mirror of layout's page-start `HeadingEvidence` (verifier B1).
+/// A page opening is treated as a standalone plain title when it is short, has
+/// no clause/sentence punctuation, is not already a recognized block start,
+/// and the following line is a body line that is clearly longer. Without this,
+/// `stitch_page_breaks` rejoins the title the layout layer just separated,
+/// because its merge gate (`tail_bottom` / open punctuation) is the same shape
+/// as the layout merge gate.
+fn head_is_plain_title(head: &str, next: Option<&str>) -> bool {
+    let t = head.trim();
+    let len = t.chars().count();
+    if !(2..=24).contains(&len) || !t.chars().any(is_cjk) {
+        return false;
+    }
+    if t.chars().any(|c| {
+        matches!(
+            c,
+            '。' | '．'
+                | '.'
+                | '！'
+                | '!'
+                | '？'
+                | '?'
+                | '；'
+                | ';'
+                | '：'
+                | ':'
+                | '，'
+                | ','
+                | '、'
+                | '…'
+                | '‥'
+        )
+    }) {
+        return false;
+    }
+    if head_starts_block(t) || ends_sentence(t) || tail_ends_open(t) || tail_ends_hyphen(t) {
+        return false;
+    }
+    let Some(next) = next.map(str::trim).filter(|n| !n.is_empty()) else {
+        return false;
+    };
+    // A table-of-contents row is a short line with leader dots; the body line
+    // under a real title never carries them.
+    if next.contains(['…', '‥']) {
+        return false;
+    }
+    let next_len = next.chars().count();
+    next_len >= len + 6 && !head_starts_block(next)
 }
 
 /// Text-only block-start signals for the per-page Markdown second pass. This
@@ -2061,5 +2123,56 @@ mod tests {
             .filter(|block| block.contains("substantial born digital text"))
             .count();
         assert_eq!(readable_blocks, 7, "text-only keeps the readable pages: {text:?}");
+    }
+
+    #[test]
+    fn plain_title_evidence_matches_short_line_followed_by_body() {
+        assert!(head_is_plain_title(
+            "质量管理体系要求",
+            Some(
+                "本标准为承担军队装备及配套产品论证、研制、生产、试验、维修和服务任务的组织规定了质量管理体系要求。"
+            )
+        ));
+        // A terminal clause is sentence text, not a title.
+        assert!(!head_is_plain_title(
+            "本标准为承担军队装备及配套产品的组织规定了质量管理体系要求。",
+            Some("后续正文。")
+        ));
+        // Already a block start (circled item) or Latin-only: not this signal.
+        assert!(!head_is_plain_title("①申请人应当提交材料", Some("后续正文内容较长的一行。")));
+        assert!(!head_is_plain_title(
+            "Service Scope",
+            Some("This body line is much longer than the title.")
+        ));
+        // No following body line: too little evidence.
+        assert!(!head_is_plain_title("质量管理体系要求", None));
+    }
+
+    #[test]
+    fn page_break_stitching_keeps_a_plain_page_start_title() {
+        let mut pages = std::collections::BTreeMap::new();
+        pages.insert(1u32, "组织应确定所需的准则和方法，包括以下方面".to_string());
+        pages.insert(
+            2u32,
+            "质量管理体系要求\n本标准为承担军队装备及配套产品论证、研制、生产、试验、维修和服务任务的组织规定了质量管理体系要求，并为实施质量管理体系评定提供了依据。\n组织应确定这些过程的顺序和相互作用。".to_string(),
+        );
+        let starts = all_flush(&pages);
+        stitch_page_breaks(&mut pages, 2, true, &starts);
+        assert_eq!(pages[&1], "组织应确定所需的准则和方法，包括以下方面");
+        assert!(pages[&2].starts_with("质量管理体系要求\n"), "{}", pages[&2]);
+    }
+
+    #[test]
+    fn page_break_stitching_still_joins_a_long_continuation_line() {
+        let mut pages = std::collections::BTreeMap::new();
+        pages.insert(1u32, "组织应确定所需的准则和方法，包括以下方面".to_string());
+        pages.insert(
+            2u32,
+            "本标准为承担军队装备及配套产品论证、研制、生产、试验、维修和服务任务的组织规定了质量管理体系要求。".to_string(),
+        );
+        let starts = all_flush(&pages);
+        stitch_page_breaks(&mut pages, 2, true, &starts);
+        assert_eq!(pages[&2], "");
+        assert!(pages[&1].contains("包括以下方面本标准为承担"), "{}", pages[&1]);
     }
 }

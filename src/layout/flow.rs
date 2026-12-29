@@ -294,6 +294,7 @@ pub fn into_blocks_with(
                 table_row,
                 &repeated,
                 &left_support,
+                index.checked_sub(1).and_then(|i| heading_evidence[i]),
                 heading_evidence[index],
                 page_sizes,
                 merge_cross_page,
@@ -467,6 +468,7 @@ fn is_block_break(
     table_row: bool,
     repeated: &std::collections::HashSet<String>,
     left_support: &std::collections::HashMap<(usize, u8), (usize, usize)>,
+    prev_heading: Option<HeadingEvidence>,
     cur_heading: Option<HeadingEvidence>,
     page_sizes: &[(f32, f32)],
     merge_cross_page: bool,
@@ -562,6 +564,13 @@ fn is_block_break(
     // below would keep them together and the heading would glue to the body.
     // ("十二、表格与段落边界表格页的…" on the image/OCR path.)
     if heading_line {
+        return true;
+    }
+    // An unnumbered page/column-start title heads its own block: the rules
+    // below only split when *both* lines are short, and a title followed by a
+    // full body line is not. The text-only stitch pass mirrors this evidence
+    // (`ocr::pdf::head_is_plain_title`); independent verifier B1.
+    if prev_heading.is_some_and(|evidence| evidence.is_plain_title()) {
         return true;
     }
     // Indent jump to the right starts a new paragraph/subdivision — unless
@@ -1064,11 +1073,20 @@ impl Default for MergePolicy {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct HeadingEvidence {
     score: u8,
+    /// Short, unnumbered, non-terminal page/column-start line followed by a
+    /// longer body line: an independent plain title. Narrower than `score`,
+    /// which also covers numbered and font-sized headings that the same-page
+    /// rules already handle.
+    plain_title: bool,
 }
 
 impl HeadingEvidence {
     fn vetoes(&self, policy: &MergePolicy) -> bool {
         self.score >= policy.title_veto_at
+    }
+
+    fn is_plain_title(&self) -> bool {
+        self.plain_title
     }
 }
 
@@ -1323,9 +1341,9 @@ fn heading_evidence_for(
     if short && !terminal {
         score += 1;
     }
+    let next_len = next.map_or(0, |n| n.text.trim().chars().count());
     let next_body = next.is_some_and(|n| {
-        let nlen = n.text.trim().chars().count();
-        nlen > len
+        next_len > len
             && !is_heading_like(&n.text)
             && !is_clause_line(&n.text)
             && !starts_note(&n.text)
@@ -1352,7 +1370,25 @@ fn heading_evidence_for(
     if ends_open(text) || ends_semicolon(text) || ends_colon(text) {
         score -= 2;
     }
-    HeadingEvidence { score: score.clamp(0, 255) as u8 }
+    // The narrow "plain title" shape: a short CJK line at the top of the page
+    // with no numbering and no terminal punctuation. It is kept separate from
+    // `score` because the same-page break must not fire for numbered or
+    // font-sized headings, which the existing rules already split. The line
+    // under it must be a body line: clearly longer, filling most of the
+    // measure, and without the leader dots of a table-of-contents row (§9 keeps
+    // those pages unchanged).
+    let body_under_title = next_body
+        && next_len >= len + 6
+        && next_len * 5 >= measure * 3
+        && !next.is_some_and(|n| n.text.contains(['…', '‥']));
+    let plain_title = standalone
+        && body_under_title
+        && is_cjk(text)
+        && (2..=24).contains(&len)
+        && !is_heading_like(text)
+        && !is_clause_line(text)
+        && !starts_english_heading(text);
+    HeadingEvidence { score: score.clamp(0, 255) as u8, plain_title }
 }
 
 /// Page-start geometry: the line begins in the left half and at or below the
@@ -2154,6 +2190,7 @@ mod tests {
             true,
             &std::collections::HashSet::new(),
             &Default::default(),
+            None,
             None,
             &[],
             true,
@@ -3048,6 +3085,46 @@ mod tests {
             12.0,
             0,
         );
+        let layout = reconstruct(&[page(runs)]);
+        assert_eq!(layout.blocks.len(), 1, "{}", layout.text());
+    }
+
+    #[test]
+    fn page_top_plain_title_heads_its_own_block() {
+        // Verifier B1: an unnumbered title at the top of a page must not be
+        // swallowed by the body line that follows it on the same page. The
+        // body line is longer than 24 chars, so the old short-line rule could
+        // not split them.
+        let runs = vec![
+            run("质量管理体系要求", 72.0, 720.0, 10.0, 0),
+            run(
+                "本标准为承担军队装备及配套产品论证、研制、生产、试验、维修和服务任务的组织规定了质量管理体系要求。",
+                72.0,
+                706.0,
+                10.0,
+                0,
+            ),
+        ];
+        let layout = reconstruct(&[page(runs)]);
+        let texts = block_texts(&layout.blocks);
+        assert_eq!(texts.len(), 2, "title + body: {texts:?}");
+        assert_eq!(texts[0], "质量管理体系要求");
+    }
+
+    #[test]
+    fn page_top_long_opening_line_still_merges_with_its_body() {
+        // The plain-title break is narrow: a page that opens mid-paragraph on a
+        // long line keeps merging with the following body line.
+        let runs = vec![
+            run(
+                "本标准为承担军队装备及配套产品论证、研制、生产、试验、维修和服务的组织规定了要求",
+                72.0,
+                720.0,
+                10.0,
+                0,
+            ),
+            run("并为其稳定运行提供了依据和评价准则，适用于本组织及其相关方", 72.0, 706.0, 10.0, 0),
+        ];
         let layout = reconstruct(&[page(runs)]);
         assert_eq!(layout.blocks.len(), 1, "{}", layout.text());
     }
