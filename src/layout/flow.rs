@@ -585,7 +585,8 @@ fn is_block_break(
         return true;
     }
     // 列表项（a) / （1） / ① / -）各自成段。
-    if starts_list_item(&cur.text) {
+    let cur_role = marker_role(Some(&prev.text), &cur.text, None, capacity, false);
+    if cur_role == MarkerRole::Item {
         return true;
     }
     // 注释行（"注：" "注1：" "备注："）各自成段。
@@ -604,7 +605,7 @@ fn is_block_break(
     // the same rule the 0.2.10/1748 builds applied to every short line.
     let prev_display = body_size > 0.0 && prev.font_size >= 1.6 * body_size;
     let ends_a_block = ends_terminal(&prev.text)
-        || starts_list_item(&prev.text)
+        || marker_role(None, &prev.text, None, capacity, false) == MarkerRole::Item
         || is_heading_like(&prev.text)
         || prev_display
         // Form fields and other very short rows carry no punctuation.
@@ -686,7 +687,7 @@ fn wraps_display_line(prev: &Line, cur: &Line, capacity: usize) -> bool {
     if ends_terminal(&prev.text)
         || is_heading_like(&prev.text)
         || is_heading_like(&cur.text)
-        || starts_list_item(&cur.text)
+        || marker_role(Some(&prev.text), &cur.text, None, capacity, false) == MarkerRole::Item
         || starts_note(&cur.text)
         || starts_year(&cur.text)
     {
@@ -995,6 +996,27 @@ enum Decision {
     Break,
 }
 
+/// What kind of list marker a line starts with. `Circled` (①–⑳) is the only
+/// kind whose structural role is ambiguous; every other kind is a plain item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MarkerKind {
+    None,
+    Circled,
+    Alpha,
+    Digit,
+    CjkNumeral,
+    Paren,
+}
+
+/// Structural role of a line-leading marker. Only `Item` protects a paragraph
+/// boundary; `Inline` is a mid-paragraph enumeration, `None` is not a marker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum MarkerRole {
+    None,
+    Item,
+    Inline,
+}
+
 /// Tunable weights for [`CrossBreakSignals::decide`]. The defaults reproduce
 /// the pre-323 boolean chain exactly; `default_policy_matches_legacy` proves it
 /// by brute-forcing the whole signal domain.
@@ -1055,7 +1077,7 @@ impl CrossBreakSignals {
     /// kept verbatim so the default policy is byte-identical to the old chain.
     /// `heading` and `marker` are the two new signals; both are inert when
     /// absent (`None` / `MarkerRole::None`).
-    fn decide(&self, heading: Option<HeadingEvidence>, list_item: bool) -> Decision {
+    fn decide(&self, heading: Option<HeadingEvidence>, role: MarkerRole) -> Decision {
         let policy = MergePolicy::default();
         if self.block_protected || !self.size_ok || self.spacing_break == Some(true) {
             return Decision::Break;
@@ -1101,7 +1123,7 @@ impl CrossBreakSignals {
                 score -= weights.latin;
             }
         }
-        if list_item {
+        if role == MarkerRole::Item {
             score -= weights.cur_list_item;
         }
         if score >= policy.continue_at {
@@ -1185,7 +1207,8 @@ fn cross_page_continues(
         || trailing_hyphen(&prev.text).is_some()
         || starts_lowercase_ascii(&cur.text)
         || measure_continues;
-    let cur_marker = starts_list_item(&cur.text)
+    let marker = marker_role(Some(&prev.text), &cur.text, None, capacity, true);
+    let cur_marker = marker == MarkerRole::Item
         || starts_numbered_item(&cur.text)
         || starts_alpha_item(&cur.text)
         || starts_bullet(&cur.text)
@@ -1238,7 +1261,7 @@ fn cross_page_continues(
         tail_at_bottom,
         spacing_break: None,
     };
-    signals.decide(heading, false) == Decision::Continue
+    signals.decide(heading, marker) == Decision::Continue
 }
 
 /// Pre-scan title evidence for every line that starts a page or column.
@@ -1500,20 +1523,29 @@ fn starts_note(text: &str) -> bool {
 }
 
 /// List items that should each start their own paragraph.
-fn starts_list_item(text: &str) -> bool {
+/// Classify the list-marker format that a line starts with.
+fn marker_kind(text: &str) -> MarkerKind {
     let t = text.trim_start();
     let mut chars = t.chars();
     let Some(first) = chars.next() else {
-        return false;
+        return MarkerKind::None;
     };
     // a) A) 1) （1） (1) ①
     if first.is_ascii_alphabetic() {
         let rest: String = chars.take(2).collect();
-        return rest.starts_with(')') || rest.starts_with('．') || rest.starts_with('.');
+        return if rest.starts_with(')') || rest.starts_with('．') || rest.starts_with('.') {
+            MarkerKind::Alpha
+        } else {
+            MarkerKind::None
+        };
     }
     if first.is_ascii_digit() {
         let rest: String = chars.take(2).collect();
-        return rest.starts_with(')') || rest.starts_with('.');
+        return if rest.starts_with(')') || rest.starts_with('.') {
+            MarkerKind::Digit
+        } else {
+            MarkerKind::None
+        };
     }
     // 一、 二、 十一、 (Chinese subdivision numbering). The numeral can be
     // more than one character ("十一"), so consume the whole run before
@@ -1528,16 +1560,125 @@ fn starts_list_item(text: &str) -> bool {
         ) {
             next = chars.next();
         }
-        return matches!(next, Some('、' | '．' | '.'));
+        return if matches!(next, Some('、' | '．' | '.')) {
+            MarkerKind::CjkNumeral
+        } else {
+            MarkerKind::None
+        };
     }
     if matches!(first, '（' | '(') {
         let rest: String = chars.take(4).collect();
-        return rest.contains('）') || rest.contains(')');
+        return if rest.contains('）') || rest.contains(')') {
+            MarkerKind::Paren
+        } else {
+            MarkerKind::None
+        };
     }
     if ('\u{2460}'..='\u{2473}').contains(&first) {
-        return true;
+        return MarkerKind::Circled;
     }
-    false
+    MarkerKind::None
+}
+
+/// Compatibility wrapper: does the line start with any list marker? The
+/// boundary callers use [`marker_role`] instead of this bare predicate.
+fn starts_list_item(text: &str) -> bool {
+    marker_kind(text) != MarkerKind::None
+}
+
+/// Role of the marker at the start of `cur`. `at_flow_start` means a
+/// page/column boundary; `capacity` is the page measure in characters.
+fn marker_role(
+    prev: Option<&str>,
+    cur: &str,
+    next: Option<&str>,
+    capacity: usize,
+    at_flow_start: bool,
+) -> MarkerRole {
+    match marker_kind(cur) {
+        MarkerKind::None => MarkerRole::None,
+        MarkerKind::Circled => circled_role(prev, cur, next, capacity, at_flow_start),
+        _ => MarkerRole::Item,
+    }
+}
+
+/// ①–⑳ role. A page/column start defaults to a real item; a same-page wrap
+/// after `；，、：` is an inline enumeration. Between the two, shape decides:
+/// a full line that runs into the body leans inline, while a short line with
+/// a separator and a following circled item leans item.
+fn circled_role(
+    prev: Option<&str>,
+    cur: &str,
+    next: Option<&str>,
+    capacity: usize,
+    at_flow_start: bool,
+) -> MarkerRole {
+    let cur_text = cur.trim_start();
+    let cur_len = cur_text.chars().count();
+    let cap = capacity.max(16);
+    let prev_text = prev.map(str::trim_end).unwrap_or("");
+    let prev_soft = !prev_text.is_empty()
+        && (ends_open(prev_text) || ends_semicolon(prev_text) || ends_colon(prev_text));
+    let prev_hard = !prev_text.is_empty() && ends_terminal(prev_text);
+    let cur_full = cur_len * 5 >= cap * 4;
+    let cur_short = cur_len * 5 <= cap * 3;
+    let sep_after = circled_followed_by_separator(cur_text);
+    let next_circled = next.is_some_and(|n| marker_kind(n) == MarkerKind::Circled);
+    let next_body = next.is_some_and(|n| {
+        let nlen = n.trim().chars().count();
+        nlen > cur_len && !starts_list_item(n)
+    });
+
+    if at_flow_start {
+        // A circled line at the top of a page/column is a real entry unless
+        // the previous flow ended on soft punctuation and this line clearly
+        // fills the measure (then it is wrapped prose).
+        if prev_soft && cur_full {
+            return MarkerRole::Inline;
+        }
+        return MarkerRole::Item;
+    }
+    if prev_soft {
+        return MarkerRole::Inline;
+    }
+    if prev_hard {
+        return MarkerRole::Item;
+    }
+    let mut inline = 0i32;
+    let mut item = 0i32;
+    if cur_full {
+        inline += 2;
+    }
+    if cur_short {
+        item += 2;
+    }
+    if sep_after {
+        item += 2;
+    }
+    if next_circled {
+        item += 2;
+    }
+    if next_body {
+        inline += 1;
+    }
+    if prev_text.is_empty() {
+        item += 1;
+    }
+    if inline > item {
+        MarkerRole::Inline
+    } else {
+        MarkerRole::Item
+    }
+}
+
+/// Does a circled marker have a separating space/dot/paren right after it?
+fn circled_followed_by_separator(text: &str) -> bool {
+    let mut chars = text.trim_start().chars();
+    let _ = chars.next();
+    matches!(
+        chars.next(),
+        Some(' ' | '\t' | '\u{3000}' | '、' | '．' | '.' | '）' | ')' | '。' | '：' | ':')
+    )
 }
 
 /// Numbered items with the ideographic comma (`67、`) or a multi-digit run
@@ -2737,7 +2878,7 @@ mod tests {
                                 spacing_break: option(spacing),
                             };
                             let expected = signals.legacy_continues();
-                            let got = signals.decide(None, false) == Decision::Continue;
+                            let got = signals.decide(None, MarkerRole::None) == Decision::Continue;
                             assert_eq!(got, expected, "signals={signals:?}");
                             checked += 1;
                         }
@@ -2855,5 +2996,59 @@ mod tests {
             merged.text(),
             "本项目的建设目标是提升治理能力水平并\n完善制度体系与运行机制的若干关键环节\n\n项目概况\n\n本项目围绕数字治理展开覆盖多个业务领域和关键环节\n"
         );
+    }
+
+    #[test]
+    fn inline_circled_enumeration_does_not_split() {
+        // §8.2 #3: `；①…；②…` folded to a new line stays one paragraph.
+        let runs = body_lines(
+            &[
+                "本条规定：①申请人应当提交完整材料；②受理机关应当当场审查；",
+                "③审查通过的予以登记并向社会公开。",
+            ],
+            72.0,
+            700.0,
+            12.0,
+            0,
+        );
+        let layout = reconstruct(&[page(runs)]);
+        assert_eq!(layout.blocks.len(), 1, "{}", layout.text());
+        assert!(layout.text().contains("；\n③审查通过"), "{}", layout.text());
+    }
+
+    #[test]
+    fn page_start_circled_list_item_still_splits() {
+        // §8.2 #4: a real ① item at the top of page 2 keeps its own block.
+        assert_eq!(
+            marker_role(Some("完善制度体系与运行机制的若干关键环节"), "①申请人应当提交材料", Some("②受理机关应当当场审查"), 18, true),
+            MarkerRole::Item
+        );
+        let layout = two_page_lines(
+            &["本项目的建设目标是提升治理能力水平并", "完善制度体系与运行机制的若干关键环节。"],
+            &["①申请人应当提交材料", "②受理机关应当当场审查并作出决定"],
+        );
+        assert!(
+            !boundary_merged(&layout, "完善制度体系与运行机制的若干关键环节。", "①申请人应当提交材料"),
+            "{}",
+            layout.text()
+        );
+    }
+
+    #[test]
+    fn circled_mid_line_does_not_split() {
+        assert_eq!(marker_kind("本条规定①申请人应当提交材料"), MarkerKind::None);
+        assert_eq!(
+            marker_role(Some("本条规定的具体内容；"), "本条规定①申请人应当提交材料", None, 28, false),
+            MarkerRole::None
+        );
+        let runs = body_lines(
+            &["本条规定①应当提交材料并接受审查", "相关材料由受理机关统一归档保存"],
+            72.0,
+            700.0,
+            12.0,
+            0,
+        );
+        let layout = reconstruct(&[page(runs)]);
+        assert_eq!(layout.blocks.len(), 1, "{}", layout.text());
     }
 }
