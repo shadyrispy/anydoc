@@ -22,6 +22,18 @@ const MIN_HORIZONTAL: f32 = 0.25;
 const MIN_VERTICAL: f32 = 0.12;
 /// Ignore cell crops smaller than this (pixels).
 const MIN_CELL: u32 = 16;
+/// A recognized line may overhang its cell's ruling by at most this many
+/// pixels and still belong to that cell. Recognition boxes pad a few pixels
+/// past the glyph; a line that only grazes a rule stays put. A line that
+/// genuinely crosses into a neighbour (the fused label+content read that the
+/// 0.2.14 grid rebuild produced) overshoots by far more and is rejected for
+/// both cells, so neither keeps a copy of the shared glyphs.
+const CELL_EDGE_TOL: f32 = 3.0;
+/// A fused two-cell split may only drop this many characters from the
+/// recognized line. The neighbour's share is a short cell label (1–2 chars:
+/// 序号/项目/名称/内容/数量/单位…); dropping 3+ means the line more likely
+/// wraps inside one merged cell than sits across two cells, so keep it whole.
+const SPLIT_MAX_DROPPED: usize = 2;
 /// Re-recognize a cell when its recognized lines are weaker than this.
 const TRUST_CONFIDENCE: f32 = 0.85;
 /// Never issue more than this many cell crops on one page.
@@ -404,6 +416,82 @@ fn lines_in_cell(lines: &[OcrLine], x0: u32, y0: u32, x1: u32, y1: u32) -> Vec<&
         .collect()
 }
 
+/// Horizontal span of a recognized line's bounding quad.
+fn line_span_x(line: &crate::ocr::OcrLine) -> (f32, f32) {
+    let mut left = f32::INFINITY;
+    let mut right = f32::NEG_INFINITY;
+    for point in line.quad {
+        left = left.min(point[0]);
+        right = right.max(point[0]);
+    }
+    (left, right)
+}
+
+/// Vertical span of a recognized line's bounding quad.
+fn line_span_y(line: &crate::ocr::OcrLine) -> (f32, f32) {
+    let mut top = f32::INFINITY;
+    let mut bottom = f32::NEG_INFINITY;
+    for point in line.quad {
+        top = top.min(point[1]);
+        bottom = bottom.max(point[1]);
+    }
+    (top, bottom)
+}
+
+/// Number of ruling positions strictly between `lo` and `hi`.
+fn rules_between(rules: &[u32], lo: f32, hi: f32) -> usize {
+    rules.iter().filter(|&&rule| rule as f32 > lo && (rule as f32) < hi).count()
+}
+
+/// What the initial recognition says about one cell before any re-crop.
+struct CellScan {
+    /// Cell text joined from the non-empty lines whose centre lands inside.
+    existing: String,
+    /// Weakest confidence among those lines (`1.0` when there are none).
+    existing_conf: f32,
+    /// That joined text is confident enough to trust without a crop.
+    existing_ok: bool,
+    /// A line crosses exactly one inner column rule and no horizontal rule, so
+    /// it is a two-cell read fused across that rule (`项目` + `内容` read as one
+    /// line, its centre somewhere near the border) rather than a cell that
+    /// merely spans several columns (a merged cell or a false grid). Only then
+    /// do we re-read the cell's own crop and drop the neighbour's slice; a
+    /// multi-column title stays exactly as recognized.
+    split: bool,
+}
+
+fn scan_cell(lines: &[OcrLine], grid: &Grid, cx0: u32, ry0: u32, cx1: u32, ry1: u32) -> CellScan {
+    let found = lines_in_cell(lines, cx0, ry0, cx1, ry1);
+    let existing = found
+        .iter()
+        .map(|line| line.text.trim())
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    let existing_conf = found.iter().map(|line| line.confidence).fold(1.0f32, f32::min);
+    let existing_ok = !existing.is_empty() && existing_conf >= TRUST_CONFIDENCE;
+    let col_rules = &grid.xs[1..grid.xs.len().saturating_sub(1)];
+    let row_rules = &grid.ys[1..grid.ys.len().saturating_sub(1)];
+    let split = found.iter().any(|line| {
+        let (left, right) = line_span_x(line);
+        let (top, bottom) = line_span_y(line);
+        let crosses_border =
+            left < cx0 as f32 - CELL_EDGE_TOL || right > cx1 as f32 + CELL_EDGE_TOL;
+        crosses_border
+            && rules_between(col_rules, left, right) == 1
+            && rules_between(row_rules, top, bottom) == 0
+    });
+    CellScan { existing, existing_conf, existing_ok, split }
+}
+
+/// Whether taking the crop is safe for a fused two-cell split: only when the
+/// crop drops fewer than [`SPLIT_MAX_DROPPED`]+1 characters from the line. A
+/// larger drop is a wrapped/merged cell, not a neighbour label, so the caller
+/// keeps the original text instead of the shorter crop.
+fn split_share_ok(existing: &str, candidate: &str) -> bool {
+    existing.chars().count() <= candidate.chars().count() + SPLIT_MAX_DROPPED
+}
+
 /// One re-recognition of a cropped cell, scheduled in the exact row-major
 /// order the serial loop would have issued it.
 struct CellJob {
@@ -417,6 +505,8 @@ struct CellJob {
 struct CellPlan {
     existing: String,
     existing_conf: f32,
+    existing_ok: bool,
+    split: bool,
     reads: Vec<usize>,
 }
 
@@ -448,17 +538,10 @@ fn recover_rows_serial(
         let mut confidences: Vec<f32> = Vec::new();
         for column in grid.xs.windows(2) {
             let (cx0, cx1) = (column[0], column[1]);
-            let found = lines_in_cell(lines, cx0, ry0, cx1, ry1);
-            let existing = found
-                .iter()
-                .map(|line| line.text.trim())
-                .filter(|t| !t.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ");
-            let existing_conf = found.iter().map(|line| line.confidence).fold(1.0f32, f32::min);
-            let existing_ok = !existing.is_empty() && existing_conf >= TRUST_CONFIDENCE;
-            let mut text = existing.clone();
-            if !existing_ok && crops < MAX_CELL_CROPS {
+            let scan = scan_cell(lines, grid, cx0, ry0, cx1, ry1);
+            let existing_conf = scan.existing_conf;
+            let mut text = scan.existing.clone();
+            if (!scan.existing_ok || scan.split) && crops < MAX_CELL_CROPS {
                 // A tight crop can clip the top stroke of a glyph: `含` read
                 // as `合` at a 3 px inset on the 300 dpi table. Try a tight
                 // and a looser inset and keep the more confident read. A
@@ -513,10 +596,18 @@ fn recover_rows_serial(
                         break;
                     }
                 }
-                if let Some((candidate, confidence)) = best
-                    && (text.is_empty() || confidence > existing_conf + 0.05)
-                {
-                    text = candidate;
+                if let Some((candidate, confidence)) = best {
+                    // For a fused two-cell read keep the crop even when the
+                    // recognition was confident: the crop is the cell's own
+                    // slice, while the fused line also carried the neighbour.
+                    let take = if scan.split && scan.existing_ok {
+                        !candidate.is_empty() && split_share_ok(&scan.existing, &candidate)
+                    } else {
+                        text.is_empty() || confidence > existing_conf + 0.05
+                    };
+                    if take {
+                        text = candidate;
+                    }
                 }
             }
             cells.push(text);
@@ -597,10 +688,15 @@ fn recover_rows_parallel(
                     best = Some((candidate, confidence));
                 }
             }
-            if let Some((candidate, confidence)) = best
-                && (text.is_empty() || confidence > cell.existing_conf + 0.05)
-            {
-                text = candidate;
+            if let Some((candidate, confidence)) = best {
+                let take = if cell.split && cell.existing_ok {
+                    !candidate.is_empty() && split_share_ok(&cell.existing, &candidate)
+                } else {
+                    text.is_empty() || confidence > cell.existing_conf + 0.05
+                };
+                if take {
+                    text = candidate;
+                }
             }
             cells.push(text);
             confidences.push(cell.existing_conf);
@@ -649,17 +745,11 @@ fn build_cell_plans(
         let mut plans_cells: Vec<CellPlan> = Vec::new();
         for column in grid.xs.windows(2) {
             let (cx0, cx1) = (column[0], column[1]);
-            let found = lines_in_cell(lines, cx0, ry0, cx1, ry1);
-            let existing = found
-                .iter()
-                .map(|line| line.text.trim())
-                .filter(|t| !t.is_empty())
-                .collect::<Vec<_>>()
-                .join(" ");
-            let existing_conf = found.iter().map(|line| line.confidence).fold(1.0f32, f32::min);
-            let existing_ok = !existing.is_empty() && existing_conf >= TRUST_CONFIDENCE;
+            let scan = scan_cell(lines, grid, cx0, ry0, cx1, ry1);
+            let (existing, existing_conf, existing_ok, split) =
+                (scan.existing, scan.existing_conf, scan.existing_ok, scan.split);
             let mut reads = Vec::new();
-            if !existing_ok && crops < MAX_CELL_CROPS {
+            if (!existing_ok || split) && crops < MAX_CELL_CROPS {
                 for inset in [2u32, 5] {
                     if crops >= MAX_CELL_CROPS {
                         break;
@@ -674,7 +764,7 @@ fn build_cell_plans(
                     jobs.push(CellJob { cw, ch, pixels });
                 }
             }
-            plans_cells.push(CellPlan { existing, existing_conf, reads });
+            plans_cells.push(CellPlan { existing, existing_conf, existing_ok, split, reads });
         }
         plans.push(RowPlan { ry0, ry1, cells: plans_cells });
     }
@@ -987,6 +1077,131 @@ mod tests {
         let rows = recover_table_rows(&engine, w as u32, h as u32, &rgb, &lines).expect("rows");
         let texts: Vec<&str> = rows.iter().map(|line| line.text.as_str()).collect();
         assert_eq!(texts, vec!["序号\u{e000}项目", "1\u{e000}补"]);
+    }
+
+    #[test]
+    fn straddling_line_does_not_duplicate_a_column() {
+        // Regression for the 0.2.14 grid rebuild: recognition sometimes fuses
+        // the row label and the content column into one line whose centre
+        // lands in the content column. The old centre-bin logic kept that whole
+        // fused line in the content cell and re-recognized the label cell from
+        // its crop, so the label appeared twice (a duplicated column, with the
+        // row name bled into the content column). The column-containment rule
+        // must reject the straddling line for both cells and re-read each from
+        // its own crop.
+        let (w, h) = (400usize, 300usize);
+        let mut rgb = blank(w, h);
+        // Tag each cell interior with a distinct blue value so the mock crop
+        // can tell which cell it received without relying on call order. Red
+        // and green stay white, so the page luminance is unchanged and grid
+        // detection is unaffected. The quantity cells are never cropped.
+        let fill = |rgb: &mut [u8], x0: usize, x1: usize, y0: usize, y1: usize, blue: u8| {
+            for y in y0..y1 {
+                for x in x0..x1 {
+                    let at = (y * w + x) * 3;
+                    rgb[at] = 255;
+                    rgb[at + 1] = 255;
+                    rgb[at + 2] = blue;
+                }
+            }
+        };
+        fill(&mut rgb, 61, 119, 81, 149, 10); // row 0 label -> 项目
+        fill(&mut rgb, 121, 299, 81, 149, 20); // row 0 content -> 内容
+        fill(&mut rgb, 301, 339, 81, 149, 50); // row 0 quantity
+        fill(&mut rgb, 61, 119, 151, 219, 30); // row 1 label -> 名称
+        fill(&mut rgb, 121, 299, 151, 219, 40); // row 1 content -> 北太平庄中压线改造
+        fill(&mut rgb, 301, 339, 151, 219, 50); // row 1 quantity
+        for y in [80usize, 150, 220] {
+            hline(&mut rgb, w, y, 60, 340);
+        }
+        // Narrow label column, wide content column, narrow quantity column.
+        for x in [60usize, 120, 300, 340] {
+            vline(&mut rgb, w, x, 80, 220);
+        }
+        let wide = |text: &str, x0: f32, x1: f32, cy: f32| OcrLine {
+            text: text.to_string(),
+            confidence: 0.99,
+            quad: [[x0, cy - 6.0], [x1, cy - 6.0], [x1, cy + 6.0], [x0, cy + 6.0]],
+            size: Some(12.0),
+            source: crate::layout::TextSource::Ocr,
+            fill_color: None,
+            alpha: None,
+        };
+        let lines = vec![
+            // Header: "项目内容" is one fused line crossing the label/content
+            // rule; its centre sits in the content column. "数量" is intact.
+            wide("项目内容", 70.0, 250.0, 115.0),
+            cell_line("数量", 320.0, 115.0),
+            // Data row: same fusing of "名称" + content. "1" is intact.
+            wide("名称北太平庄中压线改造", 70.0, 260.0, 185.0),
+            cell_line("1", 320.0, 185.0),
+        ];
+        // The crop hook reads the cell's shade and returns that cell's own
+        // slice of the fused line. The label slice is the 2-char neighbour
+        // prefix the fused read swallowed, so the guard accepts it (drops 2).
+        struct CellOcr;
+        impl LocalOcr for CellOcr {
+            fn model(&self) -> &str {
+                "cell"
+            }
+            fn recognize(&self, _b: &[u8]) -> Result<Vec<OcrLine>, crate::ocr::OcrError> {
+                unreachable!("cells use raw RGB")
+            }
+            fn recognize_rgb(
+                &self,
+                _w: u32,
+                _h: u32,
+                _b: &[u8],
+            ) -> Result<Vec<OcrLine>, crate::ocr::OcrError> {
+                unreachable!("cells must use recognize_cell_rgb")
+            }
+            fn recognize_cell_rgb(
+                &self,
+                _width: u32,
+                _height: u32,
+                rgb: &[u8],
+            ) -> Result<Vec<OcrLine>, crate::ocr::OcrError> {
+                let text = match rgb.get(2).copied() {
+                    Some(10) => "项目",
+                    Some(20) => "内容",
+                    Some(30) => "名称",
+                    Some(40) => "北太平庄中压线改造",
+                    other => unreachable!("unexpected cell blue tag {other:?}"),
+                };
+                Ok(vec![OcrLine {
+                    text: text.to_string(),
+                    confidence: 0.99,
+                    quad: [[1.0, 1.0], [2.0, 1.0], [2.0, 2.0], [1.0, 2.0]],
+                    size: Some(10.0),
+                    source: crate::layout::TextSource::Ocr,
+                    fill_color: None,
+                    alpha: None,
+                }])
+            }
+        }
+        let rows = recover_table_rows(&CellOcr, w as u32, h as u32, &rgb, &lines).expect("rows");
+        let texts: Vec<&str> = rows.iter().map(|line| line.text.as_str()).collect();
+        // Three distinct columns: the fused copies are gone. Were the straddling
+        // line trusted, the content cell would keep "项目内容"/"名称北太平庄中压线改造"
+        // and the label column a copy of the row name.
+        assert_eq!(
+            texts,
+            vec!["项目\u{e000}内容\u{e000}数量", "名称\u{e000}北太平庄中压线改造\u{e000}1",]
+        );
+        for text in &texts {
+            assert!(!text.contains("项目内容"), "duplicate header leaked: {text}");
+            assert!(!text.contains("名称北太平庄"), "row name bled into content: {text}");
+        }
+    }
+
+    #[test]
+    fn split_guard_accepts_a_short_prefix_drop_and_rejects_losing_most_of_the_line() {
+        // A fused read differs from the cell's own slice only by the 2-char
+        // neighbour prefix the fused line swallowed: keep the crop.
+        assert!(split_share_ok("名称北太平庄中压线改造", "北太平庄中压线改造"));
+        // A crop that would drop most of the line is not that cell's slice
+        // (e.g. a misaligned crop): keep the fused line rather than truncate.
+        assert!(!split_share_ok("项目内容数量", "数量"));
     }
 
     #[test]
