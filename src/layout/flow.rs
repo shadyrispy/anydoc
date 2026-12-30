@@ -789,6 +789,12 @@ fn ends_open(text: &str) -> bool {
     )
 }
 
+/// Soft continuation punctuation: the sentence runs on past this line end.
+/// A line that follows such a tail cannot be a standalone title.
+fn ends_soft_continuation(text: &str) -> bool {
+    ends_open(text) || ends_semicolon(text) || ends_colon(text)
+}
+
 fn ends_semicolon(text: &str) -> bool {
     text.trim_end()
         .chars()
@@ -1148,8 +1154,11 @@ impl CrossBreakSignals {
             return Decision::Break;
         }
         // A page/column-start line that scores as a title is a hard veto: the
-        // previous page's body must not swallow it.
-        if heading.is_some_and(|evidence| evidence.vetoes(&policy)) {
+        // previous page's body must not swallow it. The veto stops at a tail
+        // that already declared the sentence continues (soft punctuation), or
+        // a genuinely continued page would be cut in two; item 331 / audit H1.
+        let prev_continues = self.open_punct || self.semicolon || self.colon;
+        if !prev_continues && heading.is_some_and(|evidence| evidence.vetoes(&policy)) {
             return Decision::Break;
         }
         let weights = policy.weights;
@@ -1203,6 +1212,51 @@ impl CrossBreakSignals {
             return false;
         }
         true
+    }
+
+    /// The 0.2.18 chain: [`Self::legacy_continues`] plus the unconditional
+    /// title veto and the marker-role penalty, in the order `decide` applied
+    /// them before item 331 gated the veto on the tail's punctuation.
+    #[cfg(test)]
+    fn continues_before_331(&self, veto: bool, item_role: bool) -> bool {
+        let policy = MergePolicy::default();
+        if self.block_protected || !self.size_ok || self.spacing_break == Some(true) {
+            return false;
+        }
+        if self.next_top_left == Some(false) {
+            return false;
+        }
+        if self.tail_at_bottom == Some(false) && !self.hyphen_break && !self.open_punct {
+            return false;
+        }
+        if self.hyphen_break {
+            return self.indent != IndentSignal::Indented;
+        }
+        if self.indent != IndentSignal::Flush {
+            return false;
+        }
+        if self.terminal && !self.semicolon && !self.colon {
+            return false;
+        }
+        if veto {
+            return false;
+        }
+        let weights = policy.weights;
+        let mut score = weights.indent_flush;
+        if self.continuation_evidence {
+            score += weights.continuation;
+        } else {
+            if self.prev_short {
+                score -= weights.prev_short;
+            }
+            if self.latin {
+                score -= weights.latin;
+            }
+        }
+        if item_role {
+            score -= weights.cur_list_item;
+        }
+        score >= policy.continue_at
     }
 }
 
@@ -1320,12 +1374,17 @@ fn page_start_heading_evidence(
         };
         if starts_flow {
             let capacity = page_caps.get(&line.pages[0]).copied().unwrap_or(28);
-            out.push(Some(heading_evidence_for(
-                line,
-                lines.get(index + 1),
-                body_size,
-                capacity,
-            )));
+            let mut evidence =
+                heading_evidence_for(line, lines.get(index + 1), body_size, capacity);
+            // A flow that opens right after soft continuation punctuation
+            // continues that sentence, so its short opening line is not a
+            // standalone title. This keeps both consumers of the evidence -
+            // `decide`'s cross-page veto and the same-page break - agreeing
+            // with the gate above (item 331 / audit H1).
+            if index > 0 && ends_soft_continuation(&lines[index - 1].text) {
+                evidence.plain_title = false;
+            }
+            out.push(Some(evidence));
         } else {
             out.push(None);
         }
@@ -2950,6 +3009,99 @@ mod tests {
     }
 
     #[test]
+    fn title_veto_is_gated_by_continuation_punctuation() {
+        // Item 331 / audit H1: the 0.2.18 veto fired even when the previous
+        // page had already declared that the sentence continues. This
+        // enumerates the same finite signal domain as the equivalence test
+        // above, adds the heading and marker states that test leaves at
+        // `None`, and pins the exact old/new map:
+        //   * with soft continuation punctuation the veto is inert, so the
+        //     decision must equal the veto-free decision;
+        //   * everywhere the veto can be reached it is the unconditional Break
+        //     of 0.2.18.
+        let option = |n: u8| match n {
+            0 => None,
+            1 => Some(false),
+            _ => Some(true),
+        };
+        let veto_at = MergePolicy::default().title_veto_at;
+        let veto = HeadingEvidence { score: veto_at, plain_title: true };
+        let below = HeadingEvidence { score: veto_at - 1, plain_title: true };
+        let mut checked: u64 = 0;
+        let mut changed: u64 = 0;
+        let mut released: u64 = 0;
+        for indent in [IndentSignal::Flush, IndentSignal::Indented, IndentSignal::Unknown] {
+            for bits in 0u32..(1 << 10) {
+                for spacing in 0..3u8 {
+                    for next_tl in 0..3u8 {
+                        for tail in 0..3u8 {
+                            let signals = CrossBreakSignals {
+                                indent,
+                                block_protected: bits & 1 != 0,
+                                size_ok: bits & 2 != 0,
+                                terminal: bits & 4 != 0,
+                                semicolon: bits & 8 != 0,
+                                colon: bits & 16 != 0,
+                                prev_short: bits & 32 != 0,
+                                continuation_evidence: bits & 64 != 0,
+                                open_punct: bits & 128 != 0,
+                                latin: bits & 256 != 0,
+                                hyphen_break: bits & 512 != 0,
+                                next_top_left: option(next_tl),
+                                tail_at_bottom: option(tail),
+                                spacing_break: option(spacing),
+                            };
+                            let soft = signals.open_punct || signals.semicolon || signals.colon;
+                            for role in [MarkerRole::None, MarkerRole::Item, MarkerRole::Inline] {
+                                let item = role == MarkerRole::Item;
+                                // The reference mirror must agree with the
+                                // frozen legacy chain when there is no veto and
+                                // no marker.
+                                if !item {
+                                    assert_eq!(
+                                        signals.continues_before_331(false, false),
+                                        signals.legacy_continues(),
+                                        "reference drifted: {signals:?}"
+                                    );
+                                }
+                                let before = signals.continues_before_331(true, item);
+                                let now = signals.decide(Some(veto), role);
+                                let expected = if soft {
+                                    signals.continues_before_331(false, item)
+                                } else {
+                                    before
+                                };
+                                assert_eq!(
+                                    now == Decision::Continue,
+                                    expected,
+                                    "signals={signals:?} role={role:?} soft={soft}"
+                                );
+                                // Sub-threshold evidence is inert either way.
+                                assert_eq!(
+                                    signals.decide(Some(below), role) == Decision::Continue,
+                                    signals.continues_before_331(false, item),
+                                    "signals={signals:?} role={role:?}"
+                                );
+                                if expected != before {
+                                    // The gate may only ever turn the old
+                                    // Break into a merge, never the reverse.
+                                    assert!(!before && expected, "gate broke a merge: {signals:?}");
+                                    changed += 1;
+                                    released += 1;
+                                }
+                                checked += 1;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        assert!(checked > 240_000, "only enumerated {checked}");
+        assert_eq!(changed, released, "the gate only ever releases a merge");
+        assert!(released > 0, "no soft-tail continuation was released");
+    }
+
+    #[test]
     fn plain_title_at_page_top_not_merged() {
         let layout = two_page_lines(
             &["本项目的建设目标是提升治理能力水平并", "完善制度体系与运行机制的若干关键环节"],
@@ -2968,6 +3120,40 @@ mod tests {
             .find(|block| block.lines.iter().any(|line| line.text.contains("项目概况")))
             .expect("title block");
         assert_eq!(title_block.lines.len(), 1, "{}", layout.text());
+    }
+
+    #[test]
+    fn soft_punctuation_tail_keeps_the_short_head_in_its_paragraph() {
+        // Item 331 / audit H1: the previous page ends on continuation
+        // punctuation, so the short line opening the next page continues the
+        // sentence. The page-start title evidence would otherwise veto the
+        // merge and cut one paragraph in two (0.2.17 merged it).
+        for tail in ["记录：", "记录；", "记录，"] {
+            let last = format!("服务范围包括下列事项且应当由乙方逐项完成并在验收时提交{tail}");
+            let layout = two_page_lines(
+                &["甲方应当按照合同约定提供保洁服务并保证服务人员按时到场完成全部约定工作", &last],
+                &[
+                    "三个方面",
+                    "范围内的全部内容需要继续按照本条规定处理并做好相关记录与归档工作确保全过程可追溯",
+                ],
+            );
+            let block = layout
+                .blocks
+                .iter()
+                .find(|block| block.lines.iter().any(|line| line.text.contains("提交记录")))
+                .unwrap_or_else(|| panic!("no block: {}", layout.text()));
+            let texts: Vec<&str> = block.lines.iter().map(|line| line.text.as_str()).collect();
+            assert!(
+                texts.iter().any(|text| text.contains("三个方面")),
+                "head split off for tail {tail}: {}",
+                layout.text()
+            );
+            assert!(
+                texts.iter().any(|text| text.contains("范围内的全部内容")),
+                "body split off for tail {tail}: {}",
+                layout.text()
+            );
+        }
     }
 
     #[test]

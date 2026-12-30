@@ -357,7 +357,7 @@ fn stitch_page_breaks(
             .skip(right_index + 1)
             .map(|line| line.trim())
             .find(|line| !line.is_empty());
-        if head_is_plain_title(head, next_body) {
+        if head_is_plain_title(head, Some(tail), next_body) {
             continue;
         }
         let left_bottom = page_geometries.get(&number).is_some_and(|g| g.tail_bottom);
@@ -521,7 +521,13 @@ fn stitchable(tail: &str, head: &str) -> bool {
 /// `stitch_page_breaks` rejoins the title the layout layer just separated,
 /// because its merge gate (`tail_bottom` / open punctuation) is the same shape
 /// as the layout merge gate.
-fn head_is_plain_title(head: &str, next: Option<&str>) -> bool {
+fn head_is_plain_title(head: &str, tail: Option<&str>, next: Option<&str>) -> bool {
+    // A page opening that continues the previous page's sentence is not a
+    // title, however short and unpunctuated it looks: the tail already said
+    // the sentence runs on (item 331 / audit L4).
+    if tail.is_some_and(tail_continues_sentence) {
+        return false;
+    }
     let t = head.trim();
     let len = t.chars().count();
     if !(2..=24).contains(&len) || !t.chars().any(is_cjk) {
@@ -710,6 +716,13 @@ fn bare_field(t: &str) -> bool {
 
 fn ends_sentence(text: &str) -> bool {
     text.trim_end().ends_with(['。', '！', '？', '.', '!', '?', '”', '’', '）', ')', '】'])
+}
+
+/// Soft continuation punctuation at a page tail, mirroring layout's
+/// `ends_open || ends_semicolon || ends_colon`: `，、` and dashes, `；` and `：`.
+fn tail_continues_sentence(text: &str) -> bool {
+    let t = text.trim_end();
+    tail_ends_open(t) || tail_ends_hyphen(t) || t.ends_with(['；', ';', '：', ':'])
 }
 
 fn tail_ends_open(text: &str) -> bool {
@@ -2129,6 +2142,7 @@ mod tests {
     fn plain_title_evidence_matches_short_line_followed_by_body() {
         assert!(head_is_plain_title(
             "质量管理体系要求",
+            None,
             Some(
                 "本标准为承担军队装备及配套产品论证、研制、生产、试验、维修和服务任务的组织规定了质量管理体系要求。"
             )
@@ -2136,16 +2150,40 @@ mod tests {
         // A terminal clause is sentence text, not a title.
         assert!(!head_is_plain_title(
             "本标准为承担军队装备及配套产品的组织规定了质量管理体系要求。",
+            None,
             Some("后续正文。")
         ));
         // Already a block start (circled item) or Latin-only: not this signal.
-        assert!(!head_is_plain_title("①申请人应当提交材料", Some("后续正文内容较长的一行。")));
+        assert!(!head_is_plain_title(
+            "①申请人应当提交材料",
+            None,
+            Some("后续正文内容较长的一行。")
+        ));
         assert!(!head_is_plain_title(
             "Service Scope",
+            None,
             Some("This body line is much longer than the title.")
         ));
         // No following body line: too little evidence.
-        assert!(!head_is_plain_title("质量管理体系要求", None));
+        assert!(!head_is_plain_title("质量管理体系要求", None, None));
+        // Item 331 / audit L4: the same shape is a continuation, not a title,
+        // when the previous page ended on soft continuation punctuation.
+        let body = Some("范围内的全部内容需要继续按照本条规定处理并做好相关记录与归档工作。");
+        assert!(head_is_plain_title("三个方面", None, body));
+        for tail in [
+            "服务范围包括下列事项且应当由乙方逐项完成并在验收时提交记录：",
+            "服务范围包括下列事项且应当由乙方逐项完成并在验收时提交记录；",
+            "服务范围包括下列事项且应当由乙方逐项完成并在验收时提交记录，",
+            "服务范围包括下列事项且应当由乙方逐项完成并在验收时提交记录——",
+        ] {
+            assert!(!head_is_plain_title("三个方面", Some(tail), body), "{tail}");
+        }
+        // A hard tail keeps the title evidence.
+        assert!(head_is_plain_title(
+            "三个方面",
+            Some("服务范围包括下列事项且应当由乙方逐项完成并在验收时提交记录。"),
+            body
+        ));
     }
 
     #[test]
@@ -2160,6 +2198,29 @@ mod tests {
         stitch_page_breaks(&mut pages, 2, true, &starts);
         assert_eq!(pages[&1], "组织应确定所需的准则和方法，包括以下方面");
         assert!(pages[&2].starts_with("质量管理体系要求\n"), "{}", pages[&2]);
+    }
+
+    #[test]
+    fn page_break_stitching_joins_a_continuation_after_a_soft_tail() {
+        // Item 331 / audit H1: a page that ends on `：` is mid-sentence, so the
+        // short line opening the next page continues it and must be joined.
+        let mut pages = std::collections::BTreeMap::new();
+        pages.insert(
+            1u32,
+            "服务范围包括下列事项且应当由乙方逐项完成并在验收时提交记录：".to_string(),
+        );
+        pages.insert(
+            2u32,
+            "三个方面\n范围内的全部内容需要继续按照本条规定处理并做好相关记录与归档工作。"
+                .to_string(),
+        );
+        let starts = all_flush(&pages);
+        stitch_page_breaks(&mut pages, 2, true, &starts);
+        assert_eq!(
+            pages[&1],
+            "服务范围包括下列事项且应当由乙方逐项完成并在验收时提交记录：三个方面"
+        );
+        assert!(pages[&2].starts_with("范围内的全部内容"), "{}", pages[&2]);
     }
 
     #[test]
